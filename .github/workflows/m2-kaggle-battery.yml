@@ -1,0 +1,168 @@
+# سير تقييم M2 على Kaggle GPU — الفئة 20B+ — تشغيل يدوي (دفعة 18)
+##
+# القواعد (نمط SECURITY §8.6 المعتمد — مطابق لقانون m2-battery-gguf وinfra-connectivity-check):
+#   - تشغيل يدوي فقط (workflow_dispatch) — لا جدولة ولا مشغلات دفع/PR.
+#   - دفتر القياس نفسه بلا أسرار إطلاقًا (R-35): المستودع عام يُستنسخ بلا توكن
+#     والنماذج عامة من HF بلا توكن — الدفتر يعمل على Kaggle كأي جلسة يدوية.
+#   - الاعتماد الوحيد: سر KAGGLE_KEY (مفتاح KGAT) في بيئة Actions فقط عبر
+#     متغير KAGGLE_API_TOKEN (يُموَّه في السجلات) لدفع/مراقبة/جمع النواة —
+#     نفس قناة ADR-0020/infra-connectivity-check.
+#   - التسلسل الموثق (model-comparison-v1.md §4): jais-3-32b ← gemma-4-26b-a4b
+#     ← qwen3.6-35b-a3b ← qwen3.8-27b — عينة 36 أولًا · ميزانية ≥2048 (بروتوكول
+#     الفئة الموحد) · فحوص v2.2 · مجسات v1.3 (كلها تُقرأ من المستنسخ الحي).
+#   - إعادة تحقق حية للترخيص (Apache-2.0/MIT حصرًا) قبل الدفع وفي الدفتر نفسه
+#     (ADR-0022/ADR-0011 — فشل مغلق لا صمت).
+#   - قانون عدم فقد المراحل: الدفتر يؤرشف نتائج البطارية فور اكتمالها قبل
+#     المجسات، ويعيد الأرشفة بعد المجسات (نجحت أم أخفقت) — والسير يُلزم ما
+#     نُزّل (لو حتى جزئيًا عند خطأ النواة) ويرفع الأدلة if:always ثم يُبقي
+#     البناء أحمر عند أي فشل (لا نتائج صامتة ناقصة ولا إخفاق مخفي).
+#   - لا تدريب أوزان ولا بطارية 162 كاملة من هذا السير (قرارها بعد اكتمال
+#     العينات ومراجعتها) ولا مساس بإنتاج Alkemos (D-11/ADR-0022/R-41).
+#   - سقف الانتظار الافتراضي 300 دقيقة: إن انتهى والنواة تعمل، أعِد التشغيل
+#     بـcollect_only=true لجمع النتائج عند اكتمالها (النواة تكمل على Kaggle).
+
+name: "M2 — بطارية Kaggle للفئة 20B+ (يدوي)"
+
+on:
+  workflow_dispatch:
+    inputs:
+      model_key:
+        description: "مفتاح النموذج من الدفتر (الترتيب الموثق: jais-3-32b ← gemma-4-26b-a4b ← qwen3.6-35b-a3b ← qwen3.8-27b)"
+        required: true
+        default: "jais-3-32b"
+      full_162:
+        description: "البطارية الكاملة 162 (افتراضيًا false — لا تُفعّل قبل اكتمال العينات ومراجعتها)"
+        required: false
+        default: false
+        type: boolean
+      collect_only:
+        description: "بلا دفع — مراقبة آخر نسخة وجمع مخرجاتها (لجمع نواة تجاوزت سقف الانتظار)"
+        required: false
+        default: false
+        type: boolean
+      battery_max_tokens:
+        description: "حد رموز البطارية (بروتوكول الفئة الموحد: ≥2048)"
+        required: false
+        default: "2048"
+      probes_max_tokens:
+        description: "حد رموز المجسات (≥2048 + رأس أعلى)"
+        required: false
+        default: "2560"
+      n_ctx:
+        description: "سياق (افتراضي 4096)"
+        required: false
+        default: "4096"
+      max_wait_minutes:
+        description: "سقف مراقبة النواة بالدقائق (افتراضي 300)"
+        required: false
+        default: "300"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: m2-kaggle-${{ inputs.model_key }}
+  cancel-in-progress: false
+
+jobs:
+  kaggle-battery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout (قراءة-فقط للمستودع)
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install kaggle CLI
+        run: |
+          pip install --quiet kaggle
+          python -c "import kaggle; print('kaggle CLI OK')"
+
+      - name: Run battery kernel on Kaggle (دفع/مراقبة/جمع — قراءة-فقط عدا النواة)
+        id: kernel
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_KEY }}
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+        continue-on-error: true
+        run: |
+          # القاعدة: KAGGLE_API_TOKEN (قيمة السر) لا يُطبع أبدًا — يُستخدم عبر
+          # عميل kaggle الرسمي فقط، وأي ظهور عرضي له في السجلات يظهر مموهًا
+          # (add-mask أدناه — نفس دفاع infra-connectivity-check).
+          echo "::add-mask::${KAGGLE_API_TOKEN}"
+          echo "::add-mask::${KAGGLE_USERNAME}"
+          FULL_FLAG=""
+          if [ "${{ inputs.full_162 }}" = "true" ]; then FULL_FLAG="--full-162"; fi
+          COLLECT_FLAG=""
+          if [ "${{ inputs.collect_only }}" = "true" ]; then COLLECT_FLAG="--collect-only"; fi
+          python3 scripts/kaggle/m2_kaggle_push_run.py \
+            --model-key "${{ inputs.model_key }}" \
+            --kaggle-user "${KAGGLE_USERNAME}" \
+            --download-dir /tmp/kernel-out \
+            $FULL_FLAG $COLLECT_FLAG \
+            --battery-max-tokens "${{ inputs.battery_max_tokens }}" \
+            --probes-max-tokens "${{ inputs.probes_max_tokens }}" \
+            --n-ctx "${{ inputs.n_ctx }}" \
+            --max-wait-minutes "${{ inputs.max_wait_minutes }}"
+
+      - name: Commit kernel results (if:always — المنجز يُحفظ حتى عند خطأ النواة)
+        if: always() && steps.kernel.outcome != 'skipped'
+        run: |
+          set -euo pipefail
+          # اجمع ملفات النتائج من مخرجات النواة (بنفس تسمية سير GHA) وألحقها
+          # بـ evaluation/results/m2/ (بروتوكول الإدماج — دليل التشغيل §6)
+          # الطوابع العامة تُعاد تسميتها بلاحقة النموذج لمنع التزاحم بين الجلسات
+          OUT=evaluation/results/m2
+          mkdir -p "$OUT"
+          find /tmp/kernel-out -type f \( -name 'm2-battery-*.jsonl' -o -name 'm2-battery-*-summary.json' \
+               -o -name 'm2-probes-*.jsonl' -o -name 'm2-probes-*-summary.json' \) -print0 | while IFS= read -r -d '' f; do
+            cp "$f" "$OUT/$(basename "$f")"
+          done
+          for f in /tmp/kernel-out/kaggle-session-meta.json /tmp/kernel-out/m2-results/kaggle-session-meta.json \
+                   /tmp/kernel-out/kaggle-run-evidence.json /tmp/kernel-out/m2-results/kaggle-run-evidence.json; do
+            if [ -f "$f" ]; then
+              base=$(basename "$f")
+              ext="${base##*.}"
+              stem="${base%.*}"
+              cp "$f" "$OUT/${stem}-${{ inputs.model_key }}.${ext}"
+            fi
+          done
+          shopt -s nullglob
+          files=("$OUT"/m2-battery-*.jsonl "$OUT"/m2-probes-*.jsonl)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::warning::لا ملفات نتائج نُزّلت من النواة (انظر خطوة kernel) — لا التزام"
+            exit 0
+          fi
+          git config user.name "alkemosai-m2-runner"
+          git config user.email "runner@alkemosai.local"
+          git add "$OUT"
+          if ! git diff --cached --quiet; then
+            git commit -m "eval(M2 آلي — قناة Kaggle): نتائج بطارية ومجسات ${{ inputs.model_key }} — عينة طبقية 36 + مجسات المدرب v1.3 (فحوص v2.2 · ميزانية ≥2048 · سير m2-kaggle-battery، بلا أسرار)"
+          fi
+          for i in 1 2 3 4 5; do
+            git pull --rebase origin main && git push && break
+            echo "push conflict — retry $i"; sleep 20
+          done
+
+      - name: Upload artifacts (if:always — الأدلة تُرفع مهما كان المآل)
+        if: always() && steps.kernel.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: m2-kaggle-${{ inputs.model_key }}-${{ github.run_number }}
+          path: |
+            /tmp/kernel-out
+            !/tmp/kernel-out/_kernel
+          retention-days: 90
+          if-no-files-found: warn
+
+      - name: Outcome gate (فشل النواة/المراقبة يُبقي البناء أحمر — لا إخفاق مخفي)
+        if: always()
+        run: |
+          echo "kernel_outcome=${{ steps.kernel.outcome }}"
+          if [ "${{ steps.kernel.outcome }}" = "failure" ]; then
+            echo "::error::فشلت خطوة نواة Kaggle (خطأ نواة أو سقف انتظار) — النتائج المنجزة (إن نُزّلت) ملتزمة والأدلة مرفوعة؛ راجع سجل الخطوة وسجل النواة على Kaggle. إن كان السبب سقف الانتظار والنواة تعمل: أعِد التشغيل بcollect_only=true"
+            exit 1
+          fi
