@@ -46,9 +46,12 @@ TERMINAL_FAIL = {"ERROR", "CANCEL_REQUESTED", "CANCEL_ACKNOWLEDGED"}
 
 # حقول الإعدادات في رأس الدفتر التي يستبدلها المنسّق حسب المدخلات (لا اجتهاد
 # داخل الدفتر — كل قيمة تأتي من سطر الأوامر الموثق في السير)
+# نمط موحد لمجموعتين حصرًا: (البادئة بما فيها '=') (الذيل: فراغات/تعليق) —
+# درس التشغيل 47149303912: نمط ثلاثي المجموعات لـFULL_162 جعل الاستبدال يطابق
+# مجموعة القيمة (True/False) بدل الذيل فنشأ 'FULL_162 = FalseFalse' وأفشل النواة
 SUBSTITUTIONS = [
     ("MODEL_KEY", re.compile(r'^(\s*MODEL_KEY\s*=\s*)"[^"]*"(\s*(?:#.*)?)$', re.M)),
-    ("FULL_162", re.compile(r"^(\s*FULL_162\s*=\s*)(True|False)(\s*(?:#.*)?)$", re.M)),
+    ("FULL_162", re.compile(r"^(\s*FULL_162\s*=\s*)(?:True|False)(\s*(?:#.*)?)$", re.M)),
     ("N_CTX", re.compile(r"^(\s*N_CTX\s*=\s*)\d+(\s*(?:#.*)?)$", re.M)),
     ("BATTERY_MAX_TOKENS", re.compile(r"^(\s*BATTERY_MAX_TOKENS\s*=\s*)\d+(\s*(?:#.*)?)$", re.M)),
     ("PROBES_MAX_TOKENS", re.compile(r"^(\s*PROBES_MAX_TOKENS\s*=\s*)\d+(\s*(?:#.*)?)$", re.M)),
@@ -159,17 +162,22 @@ def main():
     api.authenticate()
 
     # قراءة الحصة قبل التشغيل (قراءة-فقط — R-41: توثيق الاستهلاك)
+    # حقول ApiAcceleratorQuota الفعلية: time_used / total_time_allowed (timedelta)
+    def _quota_hrs(qobj):
+        if qobj is None or qobj.total_time_allowed is None:
+            return None
+        return {
+            "used_hrs": round(qobj.time_used.total_seconds() / 3600, 2) if qobj.time_used else 0.0,
+            "reserved_hrs": round(qobj.time_reserved.total_seconds() / 3600, 2) if qobj.time_reserved else 0.0,
+            "total_hrs": round(qobj.total_time_allowed.total_seconds() / 3600, 2),
+        }
+
     try:
         q = api.quota_view()
-        gpu, tpu = q.gpu_quota, q.tpu_quota
-        print(f"حصة GPU قبل التشغيل: {gpu.total_quota_used_hrs if gpu else '?'} / "
-              f"{gpu.total_quota_hrs if gpu else '?'} ساعة · التجديد: {q.quota_refresh_time}")
-        quota_before = {
-            "gpu_used_hrs": float(gpu.total_quota_used_hrs) if gpu else None,
-            "gpu_total_hrs": float(gpu.total_quota_hrs) if gpu else None,
-            "tpu_used_hrs": float(tpu.total_quota_used_hrs) if tpu else None,
-            "refresh": str(q.quota_refresh_time),
-        }
+        print("حصة GPU قبل التشغيل:", json.dumps(_quota_hrs(q.gpu_quota), ensure_ascii=False),
+              "· التجديد:", q.quota_refresh_time)
+        quota_before = {"gpu": _quota_hrs(q.gpu_quota), "tpu": _quota_hrs(q.tpu_quota),
+                        "refresh": str(q.quota_refresh_time)}
     except Exception as e:
         print(f"تحذير: تعذر قراءة الحصة قبل التشغيل ({e})")
         quota_before = None
@@ -229,11 +237,8 @@ def main():
     print("ملفات المخرجات المنزّلة:", files)
     try:
         q = api.quota_view()
-        gpu = q.gpu_quota
-        quota_after = {
-            "gpu_used_hrs": float(gpu.total_quota_used_hrs) if gpu else None,
-            "gpu_total_hrs": float(gpu.total_quota_hrs) if gpu else None,
-        }
+        quota_after = {"gpu": _quota_hrs(q.gpu_quota), "tpu": _quota_hrs(q.tpu_quota),
+                       "refresh": str(q.quota_refresh_time)}
         print("حصة GPU بعد التشغيل:", json.dumps(quota_after, ensure_ascii=False))
     except Exception as e:
         quota_after = None

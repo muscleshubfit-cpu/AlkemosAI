@@ -82,6 +82,11 @@ jobs:
           pip install --quiet kaggle six
           python -c "import kaggle, six; print('kaggle CLI OK')"
 
+      - name: Pre-flight tests (فحص العدة قبل استهلاك أي حصة GPU)
+        run: |
+          python3 scripts/test_m2_kaggle_tools.py
+          python3 scripts/test_m2_runner_checks.py 2>&1 | tail -3
+
       - name: Run battery kernel on Kaggle (دفع/مراقبة/جمع — قراءة-فقط عدا النواة)
         id: kernel
         env:
