@@ -77,10 +77,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install kaggle CLI
+      - name: Install kaggle CLI (+six — ثابت مفقود من تعريفات حزمة kaggle 2.2.5)
         run: |
-          pip install --quiet kaggle
-          python -c "import kaggle; print('kaggle CLI OK')"
+          pip install --quiet kaggle six
+          python -c "import kaggle, six; print('kaggle CLI OK')"
 
       - name: Run battery kernel on Kaggle (دفع/مراقبة/جمع — قراءة-فقط عدا النواة)
         id: kernel
