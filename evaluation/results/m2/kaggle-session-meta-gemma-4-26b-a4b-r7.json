@@ -1,0 +1,34 @@
+{
+ "model_key": "gemma-4-26b-a4b",
+ "alias": "gemma-4-26B-A4B-it-Q4_K_M",
+ "url": "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF/resolve/main/gemma-4-26B-A4B-it-UD-Q4_K_M.gguf",
+ "size_bytes": 16947541728,
+ "license": "apache-2.0",
+ "full_162": false,
+ "n_ctx": 4096,
+ "repo_sha": "main@HEAD",
+ "battery_max_tokens": 2048,
+ "probes_max_tokens": 2560,
+ "runner_checks": "v2.2 (دفعة 15 تتمة — تنقية ifm-think + قالب Jais + حقول أدلة + تسامح رقمي مضبوط)",
+ "probes": "v1.3 (دفعة 15 ختام — تحذير جرعات مركّب)",
+ "priority_order": [
+  "jais-3-32b",
+  "gemma-4-26b-a4b",
+  "qwen3.6-35b-a3b",
+  "qwen3.8-27b"
+ ],
+ "license_check": {
+  "model_key": "gemma-4-26b-a4b",
+  "repo": "unsloth/gemma-4-26B-A4B-it-GGUF",
+  "license_tags": [
+   "apache-2.0"
+  ],
+  "ok": true,
+  "gated": false,
+  "attempts": 1
+ },
+ "stage": "complete",
+ "probes_error": null,
+ "utc": "2026-12-04T10:23:24Z",
+ "elapsed_min": 107.6
+}

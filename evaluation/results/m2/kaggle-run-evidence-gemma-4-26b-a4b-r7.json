@@ -1,0 +1,51 @@
+{
+ "kernel_ref": "AlkemosAI/m2-battery-gemma-4-26b-a4b",
+ "kernel_url": "https://www.kaggle.com/code/AlkemosAI/m2-battery-gemma-4-26b-a4b",
+ "model_key": "gemma-4-26b-a4b",
+ "alias": "gemma-4-26B-A4B-it-Q4_K_M",
+ "status": "COMPLETE",
+ "failure_message": null,
+ "hf_verify": {
+  "repo": "unsloth/gemma-4-26B-A4B-it-GGUF",
+  "license_tags": [
+   "apache-2.0"
+  ],
+  "gated": false,
+  "license_ok": true,
+  "size_ok": true,
+  "recorded_size": 16947541728,
+  "attempts": 1
+ },
+ "quota_before": {
+  "gpu": {
+   "used_hrs": 12.0,
+   "reserved_hrs": 0.0,
+   "total_hrs": 30.0
+  },
+  "tpu": {
+   "used_hrs": 0.0,
+   "reserved_hrs": 0.0,
+   "total_hrs": 20.0
+  },
+  "refresh": "2026-12-05 00:00:00"
+ },
+ "quota_after": {
+  "gpu": {
+   "used_hrs": 15.65,
+   "reserved_hrs": 0.0,
+   "total_hrs": 30.0
+  },
+  "tpu": {
+   "used_hrs": 0.0,
+   "reserved_hrs": 0.0,
+   "total_hrs": 20.0
+  },
+  "refresh": "2026-12-05 00:00:00"
+ },
+ "battery_max_tokens": 2048,
+ "probes_max_tokens": 2560,
+ "n_ctx": 4096,
+ "full_162": false,
+ "collect_only": false,
+ "utc": "2026-12-04T10:23:44Z"
+}
