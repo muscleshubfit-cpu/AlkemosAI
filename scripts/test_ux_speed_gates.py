@@ -5,10 +5,12 @@
 U-1  المنهجية الحاكمة v2 موجودة وفيها الدرجتان (حد أدنى مقبول / هدف إنتاجي) وتعريفات
      مقاييس المستخدم السبعة (TTFT · TTFS أول جملة مفيدة · زمن الإكمال · تدهور السياق ·
      الاستقرار · الإقلاع البارد · وتيرة البث).
-U-2  **اشتقاق الحد الأدنى:** وتيرة الحد الأدنى (5) تكفي ميزانية إكمال 300 توكن (60ث)
-     وحد الفرز (5) لا يقل عن المطلوب بالميزانية (300÷60=5) — عتبة أخفض من ميزانية
-     التجربة تُفشل الاختبار (لا مجرد وجود الأرقام).
-U-3  **اشتقاق الهدف الإنتاجي:** وتيرة 10 تكفي ميزانية 35ث (300÷35≈8.57) مع هامش TTFT.
+U-2  **اشتقاق الحد الأدنى (يعيد اشتقاق المعادلة كاملة):** زمن الإجابة = TTFT + 300÷وتيرة
+     ≤ ميزانية الإكمال — فيُشتق الحد من الزمن المتبقي بعد أقصى TTFT مسموح
+     (p50: 300÷(60−3) ≈ 5.26 · p90: ‏300÷(75−6) ≈ 4.35) ويُرفض أي حد معلن يخترق
+     الميزانية في أي نسبة مئوية (العتبة القديمة 5 كانت تخترق: 3+300÷5=63ث > 60ث).
+U-3  **اشتقاق الهدف الإنتاجي (المعادلة نفسها):** p50: ‏300÷(35−1.5) ≈ 8.96 · p90: ‏300÷(45−3)
+     ≈ 7.14 — وتيرة 10 المجازة تحقق المعادلة (1.5+30=31.5 ≤ 35 · 3+30=33 ≤ 45).
 U-4  الدرجتان مرتبتان قطعيًا: الإنتاجي أصرم من المقبول في كل مقياس (TTFT · TTFS ·
      الوتيرة · الإكمال · السياق · نسبة الفشل).
 U-5  TTFS (لا TTFT) مقياس الاستجابة الأول: معرف من المخرَج المنقّى + إلزام استبعاد
@@ -16,9 +18,9 @@ U-5  TTFS (لا TTFT) مقياس الاستجابة الأول: معرف من ا
 U-6  قانون فصل الدفعي عن التقديم: حد الفرز شرط لزمي للاستبعاد أحادي الاتجاه حصرًا
      (لا يصلح إثبات قبول) + يُمنع اشتقاق زمن تقديم من أرقام البطاريات + لا اجتياز
      G-S2/G-S3 إلا بقياس R3 حي.
-U-7  اتساق البوابات: G-C2 تشترط ≥5 توكن/ث على قناة التقديم — مطابقة لحد الفرز
+U-7  اتساق البوابات: G-C2 تشترط ≥5.27 توكن/ث على قناة التقديم — مطابقة لحد الفرز
      (لا تناقض داخلي بين بوابتين).
-U-8  المقارنة v4 تعكس الحالات المصححة: gemma-4-26B مستبعدة (4.54 < 5) · Jais-3-32B
+U-8  المقارنة v4 تعكس الحالات المصححة: gemma-4-26B مستبعدة (4.54 < 5.27) · Jais-3-32B
      مستبعد · gemma-4-12b دون الحد · Qwen3.5-9B وJais-3-7B مرشحان مبدئيان · لا ادعاء فائز.
 U-9  أصول القياس معزولة: الدخان الأحادي (5) + متعدد الأدوار (2 محادثة × 10 أدوار
      بتاريخ ينمو دورًا بدور) — أغراض speed-smoke-only حصرًا وصفر تداخل معرفات مع
@@ -33,7 +35,10 @@ U-12 المصفوفة الآلية v4: العمودان الجديدان (وسي
 U-13 ميزانية طول الإجابة موثقة (حواري ≤200–300 · خطط ≤400) مع الإفصاح عن الإسهاب
      المقيس (وسيط gemma-4-26B ‏517 · Jais-3-32B ‏964) — لا افتراض بلا أصل خام.
 U-14 تقرير دفعة 20 موجود ويغطي: المشكلات المكتشفة · الأدلة · التعديلات · الاختبارات ·
-     ما بقي غير مثبت · القرار المطلوب من المالك.
+     ما بقي غير مثبت · القرار المطلوب من المالك + تصحيحه المؤرخ §7.
+U-15 تمييز R1/R3: الدخان R1 على عدّاء CPU مؤقت (GHA) للفرز والاستبعاد أحادي
+     الاتجاه حصرًا — ونجاحه هناك ليس إثباتًا لسرعة تقديم إنتاجية؛ R3 على بيئة
+     تقديم حية ببث تدفقي هو الإثبات الوحيد لزمن استجابة المستخدم.
 
 قراءة-فقط على الوثائق والنتائج الملتزمة — بلا أسرار (R-35) · بلا توليد.
 """
@@ -90,21 +95,39 @@ def main():
 
     # ---- U-2/U-3: derivation consistency (the core anti-lax-threshold checks)
     m_floor = re.search(r"≥ \*\*(\d+(?:\.\d+)?) توكن/ث\*\* أحادية التدفق", meth)
-    m_pace = re.search(r"\| وتيرة البث \(توكن/ث\) \| \*\*≥ (\d+)\*\* \| \*\*≥ (\d+)\*\* \|", meth)
+    m_pace = re.search(r"\| وتيرة البث \(توكن/ث\) \| \*\*≥ (\d+(?:\.\d+)?)\*\* \| \*\*≥ (\d+(?:\.\d+)?)\*\* \|", meth)
     m_comp = re.search(r"زمن إكمال إجابة 300 توكن \(p50 / p90\) \| ≤ (\d+(?:\.\d+)?)ث / ≤ (\d+(?:\.\d+)?)ث \| ≤ (\d+(?:\.\d+)?)ث / ≤ (\d+(?:\.\d+)?)ث \|", meth)
-    assert m_floor and m_pace and m_comp, "نمط جدول الميزانية تغير في المنهجية v2 — حدّث الاختبار"
+    m_ttft_row = re.search(r"\| TTFT \(p50 / p90\) \| ≤ (\d+(?:\.\d+)?)ث / ≤ (\d+(?:\.\d+)?)ث \| ≤ (\d+(?:\.\d+)?)ث / ≤ (\d+(?:\.\d+)?)ث \|", meth)
+    assert m_floor and m_pace and m_comp and m_ttft_row, "نمط جدول الميزانية تغير في المنهجية v2 — حدّث الاختبار"
     floor = float(m_floor.group(1))
     pace_min, pace_prod = float(m_pace.group(1)), float(m_pace.group(2))
     comp_min_p50, comp_min_p90 = float(m_comp.group(1)), float(m_comp.group(2))
     comp_prod_p50, comp_prod_p90 = float(m_comp.group(3)), float(m_comp.group(4))
-    required_min = 300 / comp_min_p50          # الوتيرة الدنيا التي تحقق ميزانية الإكمال
-    check("U-2 اشتقاق الحد الأدنى سليم: وتيرة المقبول ≥ 300÷ميزانية الإكمال وحد الفرز ≥ المطلوب (لا عتبة أخفض من ميزانية التجربة)",
-          pace_min >= required_min - 1e-9 and floor >= required_min - 1e-9 and floor >= pace_min - 1e-9,
-          f"وتيرة={pace_min} حد_الفرز={floor} المطلوب_بالميزانية={required_min:.2f}")
-    required_prod = 300 / comp_prod_p50
-    check("U-3 اشتقاق الهدف الإنتاجي سليم: وتيرة الإنتاجي ≥ 300÷ميزانية الإكمال الإنتاجية (مع هامش TTFT)",
-          pace_prod >= required_prod - 1e-9,
-          f"وتيرة={pace_prod} المطلوب={required_prod:.2f}")
+    ttft_min_p50, ttft_min_p90 = float(m_ttft_row.group(1)), float(m_ttft_row.group(2))
+    ttft_prod_p50, ttft_prod_p90 = float(m_ttft_row.group(3)), float(m_ttft_row.group(4))
+    EPS = 1e-9
+
+    def budget_ok(pace, ttft_max, comp_budget):
+        """المعادلة الكاملة: زمن الإجابة = TTFT + 300÷وتيرة ≤ الميزانية،
+        وما يعادلها: وتيرة ≥ 300÷(الميزانية − أقصى TTFT)."""
+        lhs = ttft_max + 300.0 / pace
+        req = 300.0 / (comp_budget - ttft_max)
+        return lhs <= comp_budget + EPS and pace >= req - EPS, lhs, req
+
+    # ---- U-2: الحد الأدنى المقبول — إعادة اشتقاق المعادلة في p50 وp90 معًا
+    ok50, lhs50, req50 = budget_ok(pace_min, ttft_min_p50, comp_min_p50)
+    ok90, lhs90, req90 = budget_ok(pace_min, ttft_min_p90, comp_min_p90)
+    floor_ok50, floor_lhs50, _ = budget_ok(floor, ttft_min_p50, comp_min_p50)
+    check("U-2 اشتقاق الحد الأدنى سليم: زمن الإجابة = TTFT + 300÷وتيرة ≤ الميزانية في p50 وp90 (يُشتق الحد من الزمن المتبقي بعد أقصى TTFT — 300÷(60−3)≈5.26 لا 300÷60) وحد الفرز ≥ وتيرة الدرجة ويحقق المعادلة كذلك",
+          ok50 and ok90 and floor >= pace_min - EPS and floor_ok50,
+          f"p50: {ttft_min_p50}+300÷{pace_min}={lhs50:.2f}ث > ميزانية {comp_min_p50}ث أو دون المشتق {req50:.2f} · p90: {lhs90:.2f}ث/{comp_min_p90}ث · حد الفرز={floor}")
+
+    # ---- U-3: الهدف الإنتاجي — المعادلة نفسها
+    okp50, lhsp50, reqp50 = budget_ok(pace_prod, ttft_prod_p50, comp_prod_p50)
+    okp90, lhsp90, reqp90 = budget_ok(pace_prod, ttft_prod_p90, comp_prod_p90)
+    check("U-3 اشتقاق الهدف الإنتاجي سليم: وتيرة الإنتاجي تحقق المعادلة كاملة في p50 (300÷(35−1.5)≈8.96) وp90 (300÷(45−3)≈7.14) — أي وتيرة دون المشتق تُرفض",
+          okp50 and okp90,
+          f"p50: {ttft_prod_p50}+300÷{pace_prod}={lhsp50:.2f}ث > {comp_prod_p50}ث أو دون المشتق {reqp50:.2f} · p90: {lhsp90:.2f}ث/{comp_prod_p90}ث")
 
     # ---- U-4: tiers strictly ordered (production stricter on every metric)
     m_ttft = re.search(r"\| TTFT \(p50 / p90\) \| ≤ (\d+(?:\.\d+)?)ث / ≤ (\d+(?:\.\d+)?)ث \| ≤ (\d+(?:\.\d+)?)ث / ≤ (\d+(?:\.\d+)?)ث \|", meth)
@@ -132,15 +155,15 @@ def main():
                                   "سرعة التقديم لا تُثبت إلا بقياس R3", "لا تُعلن اجتياز G-S2/G-S3 من أرقام دفعية أبدًا")))
 
     # ---- U-7: G-C2 consistency with the screening floor
-    m_gc2 = re.search(r"مع ≥ (\d+) توكن/ث هناك", meth)
-    check("U-7 اتساق البوابات: G-C2 تشترط على قناة التقديم نفس حد الفرز (≥5 توكن/ث — لا تناقض)",
-          m_gc2 is not None and int(m_gc2.group(1)) == int(floor),
-          f"G-C2={m_gc2.group(1) if m_gc2 else '—'} vs حد الفرز={floor:.0f}")
+    m_gc2 = re.search(r"مع ≥ (\d+(?:\.\d+)?) توكن/ث هناك", meth)
+    check("U-7 اتساق البوابات: G-C2 تشترط على قناة التقديم نفس حد الفرز (≥5.27 توكن/ث — لا تناقض)",
+          m_gc2 is not None and float(m_gc2.group(1)) == floor,
+          f"G-C2={m_gc2.group(1) if m_gc2 else '—'} vs حد الفرز={floor}")
 
     # ---- U-8: corrected statuses in comparison v4 (with v3 preserved)
     cmp4 = read(CMP4)
     no_winner = "فائز" not in cmp4.replace("ليس فائزًا نهائيًا", "").replace("فائزًا", "")
-    check("U-8 المقارنة v4 تعكس الحالات المصححة (gemma-4-26B مستبعدة 4.54 < 5 · Jais-3-32B مستبعد · gemma-4-12b دون الحد · مرشحان مبدئيان ≤12B · لا ادعاء فائز)",
+    check("U-8 المقارنة v4 تعكس الحالات المصححة (gemma-4-26B مستبعدة 4.54 < 5.27 · Jais-3-32B مستبعد · gemma-4-12b دون الحد · مرشحان مبدئيان ≤12B · لا ادعاء فائز)",
           "مستبعدة من الترشح النشط بدفعة 20" in cmp4 and "4.54" in cmp4 and "مستبعد من الترشح النشط" in cmp4
           and "دون حد الفرز" in cmp4 and "مرشح مبدئي" in cmp4 and no_winner
           and os.path.exists(os.path.join(ROOT, "docs", "02-models", "model-comparison-v3.md")))
@@ -173,24 +196,30 @@ def main():
 
     # ---- U-11: date consistency (batch-19 = 2026-12-04 UTC = commit b7cd2e8)
     b19 = read(B19)
+    b20 = read(B20) if os.path.exists(B20) else ""
     state = read(STATE)
     road = read(ROAD)
     meth1 = read(METH1)
     commit_date = ""
+    commit20_date = ""
     try:
         commit_date = subprocess.run(["git", "show", "-s", "--format=%cI", "b7cd2e8"],
                                      cwd=ROOT, capture_output=True, text=True, timeout=15).stdout.strip()
+        commit20_date = subprocess.run(["git", "show", "-s", "--format=%cI", "73e8d38"],
+                                       cwd=ROOT, capture_output=True, text=True, timeout=15).stdout.strip()
     except Exception:
         commit_date = ""  # git غير متاح — يكفي التوثيق
     date_ok = (commit_date == "" or commit_date.startswith("2026-12-04"))
-    check("U-11 اتساق التواريخ: دفعة 19 = 2026-12-04 (UTC) في كل المواضع ومطابقة لطابع الالتزام b7cd2e8 (لا يعود خطأ UTC+8/UTC)",
-          date_ok
+    date20_ok = (commit20_date == "" or commit20_date.startswith("2026-12-04"))
+    check("U-11 اتساق التواريخ: دفعة 19 = 2026-12-04 (UTC) في كل المواضع ومطابقة لطابع الالتزام b7cd2e8 (لا يعود خطأ UTC+8/UTC) ودفعة 20 كذلك مطابقة لطابع 73e8d38",
+          date_ok and date20_ok
           and "> التاريخ: 2026-12-04 (UTC" in b19 and "> التاريخ: 2026-12-05" not in b19
+          and "> التاريخ: 2026-12-04 (UTC" in b20
           and "2026-12-04 UTC" in meth1.split("\n")[4]
           and "**دفعة 19" in state.split("\n")[1] and "2026-12-04" in state.split("\n")[1]
           and "v2.9.0" in road and "2026-12-04" in road
           and "دفعة 19" in road,
-          f"طابع الالتزام={commit_date or 'غير مقروء'}")
+          f"طابع b7cd2e8={commit_date or 'غير مقروء'} · طابع 73e8d38={commit20_date or 'غير مقروء'}")
 
     # ---- U-12: matrix v4 derived columns match raw recomputation
     mx4 = json.load(open(MX4, encoding="utf-8"))
@@ -217,10 +246,19 @@ def main():
           "≤ 200–300 توكنًا" in meth and "≤ 400" in meth and "517" in meth and "964" in meth)
 
     # ---- U-14: batch-20 report covers required sections
-    b20 = read(B20) if os.path.exists(B20) else ""
-    check("U-14 تقرير دفعة 20 موجود ويغطي الأقسام المطلوبة (المشكلات · الأدلة · التعديلات · الاختبارات · ما بقي غير مثبت · القرار المطلوب)",
+    check("U-14 تقرير دفعة 20 موجود ويغطي الأقسام المطلوبة (المشكلات · الأدلة · التعديلات · الاختبارات · ما بقي غير مثبت · القرار المطلوب) + تصحيحه المؤرخ §7 (الاشتقاق الحسابي + العتبة المصححة + أدلة الفحوص + تمييز R1/R3)",
           all(t in b20 for t in ("## 1. المشكلات المكتشفة", "## 2. الأدلة", "## 3. التعديلات المنفذة",
-                                 "## 4. الاختبارات", "## 5. ما بقي غير مثبت", "## 6. القرار المطلوب من المالك")))
+                                 "## 4. الاختبارات", "## 5. ما بقي غير مثبت", "## 6. القرار المطلوب من المالك",
+                                 "## 7. تصحيح مؤرخ"))
+          and "5.27" in b20 and "63ث" in b20)
+
+    # ---- U-15: temporary-runner vs live-serving distinction (R1 smoke ≠ serving proof)
+    check("U-15 تمييز R1 عن R3: عدّاء GHA CPU مكان قياس مؤقت لا بيئة تقديم (أرقامه للفرز والاستبعاد أحادي الاتجاه والمقارنة النسبية حصرًا ونجاح الدخان عليه ليس إثباتًا لسرعة تقديم) — وR3 على بيئة تقديم حية هو الإثبات الوحيد",
+          all(t in meth for t in ("كمكان قياس مؤقت لا كبيئة تقديم",
+                                  "نجاح الدخان عليه ليس إثباتًا لسرعة تقديم إنتاجية",
+                                  "التمييز الملزم (تصحيح المراجعة)",
+                                  "وهو وحده يثبت زمن استجابة المستخدم"))
+          and "اعتبار نجاح أي اختبار على عدّاء CPU مؤقت" in meth)
 
     print(f"\n== الخلاصة: {len(PASS)} PASS · {len(FAIL)} FAIL ==")
     if FAIL:
