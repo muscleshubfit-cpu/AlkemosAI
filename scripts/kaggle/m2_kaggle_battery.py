@@ -200,6 +200,23 @@ print(f"{cfg['alias']}: {os.path.getsize(gguf)/1e9:.2f}GB · ترخيص {cfg['li
 step(f"5) تشغيل البطارية ({'162 كاملة' if FULL_162 else 'عينة 36'}) بميزانية {BATTERY_MAX_TOKENS} رمزًا")
 OUT = "/kaggle/working/m2-results"
 os.makedirs(OUT, exist_ok=True)
+
+# استئناف عبر الجلسات (دفعة 18 — تتمة): نموذج كثيف بالبروتوكول الموحد ≥2048
+# يتجاوز حد جلسة Kaggle الواحدة (12 ساعة — مقيسًا: 31/36 حالة في جلسة Jais-3-32B
+# الأولى)، والحل المجاني بلا خفض جودة: بذر النتائج الجزئية الملتزمة في المستودع
+# إلى مجلد الإخراج ليكمل العدّاء بـ--resume من حيث توقفت الجلسة السابقة.
+if RESUME:
+    mode = "full-162" if FULL_162 else "sample-36"
+    prior_battery = os.path.join(REPO, "evaluation", "results", "m2", f"m2-battery-{mode}-{cfg['alias']}.jsonl")
+    prior_probes = os.path.join(REPO, "evaluation", "results", "m2", f"m2-probes-{cfg['alias']}.jsonl")
+    for prior, outname in ((prior_battery, f"m2-battery-{mode}-{cfg['alias']}.jsonl"),
+                           (prior_probes, f"m2-probes-{cfg['alias']}.jsonl")):
+        dst = os.path.join(OUT, outname)
+        if os.path.exists(prior) and not os.path.exists(dst):
+            n = sum(1 for l in open(prior, encoding="utf-8") if l.strip())
+            shutil.copy(prior, dst)
+            print(f"[resume-across-sessions] بُذرت نتائج جزئية ملتزمة من المستودع: {outname} ({n} سجلًا) — يُستكمل منها")
+
 common = ["--channel", "gguf", "--model", gguf, "--out-dir", OUT,
           "--tag", cfg["alias"], "--n-gpu-layers", "99", "--n-ctx", str(N_CTX)]
 battery_cmd = [sys.executable, "scripts/m2_run_battery.py"] + common + \

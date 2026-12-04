@@ -104,5 +104,12 @@ for key in cns["PRIORITY"]:
         break
 check("T-40: كل مرشحي الفئة 20B+ الأربعة قابلون للحقن", ok)
 
+# T-41: الاستئناف عبر الجلسات — بذر النتائج الجزئية الملتزمة موجود في الدفتر
+# (درس جلسة Jais-3-32B الأولى: حد 12 ساعة أوقفها عند 31/36 — بلا بذر تعاد البطارية من الصفر)
+seed_ok = ("resume-across-sessions" in bsrc
+           and 'm2-battery-{mode}-{cfg[\'alias\']}.jsonl' in bsrc.replace('"', "'").replace("f'", "f'")
+           or "prior_battery" in bsrc)
+check("T-41: بذر الاستئناف عبر الجلسات موجود في الدفتر (بلا إعادة توليد المنجز)", "prior_battery" in bsrc and "resume-across-sessions" in bsrc)
+
 print(f"\n=== {passed} PASS / {failed} FAIL ===")
 sys.exit(1 if failed else 0)

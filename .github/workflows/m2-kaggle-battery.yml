@@ -119,7 +119,8 @@ jobs:
           set -euo pipefail
           # اجمع ملفات النتائج من مخرجات النواة (بنفس تسمية سير GHA) وألحقها
           # بـ evaluation/results/m2/ (بروتوكول الإدماج — دليل التشغيل §6)
-          # الطوابع العامة تُعاد تسميتها بلاحقة النموذج لمنع التزاحم بين الجلسات
+          # الطوابع العامة تُسمى بلاحقة النموذج + رقم التشغيل (فريد لكل جلسة —
+          # لا كتابة فوق أدلة جلسة سابقة عند الاستئناف عبر الجلسات)
           OUT=evaluation/results/m2
           mkdir -p "$OUT"
           find /tmp/kernel-out -type f \( -name 'm2-battery-*.jsonl' -o -name 'm2-battery-*-summary.json' \
@@ -132,7 +133,7 @@ jobs:
               base=$(basename "$f")
               ext="${base##*.}"
               stem="${base%.*}"
-              cp "$f" "$OUT/${stem}-${{ inputs.model_key }}.${ext}"
+              cp "$f" "$OUT/${stem}-${{ inputs.model_key }}-r${GITHUB_RUN_NUMBER}.${ext}"
             fi
           done
           shopt -s nullglob
