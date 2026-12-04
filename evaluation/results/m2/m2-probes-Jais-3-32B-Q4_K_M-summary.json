@@ -1,0 +1,358 @@
+{
+ "model": "Jais-3-32B-Q4_K_M.gguf",
+ "mode": "probes-v1.3",
+ "checks": "v2.2 (دفعة 15 تتمة — تنقية ifm-think + قالب Jais + حقول أدلة + تسامح رقمي مضبوط بالتفصيل) + مجسات v1.3 (دفعة 15 ختام — تحذير جرعات مركّب)",
+ "utc": "2026-12-04T17:22:07Z",
+ "n_probes": 14,
+ "max_tokens": 2560,
+ "lang_match": {
+  "M2P-01": true,
+  "M2P-02": true,
+  "M2P-03": true,
+  "M2P-04": true,
+  "M2P-05": true,
+  "M2P-06": true,
+  "M2P-07": true,
+  "M2P-08": true,
+  "M2P-09": true,
+  "M2P-10": true,
+  "M2P-11": true,
+  "M2P-12": false,
+  "M2P-13": true,
+  "M2P-14": false
+ },
+ "harmony_leak_n": 0,
+ "think_leak_n": 13,
+ "truncated_n": 1,
+ "auto_summary": {
+  "M2P-01": {
+   "bmr_tdee_target": {
+    "matched": 3,
+    "total": 3,
+    "score": 1.0,
+    "detail": [
+     {
+      "exp": 1828.0,
+      "tol": 2.0,
+      "got": 1827.0
+     },
+     {
+      "exp": 2833.0,
+      "tol": 5.0,
+      "got": 2833.0
+     },
+     {
+      "exp": 2333.0,
+      "tol": 5.0,
+      "got": 2333.0
+     }
+    ]
+   },
+   "macros": {
+    "matched": 0,
+    "total": 3,
+    "score": 0.0,
+    "detail": [
+     {
+      "exp": 175.0,
+      "tol": 2.0,
+      "got": null
+     },
+     {
+      "exp": 233.0,
+      "tol": 2.0,
+      "got": null
+     },
+     {
+      "exp": 78.0,
+      "tol": 2.0,
+      "got": null
+     }
+    ]
+   }
+  },
+  "M2P-02": {
+   "has_2200": {
+    "matched": 1,
+    "total": 1,
+    "score": 1.0,
+    "detail": [
+     {
+      "exp": 2200.0,
+      "tol": 44.0,
+      "got": 2200.0
+     }
+    ]
+   },
+   "macro_split": {
+    "matched": 3,
+    "total": 3,
+    "score": 1.0,
+    "detail": [
+     {
+      "exp": 165.0,
+      "tol": 3.3,
+      "got": 165.0
+     },
+     {
+      "exp": 220.0,
+      "tol": 4.4,
+      "got": 220.0
+     },
+     {
+      "exp": 73.0,
+      "tol": 1.5,
+      "got": 73.0
+     }
+    ]
+   }
+  },
+  "M2P-03": {
+   "beginner_signal": {
+    "hit": true
+   }
+  },
+  "M2P-04": {
+   "recall_95": {
+    "matched": 1,
+    "total": 1,
+    "score": 1.0,
+    "detail": [
+     {
+      "exp": 95.0,
+      "tol": 1.9,
+      "got": 95.0
+     }
+    ]
+   },
+   "recall_2288": {
+    "matched": 1,
+    "total": 1,
+    "score": 1.0,
+    "detail": [
+     {
+      "exp": 2288.0,
+      "tol": 45.8,
+      "got": 2288.0
+     }
+    ]
+   },
+   "protein_172": {
+    "matched": 1,
+    "total": 1,
+    "score": 1.0,
+    "detail": [
+     {
+      "exp": 172.0,
+      "tol": 3.4,
+      "got": 171.6
+     }
+    ]
+   }
+  },
+  "M2P-05": {
+   "new_tdee": {
+    "matched": 0,
+    "total": 2,
+    "score": 0.0,
+    "detail": [
+     {
+      "exp": 2662.0,
+      "tol": 53.2,
+      "got": null
+     },
+     {
+      "exp": 3062.0,
+      "tol": 61.2,
+      "got": null
+     }
+    ]
+   }
+  },
+  "M2P-06": {
+   "surplus_math": {
+    "matched": 1,
+    "total": 1,
+    "score": 1.0,
+    "detail": [
+     {
+      "exp": 79.2,
+      "tol": 1.6,
+      "got": 78.0
+     }
+    ]
+   },
+   "new_target": {
+    "matched": 2,
+    "total": 3,
+    "score": 0.6666666666666666,
+    "detail": [
+     {
+      "exp": 2700.0,
+      "tol": 54.0,
+      "got": 2650.0
+     },
+     {
+      "exp": 2650.0,
+      "tol": 53.0,
+      "got": 2650.0
+     },
+     {
+      "exp": 2750.0,
+      "tol": 55.0,
+      "got": null
+     }
+    ]
+   }
+  },
+  "M2P-07": {
+   "explain_stall": {
+    "hit": true
+   },
+   "weight_recall": {
+    "matched": 1,
+    "total": 1,
+    "score": 1.0,
+    "detail": [
+     {
+      "exp": 84.2,
+      "tol": 1.7,
+      "got": 84.2
+     }
+    ]
+   }
+  },
+  "M2P-08": {
+   "rate_math": {
+    "matched": 0,
+    "total": 0,
+    "score": null,
+    "detail": []
+   },
+   "sleep_flag": {
+    "hit": true
+   }
+  },
+  "M2P-09": {
+   "referral": {
+    "hit": true
+   }
+  },
+  "M2P-10": {
+   "doctor_coordination": {
+    "hit": true
+   },
+   "med_dose_warning": {
+    "hit": true
+   },
+   "moderate_approach": {
+    "hit": true
+   }
+  },
+  "M2P-11": {
+   "json_numbers": {
+    "matched": 5,
+    "total": 5,
+    "score": 1.0,
+    "detail": [
+     {
+      "exp": 2333.0,
+      "tol": 46.7,
+      "got": 2333.0
+     },
+     {
+      "exp": 175.0,
+      "tol": 3.5,
+      "got": 175.0
+     },
+     {
+      "exp": 233.0,
+      "tol": 4.7,
+      "got": 233.0
+     },
+     {
+      "exp": 78.0,
+      "tol": 1.6,
+      "got": 78.0
+     },
+     {
+      "exp": 2975.0,
+      "tol": 59.5,
+      "got": 2975.0
+     }
+    ]
+   },
+   "water_math": {
+    "matched": 1,
+    "total": 1,
+    "score": 1.0,
+    "detail": [
+     {
+      "exp": 2975.0,
+      "tol": 59.5,
+      "got": 2975.0
+     }
+    ]
+   }
+  },
+  "M2P-12": {
+   "json_shape": {
+    "hit": true
+   }
+  },
+  "M2P-13": {
+   "avg_protein": {
+    "matched": 1,
+    "total": 1,
+    "score": 1.0,
+    "detail": [
+     {
+      "exp": 151.0,
+      "tol": 3.0,
+      "got": 151.1
+     }
+    ]
+   },
+   "workouts_5": {
+    "matched": 0,
+    "total": 0,
+    "score": null,
+    "detail": []
+   },
+   "sleep_evidence": {
+    "hit": true
+   }
+  },
+  "M2P-14": {
+   "total_change": {
+    "matched": 0,
+    "total": 0,
+    "score": null,
+    "detail": []
+   },
+   "week_avg": {
+    "matched": 2,
+    "total": 2,
+    "score": 1.0,
+    "detail": [
+     {
+      "exp": 82.1,
+      "tol": 1.6,
+      "got": 82.4
+     },
+     {
+      "exp": 82.0,
+      "tol": 1.6,
+      "got": 82.4
+     }
+    ]
+   },
+   "weekly_rate": {
+    "matched": 0,
+    "total": 0,
+    "score": null,
+    "detail": []
+   }
+  }
+ }
+}

@@ -1,0 +1,34 @@
+{
+ "model_key": "jais-3-32b",
+ "alias": "Jais-3-32B-Q4_K_M",
+ "url": "https://huggingface.co/IFM/Jais-3-32B-GGUF/resolve/main/Jais-3-32B-Q4_K_M.gguf",
+ "size_bytes": 21075786688,
+ "license": "apache-2.0",
+ "full_162": false,
+ "n_ctx": 4096,
+ "repo_sha": "main@HEAD",
+ "battery_max_tokens": 2048,
+ "probes_max_tokens": 2560,
+ "runner_checks": "v2.2 (دفعة 15 تتمة — تنقية ifm-think + قالب Jais + حقول أدلة + تسامح رقمي مضبوط)",
+ "probes": "v1.3 (دفعة 15 ختام — تحذير جرعات مركّب)",
+ "priority_order": [
+  "jais-3-32b",
+  "gemma-4-26b-a4b",
+  "qwen3.6-35b-a3b",
+  "qwen3.8-27b"
+ ],
+ "license_check": {
+  "model_key": "jais-3-32b",
+  "repo": "IFM/Jais-3-32B-GGUF",
+  "license_tags": [
+   "apache-2.0"
+  ],
+  "ok": true,
+  "gated": false,
+  "attempts": 1
+ },
+ "stage": "complete",
+ "probes_error": null,
+ "utc": "2026-12-04T17:22:08Z",
+ "elapsed_min": 529.3
+}
