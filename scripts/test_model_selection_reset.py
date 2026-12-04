@@ -2,6 +2,10 @@
 # -*- coding: utf-8 -*-
 """اختبارات انحدار دفعة 19 — منع عودة التناقضات التوثيقية والقياسية بعد إعادة ضبط المنهجية.
 
+[تحديث دفعة 20 — 2026-12-04]: أُعيد توجيه الفحوص إلى المنهجية v2 الحاكمة والعتبات المصححة
+(حد فرز ≥5 توكن/ث · درجتا ميزانية التجربة · التواريخ المصححة 2026-12-04) — الفحوص الدلالية
+لاشتقاق العتبات من ميزانية المستخدم في scripts/test_ux_speed_gates.py؛ هذا الملف يحمي هيكل إعادة الضبط.
+
 T-R1  وثيقة المنهجية موجودة وفيها البوابات الخمس بالترتيب الإلزامي المتسلسل
       (السرعة قبل التكلفة قبل الدقة قبل السلامة قبل قابلية التحسين).
 T-R2  العتبات الرقمية موجودة حرفيًا في المنهجية (2/3/8 توكن/ث · TTFT ‏8ث/5ث · ≤6 GPU-س · ~12GB).
@@ -49,7 +53,9 @@ def loadj(path):
     return [json.loads(l) for l in open(path, encoding="utf-8") if l.strip()]
 
 
-METH = os.path.join(ROOT, "docs", "02-models", "m2-selection-methodology-v1.md")
+METH = os.path.join(ROOT, "docs", "02-models", "m2-selection-methodology-v2.md")
+METH1 = os.path.join(ROOT, "docs", "02-models", "m2-selection-methodology-v1.md")
+CMP4 = os.path.join(ROOT, "docs", "02-models", "model-comparison-v4.md")
 CMP3 = os.path.join(ROOT, "docs", "02-models", "model-comparison-v3.md")
 B19 = os.path.join(ROOT, "docs", "01-strategy", "batch-19-report.md")
 B18 = os.path.join(ROOT, "docs", "01-strategy", "batch-18-report.md")
@@ -58,28 +64,32 @@ ROAD = os.path.join(ROOT, "MASTER_ROADMAP.md")
 SLOG = os.path.join(ROOT, "references", "sources-log.md")
 RUNBOOK = os.path.join(ROOT, "docs", "03-infrastructure", "kaggle-m2-runbook.md")
 MX3 = os.path.join(RES, "compare", "m2-dimension-matrix-v3.json")
+MX4 = os.path.join(RES, "compare", "m2-dimension-matrix-v4.json")
 SMOKE = os.path.join(ROOT, "evaluation", "m2", "m2-speed-smoke-v1.jsonl")
 
 
 def main():
-    print("== دفعة 19: اختبارات انحدار إعادة ضبط المنهجية (قراءة-فقط) ==")
+    print("== دفعة 19/20: اختبارات انحدار إعادة ضبط المنهجية (قراءة-فقط — محدثة بدفعة 20) ==")
     meth = read(METH)
+    meth1 = read(METH1)
     check("T-R1 وثيقة المنهجية موجودة والبوابات الخمس بترتيبها الإلزامي (سرعة←تكلفة←دقة←سلامة←قابلية تحسين)",
           os.path.exists(METH) and all(s in meth for s in ("G-S السرعة", "G-C التكلفة والتشغيل", "G-A الدقة", "G-SF السلامة", "G-I قابلية التحسين"))
           and meth.find("G-S السرعة") < meth.find("G-C التكلفة والتشغيل") < meth.find("G-A الدقة")
           < meth.find("G-SF السلامة") < meth.find("G-I قابلية التحسين")
-          and "سرعة ← تكلفة ← دقة ← سلامة ← قابلية تحسين" in meth,
-          "ترتيب أو أسماء البوابات مفقودة")
-    check("T-R2 العتبات الرقمية حاضرة حرفيًا (2/3/8 توكن/ث · TTFT ‏8ث/5ث · ≤6 GPU-س · ~12GB)",
-          all(s in meth for s in ("≥ **2 توكن/ث**", "≥ 3 توكن/ث", "≥ 8 توكن/ث", "TTFT ≤ 8ث", "TTFT ≤ 5ث", "≤ **6 GPU-ساعة**", "≤ ~12GB")),
-          "عتبة رقمية مفقودة")
-    check("T-R3 قانون منع التجاوز + فصل المقيس/المتوقع + منع التنبؤ بزمن المستخدم من Kaggle وحدها",
-          ("لا يُسمح لأي تفوق في الدقة أو السلامة بتعويض فشل في بوابة السرعة أو التكلفة" in meth)
+          and "سرعة ← تكلفة ← دقة ← سلامة ← قابلية تحسين" in meth
+          and "تنبيه تصحيح مؤرخ" in meth1 and "m2-selection-methodology-v2.md" in meth1,
+          "ترتيب أو أسماء البوابات مفقودة أو v1 بلا تنبيه")
+    check("T-R2 العتبات الرقمية المصححة حاضرة حرفيًا في v2 (≥5 فرزًا · ≥10 إنتاجيًا · TTFS ≤5ث/≤3ث · إكمال 300 توكن ≤60ث/≤35ث · ≤6 GPU-س · ~12GB)",
+          all(s in meth for s in ("≥ **5 توكن/ث**", "**≥ 10**", "**≤ 5ث / ≤ 8ث**", "**≤ 3ث / ≤ 5ث**", "≤ 60ث / ≤ 75ث", "≤ 35ث / ≤ 45ث", "≤ **6 GPU-س**", "≤ ~12GB")),
+          "عتبة رقمية مصححة مفقودة")
+    check("T-R3 قانون منع التجاوز (في v1 وv2 معًا) + فصل المقيس/المتوقع + منع التنبؤ بزمن المستخدم من الدفعي وحده",
+          ("لا يعوّض تفوق دقة/سلامة فشلَ سرعة/تكلفة" in meth)
+          and ("لا يُسمح لأي تفوق في الدقة أو السلامة بتعويض فشل في بوابة السرعة أو التكلفة" in meth1)
           and ("فرضية غير مثبتة" in meth)
-          and ("لا تُستخدم نتائج Kaggle وحدها للتنبؤ بزمن استجابة المستخدم" in meth))
-    check("T-R4 البروتوكول المرحلي بالترتيب R0 ← R1 ← R2 ← R3 (الدخان قبل البطارية)",
-          all(f"### المرحلة {r} " in meth for r in ("R0", "R1", "R2", "R3"))
-          and meth.find("### المرحلة R0") < meth.find("### المرحلة R1") < meth.find("### المرحلة R2") < meth.find("### المرحلة R3")
+          and ("التنبؤ بزمن المستخدم من أرقام Kaggle/GHA وحدها" in meth))
+    check("T-R4 البروتوكول المرحلي بالترتيب R0 ← R1 ← R2 ← R3 في v2 (الدخان قبل البطارية)",
+          all(f"### {r} — " in meth for r in ("R0", "R1", "R2", "R3"))
+          and meth.find("### R0 — ") < meth.find("### R1 — ") < meth.find("### R2 — ") < meth.find("### R3 — ")
           and "بلا بطارية" in meth)
 
     # --- ملف مطالبات الدخان (R1) — أصل معزول
@@ -93,11 +103,12 @@ def main():
           and not (sm_ids & battery_ids) and not (sm_ids & probe_ids))
 
     # --- المصفوفة الآلية v3
-    check("T-R6 المصفوفة v3 موجودة: قسم السرعة أولًا + عمود think_leak + v1/v2 التاريخيتان بلا حذف",
-          os.path.exists(MX3) and os.path.exists(os.path.join(RES, "compare", "m2-dimension-matrix-v2.json"))
+    check("T-R6 المصفوفة الآلية v4 موجودة (قسم السرعة أولًا + العمودان المشتاقان الجديدان) والنسخ v1/v2/v3 باقية بلا حذف",
+          os.path.exists(MX4) and os.path.exists(MX3) and os.path.exists(os.path.join(RES, "compare", "m2-dimension-matrix-v2.json"))
           and os.path.exists(os.path.join(RES, "compare", "m2-dimension-matrix-v1.json"))
-          and "أبعاد السرعة والتشغيل" in read(os.path.join(RES, "compare", "m2-dimension-matrix-v3.md"))
-          and "تسريب تفكير (think_leak" in read(os.path.join(RES, "compare", "m2-dimension-matrix-v3.md")))
+          and "أبعاد السرعة والتشغيل" in read(os.path.join(RES, "compare", "m2-dimension-matrix-v4.md"))
+          and "وسيط الإجابة (توكن) [مقيس]" in read(os.path.join(RES, "compare", "m2-dimension-matrix-v4.md"))
+          and "t300_s_at_measured_pace" in read(MX4))
     mx = json.load(open(MX3, encoding="utf-8"))
 
     def tok_s(tag):
@@ -108,44 +119,50 @@ def main():
     g_tps, g_rows = tok_s("gemma-4-26B-A4B-it-Q4_K_M")
     j_tl = sum(1 for r in j_rows if r.get("think_leak"))
     g_tl = sum(1 for r in g_rows if r.get("think_leak"))
-    check("T-R7 أرقام السرعة في v3 تطابق إعادة الاحتساب من الخام (Jais ‏0.86 توكن/ث وthink_leak ‏32/36 · gemma ‏4.54 و0/36)",
+    check("T-R7 أرقام السرعة في v3 التاريخية تطابق إعادة الاحتساب من الخام (سلامة الأرشيف — Jais ‏0.86 وthink_leak ‏32/36 · gemma ‏4.54 و0/36)",
           mx["battery"]["Jais-3-32B-Q4_K_M"]["speed_ops"]["gen_tok_s"] == j_tps
           and mx["battery"]["Jais-3-32B-Q4_K_M"]["protocol_separate"]["think_leak"] == j_tl
           and mx["battery"]["gemma-4-26B-A4B-it-Q4_K_M"]["speed_ops"]["gen_tok_s"] == g_tps
           and mx["battery"]["gemma-4-26B-A4B-it-Q4_K_M"]["protocol_separate"]["think_leak"] == g_tl,
           f"v3={mx['battery']['Jais-3-32B-Q4_K_M']['speed_ops']['gen_tok_s']}/{mx['battery']['Jais-3-32B-Q4_K_M']['protocol_separate']['think_leak']} خام={j_tps}/{j_tl}")
 
+    cmp4 = read(CMP4)
     cmp3 = read(CMP3)
-    check("T-R8 المقارنة v3 توثق الاستبعاد والاشتراط بلا ادعاء فائز نهائي (Jais مستبعد · gemma مشروط · لا «فائز نهائي»)",
-          "مستبعد من الترشح النشط" in cmp3 and "مشروط — ليس فائزًا" in cmp3
-          and "فائز نهائي" not in cmp3.replace("ليس فائزًا نهائيًا", "").replace("ليس فائزًا", ""))
+    check("T-R8 المقارنة v4 الحاكمة توثق الاستبعادين ومرشحي ≤12B المبدئيين بلا ادعاء فائز نهائي + v3 محفوظة بتنبيهها",
+          "مستبعد من الترشح النشط" in cmp4 and "مستبعدة من الترشح النشط بدفعة 20" in cmp4
+          and "مرشح مبدئي" in cmp4
+          and "فائز نهائي" not in cmp4.replace("ليس فائزًا نهائيًا", "")
+          and "تنبيه تصحيح مؤرخ" in cmp3)
 
     state = read(STATE)
     first = state.splitlines()[0]
     second = state.splitlines()[1]
-    check("T-R9 STATE.md: رأس دفعة 19 بالبوابات + سابقه (دفعة 18 ختام) مرقى بلا فقد + صف M2 محدث",
-          "دفعة 19" in first and "بوابات" in first and first.startswith("> **آخر تحديث:** 2026-12-05")
-          and second.startswith("> **سابقًا (1):** 2026-12-04 (UTC) — **دفعة 18 ختام المراجعة")
-          and "إعادة ضبط المنهجية" in state and "m2-selection-methodology-v1.md" in state
-          and "مستبعد من الترشح النشط" in state)
+    check("T-R9 STATE.md: رأس دفعة 20 (بوابات بزمن المستخدم) + سابقه (دفعة 19 بتاريخه المصحح 2026-12-04) + صف M2 محدث",
+          "دفعة 20" in first and first.startswith("> **آخر تحديث:** 2026-12-04")
+          and second.startswith("> **سابقًا (1):** 2026-12-04") and "دفعة 19" in second
+          and "m2-selection-methodology-v2.md" in state
+          and "مستبعدة من الترشح النشط" in state and "مستبعد من الترشح النشط" in state)
 
     road = read(ROAD)
-    check("T-R10 MASTER_ROADMAP محدث (v2.8.0 + بوابة G-M2/D-5 بالترتيب الإلزامي + صف M2 بالبوابات)",
-          "v2.8.0" in road and "دفعة 19" in road
+    check("T-R10 MASTER_ROADMAP محدث (v2.9.0 + دفعة 20 + بوابة G-M2/D-5 بالترتيب الإلزامي + صف M2 بالبوابات المصححة)",
+          "v2.9.0" in road and "دفعة 20" in road and "دفعة 19" in road
           and road.find("سرعة ← تكلفة ← دقة ← سلامة ← قابلية تحسين") != -1
-          and "R1 لزوج Qwen" in road)
+          and "m2-selection-methodology-v2.md" in road)
 
     slog = read(SLOG)
-    check("T-R11 sources-log §17 يوثق أدلة إعادة الضبط بأرقامها المقيسة (0.86 · 4.54 · 20.8 · 22.62 · 55.67)",
-          "## 17. تحقق دفعة 19" in slog and all(s in slog for s in ("0.86 توكن/ث", "4.54 توكن/ث", "20.8 GPU-س", "22.62/30.0", "55.67")))
+    check("T-R11 sources-log §17 (دفعة 19 بتاريخه المصحح) و§18 (دفعة 20) يوثقان الأدلة بأرقامها (0.86 · 4.54 · 20.8 · 55.67 · ≥5 · 517)",
+          "## 17. تحقق دفعة 19" in slog and "## 18. تحقق دفعة 20" in slog
+          and all(s in slog for s in ("0.86 توكن/ث", "4.54", "20.8 GPU-س", "55.67", "≥5 توكن/ث", "517"))
+          and "صُحح التاريخ بدفعة 20" in slog)
 
     b19 = read(B19)
-    check("T-R12 تقرير دفعة 19 يغطي الأقسام الثمانية المطلوبة (سبب · معايير رقمية · حالة كل نموذج · نتائج ومصادرها · حدود · تكلفة · خطة · القرار المطلوب)",
+    check("T-R12 تقرير دفعة 19 يغطي الأقسام الثمانية المطلوبة + تصحيحه المؤرخ لاحقًا بدفعة 20 (التاريخ والبوابات)",
           all(s in b19 for s in (
               "## 2. سبب تغيير المنهج", "## 3. معايير القبول والاستبعاد الرقمية",
               "## 4. حالة كل نموذج حاليًا", "## 5. نتائج القياس الفعلية ومصدر كل نتيجة",
               "## 6. حدود الاختبارات وما لم يثبت", "## 7. تقدير تكلفة التشغيل والموارد",
-              "## 8. خطة الاختبار المرحلي التالية", "## 11. القرار المطلوب من المالك")))
+              "## 8. خطة الاختبار المرحلي التالية", "## 11. القرار المطلوب من المالك"))
+          and "تصحيح مؤرخ لاحق (دفعة 20" in b19 and "2026-12-04 (UTC" in b19)
 
     b18 = read(B18)
     tsrc = read(os.path.join(SCRIPTS, "test_m2_batch18_review.py"))
@@ -155,8 +172,9 @@ def main():
           and "m2-probes-{JAIS32}" in tsrc)
 
     rb = read(RUNBOOK)
-    check("T-R14 دليل التشغيل يشترط R1 قبل أي بطارية جديدة (زوج Qwen لا يبدأ ببطارية)",
-          "المرحلة R1" in rb and "لا تُطلق إلا لمن يجتاز R1" in rb and "m2-speed-smoke-v1.jsonl" in rb)
+    check("T-R14 دليل التشغيل يشترط R1 قبل أي بطارية جديدة وبحد الفرز المصحح ≥5 توكن/ث وملف الأدوار المتعددة",
+          "المرحلة R1" in rb and "لا تُطلق إلا لمن يجتاز R1" in rb and "m2-speed-smoke-v1.jsonl" in rb
+          and "m2-speed-smoke-multiturn-v1.jsonl" in rb and "≥5 توكن/ث" in rb)
 
     print(f"\n== الخلاصة: {len(PASS)} PASS · {len(FAIL)} FAIL ==")
     if FAIL:

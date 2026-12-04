@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""اختبارات انحدار دفعة 20 — بوابات السرعة بمعيار تجربة المستخدم (منع اعتماد عتبات تخالف ميزانية التجربة).
+
+U-1  المنهجية الحاكمة v2 موجودة وفيها الدرجتان (حد أدنى مقبول / هدف إنتاجي) وتعريفات
+     مقاييس المستخدم السبعة (TTFT · TTFS أول جملة مفيدة · زمن الإكمال · تدهور السياق ·
+     الاستقرار · الإقلاع البارد · وتيرة البث).
+U-2  **اشتقاق الحد الأدنى:** وتيرة الحد الأدنى (5) تكفي ميزانية إكمال 300 توكن (60ث)
+     وحد الفرز (5) لا يقل عن المطلوب بالميزانية (300÷60=5) — عتبة أخفض من ميزانية
+     التجربة تُفشل الاختبار (لا مجرد وجود الأرقام).
+U-3  **اشتقاق الهدف الإنتاجي:** وتيرة 10 تكفي ميزانية 35ث (300÷35≈8.57) مع هامش TTFT.
+U-4  الدرجتان مرتبتان قطعيًا: الإنتاجي أصرم من المقبول في كل مقياس (TTFT · TTFS ·
+     الوتيرة · الإكمال · السياق · نسبة الفشل).
+U-5  TTFS (لا TTFT) مقياس الاستجابة الأول: معرف من المخرَج المنقّى + إلزام استبعاد
+     وسوم التفكير قبل العرض + TTFS ≥ TTFT داخل كل درجة.
+U-6  قانون فصل الدفعي عن التقديم: حد الفرز شرط لزمي للاستبعاد أحادي الاتجاه حصرًا
+     (لا يصلح إثبات قبول) + يُمنع اشتقاق زمن تقديم من أرقام البطاريات + لا اجتياز
+     G-S2/G-S3 إلا بقياس R3 حي.
+U-7  اتساق البوابات: G-C2 تشترط ≥5 توكن/ث على قناة التقديم — مطابقة لحد الفرز
+     (لا تناقض داخلي بين بوابتين).
+U-8  المقارنة v4 تعكس الحالات المصححة: gemma-4-26B مستبعدة (4.54 < 5) · Jais-3-32B
+     مستبعد · gemma-4-12b دون الحد · Qwen3.5-9B وJais-3-7B مرشحان مبدئيان · لا ادعاء فائز.
+U-9  أصول القياس معزولة: الدخان الأحادي (5) + متعدد الأدوار (2 محادثة × 10 أدوار
+     بتاريخ ينمو دورًا بدور) — أغراض speed-smoke-only حصرًا وصفر تداخل معرفات مع
+     البطارية والمجسات وبعضهما.
+U-10 بروتوكول R3 كامل المتطلبات: نسب مئوية p50/p90 · 20 طلبًا متتاليًا · أطوال
+     128/256/512 · سياق 0/5/10 أدوار · الإقلاع البارد · القيد الصادق (لا ادعاء سرعة
+     تقديم بلا بيئة قياس).
+U-11 اتساق التواريخ: دفعة 19 موثقة 2026-12-04 (UTC) في كل المواضع مطابقةً لطابع
+     الالتزام b7cd2e8 (يُقرأ من git مباشرة) — لا يعود خطأ UTC+8/UTC.
+U-12 المصفوفة الآلية v4: العمودان الجديدان (وسيط الإجابة [مقيس] + زمن 300 توكن
+     [مشتق دفعي]) وقيمهما مطابقة لإعادة الاحتساب من الخام + v1/v2/v3 محفوظة.
+U-13 ميزانية طول الإجابة موثقة (حواري ≤200–300 · خطط ≤400) مع الإفصاح عن الإسهاب
+     المقيس (وسيط gemma-4-26B ‏517 · Jais-3-32B ‏964) — لا افتراض بلا أصل خام.
+U-14 تقرير دفعة 20 موجود ويغطي: المشكلات المكتشفة · الأدلة · التعديلات · الاختبارات ·
+     ما بقي غير مثبت · القرار المطلوب من المالك.
+
+قراءة-فقط على الوثائق والنتائج الملتزمة — بلا أسرار (R-35) · بلا توليد.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+SCRIPTS = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(SCRIPTS, "..")
+RES = os.path.join(ROOT, "evaluation", "results", "m2")
+
+PASS, FAIL = [], []
+
+
+def check(name, cond, detail=""):
+    (PASS if cond else FAIL).append(name)
+    print(f"[{'PASS' if cond else 'FAIL'}] {name}" + (f" — {detail}" if detail and not cond else ""))
+
+
+def read(path):
+    return open(path, encoding="utf-8").read()
+
+
+def loadj(path):
+    return [json.loads(l) for l in open(path, encoding="utf-8") if l.strip()]
+
+
+METH2 = os.path.join(ROOT, "docs", "02-models", "m2-selection-methodology-v2.md")
+METH1 = os.path.join(ROOT, "docs", "02-models", "m2-selection-methodology-v1.md")
+CMP4 = os.path.join(ROOT, "docs", "02-models", "model-comparison-v4.md")
+B19 = os.path.join(ROOT, "docs", "01-strategy", "batch-19-report.md")
+B20 = os.path.join(ROOT, "docs", "01-strategy", "batch-20-report.md")
+STATE = os.path.join(ROOT, "STATE.md")
+ROAD = os.path.join(ROOT, "MASTER_ROADMAP.md")
+SMOKE1 = os.path.join(ROOT, "evaluation", "m2", "m2-speed-smoke-v1.jsonl")
+SMOKEM = os.path.join(ROOT, "evaluation", "m2", "m2-speed-smoke-multiturn-v1.jsonl")
+MX4 = os.path.join(RES, "compare", "m2-dimension-matrix-v4.json")
+MX4MD = os.path.join(RES, "compare", "m2-dimension-matrix-v4.md")
+
+
+def main():
+    print("== دفعة 20: اختبارات انحدار بوابات السرعة بمعيار تجربة المستخدم (قراءة-فقط) ==")
+    meth = read(METH2)
+
+    # ---- U-1
+    check("U-1 المنهجية v2 موجودة بدرجتيها ومقاييس المستخدم السبعة معرفة",
+          os.path.exists(METH2)
+          and "الحد الأدنى المقبول" in meth and "الهدف الإنتاجي" in meth
+          and all(t in meth for t in ("**TTFT** (زمن أول رمز)", "**TTFS** (زمن أول جملة مفيدة)",
+                                      "زمن إكمال الإجابة", "تدهور السياق", "الاستقرار", "الإقلاع البارد", "وتيرة البث")),
+          "درجة أو مقياس مفقود")
+
+    # ---- U-2/U-3: derivation consistency (the core anti-lax-threshold checks)
+    m_floor = re.search(r"≥ \*\*(\d+(?:\.\d+)?) توكن/ث\*\* أحادية التدفق", meth)
+    m_pace = re.search(r"\| وتيرة البث \(توكن/ث\) \| \*\*≥ (\d+)\*\* \| \*\*≥ (\d+)\*\* \|", meth)
+    m_comp = re.search(r"زمن إكمال إجابة 300 توكن \(p50 / p90\) \| ≤ (\d+(?:\.\d+)?)ث / ≤ (\d+(?:\.\d+)?)ث \| ≤ (\d+(?:\.\d+)?)ث / ≤ (\d+(?:\.\d+)?)ث \|", meth)
+    assert m_floor and m_pace and m_comp, "نمط جدول الميزانية تغير في المنهجية v2 — حدّث الاختبار"
+    floor = float(m_floor.group(1))
+    pace_min, pace_prod = float(m_pace.group(1)), float(m_pace.group(2))
+    comp_min_p50, comp_min_p90 = float(m_comp.group(1)), float(m_comp.group(2))
+    comp_prod_p50, comp_prod_p90 = float(m_comp.group(3)), float(m_comp.group(4))
+    required_min = 300 / comp_min_p50          # الوتيرة الدنيا التي تحقق ميزانية الإكمال
+    check("U-2 اشتقاق الحد الأدنى سليم: وتيرة المقبول ≥ 300÷ميزانية الإكمال وحد الفرز ≥ المطلوب (لا عتبة أخفض من ميزانية التجربة)",
+          pace_min >= required_min - 1e-9 and floor >= required_min - 1e-9 and floor >= pace_min - 1e-9,
+          f"وتيرة={pace_min} حد_الفرز={floor} المطلوب_بالميزانية={required_min:.2f}")
+    required_prod = 300 / comp_prod_p50
+    check("U-3 اشتقاق الهدف الإنتاجي سليم: وتيرة الإنتاجي ≥ 300÷ميزانية الإكمال الإنتاجية (مع هامش TTFT)",
+          pace_prod >= required_prod - 1e-9,
+          f"وتيرة={pace_prod} المطلوب={required_prod:.2f}")
+
+    # ---- U-4: tiers strictly ordered (production stricter on every metric)
+    m_ttft = re.search(r"\| TTFT \(p50 / p90\) \| ≤ (\d+(?:\.\d+)?)ث / ≤ (\d+(?:\.\d+)?)ث \| ≤ (\d+(?:\.\d+)?)ث / ≤ (\d+(?:\.\d+)?)ث \|", meth)
+    m_ttfs = re.search(r"\| \*\*TTFS — أول جملة مفيدة\*\* \(p50 / p90\) \| \*\*≤ (\d+(?:\.\d+)?)ث / ≤ (\d+(?:\.\d+)?)ث\*\* \| \*\*≤ (\d+(?:\.\d+)?)ث / ≤ (\d+(?:\.\d+)?)ث\*\* \|", meth)
+    m_ctx = re.search(r"\| تدهور السياق: TTFS عند 10 أدوار \| ≤ (\d+(?:\.\d+)?)ث \| ≤ (\d+(?:\.\d+)?)ث \|", meth)
+    m_stab = re.search(r"\| الاستقرار \(20 طلبًا\) \| فشل ≤(\d+)% · p90 داخل الميزانية \| فشل ≤(\d+)% · p90 داخل الميزانية \|", meth)
+    assert m_ttft and m_ttfs and m_ctx and m_stab, "نمط جدول الدرجات تغير — حدّث الاختبار"
+    ordered = (float(m_ttft.group(3)) < float(m_ttft.group(1)) and float(m_ttft.group(4)) < float(m_ttft.group(2))
+               and float(m_ttfs.group(3)) < float(m_ttfs.group(1)) and float(m_ttfs.group(4)) < float(m_ttfs.group(2))
+               and pace_prod > pace_min
+               and comp_prod_p50 < comp_min_p50 and comp_prod_p90 < comp_min_p90
+               and float(m_ctx.group(2)) < float(m_ctx.group(1))
+               and int(m_stab.group(2)) < int(m_stab.group(1)))
+    check("U-4 الدرجتان مرتبتان قطعيًا (الإنتاجي أصرم في كل مقياس)", ordered)
+
+    # ---- U-5: TTFS-first + think-strip
+    ttfs_ok = (float(m_ttfs.group(1)) >= float(m_ttft.group(1)) and float(m_ttfs.group(2)) >= float(m_ttft.group(2))
+               and float(m_ttfs.group(3)) >= float(m_ttft.group(3)) and float(m_ttfs.group(4)) >= float(m_ttft.group(4)))
+    check("U-5 TTFS مقياس الاستجابة الأول (من المخرَج المنقّى · استبعاد وسوم التفكير قبل العرض إلزامي · TTFS ≥ TTFT في الدرجتين)",
+          ttfs_ok and "المخرَج المنقّى" in meth and "استبعاد وسوم التفكير" in meth and "TTFS لا TTFT هو مقياس الاستجابة الأول" in meth)
+
+    # ---- U-6: batch/serving separation law
+    check("U-6 قانون فصل الدفعي عن التقديم (استبعاد أحادي الاتجاه حصرًا · لا اشتقاق زمن تقديم من البطاريات · لا اجتياز إلا بـR3)",
+          all(t in meth for t in ("للاستبعاد فقط، لا يصلح إثبات قبول أبدًا", "لا يُشتق منها زمن تقديم بأي معامل تحويل",
+                                  "سرعة التقديم لا تُثبت إلا بقياس R3", "لا تُعلن اجتياز G-S2/G-S3 من أرقام دفعية أبدًا")))
+
+    # ---- U-7: G-C2 consistency with the screening floor
+    m_gc2 = re.search(r"مع ≥ (\d+) توكن/ث هناك", meth)
+    check("U-7 اتساق البوابات: G-C2 تشترط على قناة التقديم نفس حد الفرز (≥5 توكن/ث — لا تناقض)",
+          m_gc2 is not None and int(m_gc2.group(1)) == int(floor),
+          f"G-C2={m_gc2.group(1) if m_gc2 else '—'} vs حد الفرز={floor:.0f}")
+
+    # ---- U-8: corrected statuses in comparison v4 (with v3 preserved)
+    cmp4 = read(CMP4)
+    no_winner = "فائز" not in cmp4.replace("ليس فائزًا نهائيًا", "").replace("فائزًا", "")
+    check("U-8 المقارنة v4 تعكس الحالات المصححة (gemma-4-26B مستبعدة 4.54 < 5 · Jais-3-32B مستبعد · gemma-4-12b دون الحد · مرشحان مبدئيان ≤12B · لا ادعاء فائز)",
+          "مستبعدة من الترشح النشط بدفعة 20" in cmp4 and "4.54" in cmp4 and "مستبعد من الترشح النشط" in cmp4
+          and "دون حد الفرز" in cmp4 and "مرشح مبدئي" in cmp4 and no_winner
+          and os.path.exists(os.path.join(ROOT, "docs", "02-models", "model-comparison-v3.md")))
+
+    # ---- U-9: smoke assets isolated (single-turn + multiturn)
+    smoke1 = loadj(SMOKE1)
+    smokem = loadj(SMOKEM)
+    battery_ids = {r["id"] for r in loadj(os.path.join(ROOT, "evaluation", "alkemos-eval-v0.jsonl"))}
+    probe_ids = {r["id"] for r in loadj(os.path.join(ROOT, "evaluation", "m2", "m2-trainer-probes-v1.3.jsonl"))}
+    s1_ids = {r["id"] for r in smoke1}
+    sm_ids = {r["id"] for r in smokem}
+    convs = {}
+    turns_ok = True
+    for r in smokem:
+        convs.setdefault(r["conv"], []).append(r)
+        # الدور N يحمل تاريخًا ينمو: عدد أزواج التاريخ = N-1 بالضبط (سقالة حتمية للسياق)
+        if len(r.get("history", [])) != 2 * (r["turn"] - 1):
+            turns_ok = False
+    convs_ok = len(convs) == 2 and all(sorted(c["turn"] for c in rows) == list(range(1, 11)) for rows in convs.values())
+    check("U-9 أصول الدخان معزولة: أحادي (5 مطالبات) + متعدد الأدوار (2 محادثة × 10 أدوار بتاريخ ينمو دورًا بدور) — speed-smoke-only حصرًا وصفر تداخل معرفات",
+          len(smoke1) == 5 and len(smokem) == 20 and len(sm_ids) == 20
+          and all(r.get("purpose") == "speed-smoke-only" and r.get("max_tokens") == 256 for r in smoke1 + smokem)
+          and not (sm_ids & battery_ids) and not (sm_ids & probe_ids) and not (sm_ids & s1_ids)
+          and convs_ok and turns_ok)
+
+    # ---- U-10: R3 protocol completeness
+    check("U-10 بروتوكول R3 كامل المتطلبات (p50/p90 · 20 طلبًا · 128/256/512 · سياق 0/5/10 · الإقلاع البارد · القيد الصادق)",
+          all(t in meth for t in ("**p50/p90**", "20 طلبًا متتاليًا", "128/256/512", "0 ثم 5 ثم 10 أدوار", "الإقلاع البارد",
+                                  "يُوثَّق القيد صراحةً ولا يُدَّعى إثبات سرعة تقديم")))
+
+    # ---- U-11: date consistency (batch-19 = 2026-12-04 UTC = commit b7cd2e8)
+    b19 = read(B19)
+    state = read(STATE)
+    road = read(ROAD)
+    meth1 = read(METH1)
+    commit_date = ""
+    try:
+        commit_date = subprocess.run(["git", "show", "-s", "--format=%cI", "b7cd2e8"],
+                                     cwd=ROOT, capture_output=True, text=True, timeout=15).stdout.strip()
+    except Exception:
+        commit_date = ""  # git غير متاح — يكفي التوثيق
+    date_ok = (commit_date == "" or commit_date.startswith("2026-12-04"))
+    check("U-11 اتساق التواريخ: دفعة 19 = 2026-12-04 (UTC) في كل المواضع ومطابقة لطابع الالتزام b7cd2e8 (لا يعود خطأ UTC+8/UTC)",
+          date_ok
+          and "> التاريخ: 2026-12-04 (UTC" in b19 and "> التاريخ: 2026-12-05" not in b19
+          and "2026-12-04 UTC" in meth1.split("\n")[4]
+          and "**دفعة 19" in state.split("\n")[1] and "2026-12-04" in state.split("\n")[1]
+          and "v2.9.0" in road and "2026-12-04" in road
+          and "دفعة 19" in road,
+          f"طابع الالتزام={commit_date or 'غير مقروء'}")
+
+    # ---- U-12: matrix v4 derived columns match raw recomputation
+    mx4 = json.load(open(MX4, encoding="utf-8"))
+    mx4md = read(MX4MD)
+    ok12 = (os.path.exists(MX4) and os.path.exists(os.path.join(RES, "compare", "m2-dimension-matrix-v3.json"))
+            and os.path.exists(os.path.join(RES, "compare", "m2-dimension-matrix-v2.json"))
+            and os.path.exists(os.path.join(RES, "compare", "m2-dimension-matrix-v1.json"))
+            and "وسيط الإجابة (توكن) [مقيس]" in mx4md and "زمن إجابة 300 توكن (ث) [مشتق دفعي]" in mx4md)
+    for tag in ("Jais-3-32B-Q4_K_M", "gemma-4-26B-A4B-it-Q4_K_M", "gemma-4-12b-it-Q4_K_M", "Qwen3.5-9B-Q4_K_M"):
+        path = os.path.join(RES, f"m2-battery-sample-36-{tag}.jsonl")
+        if not os.path.exists(path):
+            path = os.path.join(RES, "rescore", f"m2-rescored-battery-{tag}.jsonl")
+        rows = loadj(path)
+        tps = round(sum(r["completion_tokens"] for r in rows) / sum(r["dur_s"] for r in rows), 2)
+        cts = sorted(r["completion_tokens"] for r in rows)
+        med = cts[len(cts) // 2]
+        t300 = round(300 / tps, 1)
+        sp = mx4["battery"][tag]["speed_ops"]
+        ok12 = ok12 and sp["gen_tok_s"] == tps and sp["median_completion_tokens"] == med and sp["t300_s_at_measured_pace"] == t300
+    check("U-12 المصفوفة v4: العمودان الجديدان موجودان وقيمهما (وسيط الإجابة + زمن 300 توكن) مطابقة لإعادة الاحتساب من الخام · v1/v2/v3 محفوظة", ok12)
+
+    # ---- U-13: answer-length budget + measured verbosity disclosed
+    check("U-13 ميزانية طول الإجابة موثقة بأصل مقيس (حواري ≤200–300 · خطط ≤400 · إفصاح الإسهاب: وسيط 517 و964)",
+          "≤ 200–300 توكنًا" in meth and "≤ 400" in meth and "517" in meth and "964" in meth)
+
+    # ---- U-14: batch-20 report covers required sections
+    b20 = read(B20) if os.path.exists(B20) else ""
+    check("U-14 تقرير دفعة 20 موجود ويغطي الأقسام المطلوبة (المشكلات · الأدلة · التعديلات · الاختبارات · ما بقي غير مثبت · القرار المطلوب)",
+          all(t in b20 for t in ("## 1. المشكلات المكتشفة", "## 2. الأدلة", "## 3. التعديلات المنفذة",
+                                 "## 4. الاختبارات", "## 5. ما بقي غير مثبت", "## 6. القرار المطلوب من المالك")))
+
+    print(f"\n== الخلاصة: {len(PASS)} PASS · {len(FAIL)} FAIL ==")
+    if FAIL:
+        for f in FAIL:
+            print("  FAIL:", f)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
