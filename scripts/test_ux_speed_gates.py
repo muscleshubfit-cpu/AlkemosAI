@@ -28,8 +28,12 @@ U-9  أصول القياس معزولة: الدخان الأحادي (5) + مت�
 U-10 بروتوكول R3 كامل المتطلبات: نسب مئوية p50/p90 · 20 طلبًا متتاليًا · أطوال
      128/256/512 · سياق 0/5/10 أدوار · الإقلاع البارد · القيد الصادق (لا ادعاء سرعة
      تقديم بلا بيئة قياس).
-U-11 اتساق التواريخ: دفعة 19 موثقة 2026-12-04 (UTC) في كل المواضع مطابقةً لطابع
-     الالتزام b7cd2e8 (يُقرأ من git مباشرة) — لا يعود خطأ UTC+8/UTC.
+U-11 اتساق التواريخ بقراءة git **إلزامية**: طابعا الالتزامين b7cd2e8 و73e8d38
+     يُقرآن من git مباشرة ويطابقان الطابعين الموثقين حرفيًا (2026-12-04T18:20:25Z
+     و2026-12-04T19:29:35Z) — فشل git أو غياب الالتزام أو تاريخ فارغ أو غير قابل
+     للتحليل أو اختلافه عن الموثق = **فشل الاختبار** (لا قيمة افتراضية ولا نجاح
+     بغياب الدليل) + اختبارات سلبية ن-1..ن-5 تثبت كل مسار فشل (إصلاح مستقل
+     بأمر المالك: كان الفراغ يُعامل نجاحًا).
 U-12 المصفوفة الآلية v4: العمودان الجديدان (وسيط الإجابة [مقيس] + زمن 300 توكن
      [مشتق دفعي]) وقيمهما مطابقة لإعادة الاحتساب من الخام + v1/v2/v3 محفوظة.
 U-13 ميزانية طول الإجابة موثقة (حواري ≤200–300 · خطط ≤400) مع الإفصاح عن الإسهاب
@@ -47,6 +51,7 @@ import os
 import re
 import subprocess
 import sys
+from datetime import datetime
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(SCRIPTS, "..")
@@ -66,6 +71,87 @@ def read(path):
 
 def loadj(path):
     return [json.loads(l) for l in open(path, encoding="utf-8") if l.strip()]
+
+
+# ---- أدوات U-11: قراءة طوابع الالتزامات من git إلزاميًا (غياب الدليل فشل لا نجاح) ----
+GIT_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$")
+# الطابعان الموثقان في تقرير دفعة 20 (§2 جدول الأدلة لb7cd2e8 · §7-د ل73e8d38)
+# وفي رأس تقرير دفعة 19 — التزام الالتزام بهما يُفحص لا يُفترض:
+DOC_DATE_B19 = "2026-12-04T18:20:25Z"   # طابع b7cd2e8 (دفعة 19)
+DOC_DATE_B20 = "2026-12-04T19:29:35Z"   # طابع 73e8d38 (دفعة 20)
+
+
+def _parse_iso(ts):
+    """تحليل ISO-8601 صارم (يقبل Z والإزاحة الرقمية) — يرفع ValueError عند التالف."""
+    return datetime.fromisoformat(ts[:-1] + "+00:00" if ts.endswith("Z") else ts)
+
+
+def git_commit_date(repo, rev, run=subprocess.run):
+    """قراءة تاريخ التزام (%cI) إلزامية: فشل git (خطأ/استثناء/مهلة) أو غياب الالتزام
+    أو خرج فارغ أو تاريخ غير قابل للتحليل — كلها تعيد (None, السبب). لا قيمة افتراضية أبدًا."""
+    try:
+        proc = run(["git", "show", "-s", "--format=%cI", rev], cwd=repo,
+                   capture_output=True, text=True, timeout=15)
+    except Exception as exc:
+        return None, f"git غير قابل للتشغيل ({type(exc).__name__}: {exc})"
+    if proc.returncode != 0:
+        return None, f"git فشل (exit={proc.returncode}): {proc.stderr.strip()[:100]}"
+    out = proc.stdout.strip()
+    if not out:
+        return None, "أعاد git تاريخًا فارغًا"
+    if not GIT_DATE_RE.match(out):
+        return None, f"تاريخ غير قابل للتحليل: {out!r}"
+    try:
+        _parse_iso(out)
+    except ValueError:
+        return None, f"تاريخ غير قابل للتحليل: {out!r}"
+    return out, ""
+
+
+def date_verdict(date_str, err, documented):
+    """حكم U-11: غياب الدليل ⇒ فشل — لا نجاح عند الفراغ (إصلاح الخلل المؤكد).
+    المطابقة على اللحظة الزمنية نفسها (Z ≡ +00:00) مع الطابع الموثق."""
+    if date_str is None:
+        return False, f"لا دليل git: {err or 'غير معروف'}"
+    try:
+        if _parse_iso(date_str) != _parse_iso(documented):
+            return False, f"طابع git {date_str} لا يطابق الموثق {documented}"
+    except ValueError:
+        return False, f"طابع git غير قابل للتحليل: {date_str!r}"
+    return True, ""
+
+
+class _FakeProc:
+    """نتيجة git مزيّفة للاختبارات السلبية حصرًا (اختبار المنطق — ليست دليلًا نهائيًا)."""
+
+    def __init__(self, rc=0, out=""):
+        self.returncode, self.stdout, self.stderr = rc, out, ""
+
+
+def negative_u11():
+    """اختبارات U-11 السلبية: تثبت أن كل مسار غياب دليل يُفشل التحقق —
+    محاكاة إخفاقات git لاختبار منطق التحقق حصرًا؛ الدليل النهائي هو تشغيل
+    فحص U-11 نفسه على المستودع الفعلي أعلاه (لا بيانات مصطنعة)."""
+    # ن-1: تعذر قراءة git (مسار ليس مستودعًا)
+    d, e = git_commit_date(os.path.join(SCRIPTS, "..", "لا-مستودع-وهمي"), "b7cd2e8")
+    ok1, _ = date_verdict(d, e, DOC_DATE_B19)
+    check("U-11-ن1 (سلبي) تعذر قراءة git (ليس مستودعًا) يُفشل التحقق — لا يُعامل الفراغ نجاحًا", ok1 is False)
+    # ن-2: غياب الالتزام (sha-40 غير موجود في المستودع الفعلي)
+    d2, e2 = git_commit_date(ROOT, "0123456789abcdef0123456789abcdef01234567")
+    ok2, _ = date_verdict(d2, e2, DOC_DATE_B19)
+    check("U-11-ن2 (سلبي) غياب الالتزام (مرجع git غير موجود) يُفشل التحقق", ok2 is False)
+    # ن-3: git أعاد تاريخًا فارغًا رغم exit=0 (محاكاة)
+    d3, e3 = git_commit_date(ROOT, "b7cd2e8", run=lambda *a, **k: _FakeProc(0, ""))
+    ok3, _ = date_verdict(d3, e3, DOC_DATE_B19)
+    check("U-11-ن3 (سلبي) إرجاع git تاريخًا فارغًا يُفشل التحقق", ok3 is False)
+    # ن-4: خرج غير قابل للتحليل (محاكاة)
+    d4, e4 = git_commit_date(ROOT, "b7cd2e8", run=lambda *a, **k: _FakeProc(0, "تاريخ غير معروف"))
+    ok4, _ = date_verdict(d4, e4, DOC_DATE_B19)
+    check("U-11-ن4 (سلبي) تاريخ غير قابل للتحليل يُفشل التحقق", ok4 is False)
+    # ن-5: اختلاف التاريخ عن الموثق (يوم لاحق — محاكاة)
+    d5, e5 = git_commit_date(ROOT, "b7cd2e8", run=lambda *a, **k: _FakeProc(0, "2026-12-05T18:20:25Z"))
+    ok5, _ = date_verdict(d5, e5, DOC_DATE_B19)
+    check("U-11-ن5 (سلبي) طابع git مختلف عن الموثق (2026-12-05 بدل 2026-12-04) يُفشل التحقق", ok5 is False)
 
 
 METH2 = os.path.join(ROOT, "docs", "02-models", "m2-selection-methodology-v2.md")
@@ -194,32 +280,28 @@ def main():
           all(t in meth for t in ("**p50/p90**", "20 طلبًا متتاليًا", "128/256/512", "0 ثم 5 ثم 10 أدوار", "الإقلاع البارد",
                                   "يُوثَّق القيد صراحةً ولا يُدَّعى إثبات سرعة تقديم")))
 
-    # ---- U-11: date consistency (batch-19 = 2026-12-04 UTC = commit b7cd2e8)
+    # ---- U-11: اتساق التواريخ — قراءة git إلزامية والمطابقة مع الموثق حرفيًا (إصلاح الخلل المؤكد)
     b19 = read(B19)
     b20 = read(B20) if os.path.exists(B20) else ""
     state = read(STATE)
     road = read(ROAD)
     meth1 = read(METH1)
-    commit_date = ""
-    commit20_date = ""
-    try:
-        commit_date = subprocess.run(["git", "show", "-s", "--format=%cI", "b7cd2e8"],
-                                     cwd=ROOT, capture_output=True, text=True, timeout=15).stdout.strip()
-        commit20_date = subprocess.run(["git", "show", "-s", "--format=%cI", "73e8d38"],
-                                       cwd=ROOT, capture_output=True, text=True, timeout=15).stdout.strip()
-    except Exception:
-        commit_date = ""  # git غير متاح — يكفي التوثيق
-    date_ok = (commit_date == "" or commit_date.startswith("2026-12-04"))
-    date20_ok = (commit20_date == "" or commit20_date.startswith("2026-12-04"))
-    check("U-11 اتساق التواريخ: دفعة 19 = 2026-12-04 (UTC) في كل المواضع ومطابقة لطابع الالتزام b7cd2e8 (لا يعود خطأ UTC+8/UTC) ودفعة 20 كذلك مطابقة لطابع 73e8d38",
-          date_ok and date20_ok
+    commit_date, err19 = git_commit_date(ROOT, "b7cd2e8")
+    commit20_date, err20 = git_commit_date(ROOT, "73e8d38")
+    ok19, why19 = date_verdict(commit_date, err19, DOC_DATE_B19)
+    ok20, why20 = date_verdict(commit20_date, err20, DOC_DATE_B20)
+    check("U-11 اتساق التواريخ بقراءة git إلزامية: طابع b7cd2e8 يطابق الموثق 2026-12-04T18:20:25Z وطابع 73e8d38 يطابق الموثق 2026-12-04T19:29:35Z (فشل git أو غياب الالتزام أو تاريخ فارغ/غير قابل للتحليل أو اختلافه = فشل الاختبار — لا قيمة افتراضية ولا نجاح بغياب الدليل) والتاريخ 2026-12-04 (UTC) موثق في تقريري الدفعتين ومنهجية v1 وSTATE والخريطة (لا يعود خطأ UTC+8/UTC)",
+          ok19 and ok20
           and "> التاريخ: 2026-12-04 (UTC" in b19 and "> التاريخ: 2026-12-05" not in b19
           and "> التاريخ: 2026-12-04 (UTC" in b20
+          and DOC_DATE_B19 in b19 and DOC_DATE_B19 in b20 and DOC_DATE_B20 in b20
           and "2026-12-04 UTC" in meth1.split("\n")[4]
           and "**دفعة 19" in state.split("\n")[1] and "2026-12-04" in state.split("\n")[1]
           and "v2.9.0" in road and "2026-12-04" in road
           and "دفعة 19" in road,
-          f"طابع b7cd2e8={commit_date or 'غير مقروء'} · طابع 73e8d38={commit20_date or 'غير مقروء'}")
+          f"b7cd2e8: {why19 or commit_date} · 73e8d38: {why20 or commit20_date}")
+    # الاختبارات السلبية (ن-1..ن-5) — تُفشل المجموعة إن سلك أي مسار غياب دليل كنجاح
+    negative_u11()
 
     # ---- U-12: matrix v4 derived columns match raw recomputation
     mx4 = json.load(open(MX4, encoding="utf-8"))
