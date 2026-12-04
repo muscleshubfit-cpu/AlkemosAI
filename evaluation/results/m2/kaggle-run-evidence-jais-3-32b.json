@@ -3,7 +3,7 @@
  "kernel_url": "https://www.kaggle.com/code/AlkemosAI/m2-battery-jais-3-32b",
  "model_key": "jais-3-32b",
  "alias": "Jais-3-32B-Q4_K_M",
- "status": "ERROR",
+ "status": "CANCEL_ACKNOWLEDGED",
  "failure_message": null,
  "hf_verify": {
   "repo": "IFM/Jais-3-32B-GGUF",
@@ -16,12 +16,36 @@
   "recorded_size": 21075786688,
   "attempts": 1
  },
- "quota_before": null,
- "quota_after": null,
+ "quota_before": {
+  "gpu": {
+   "used_hrs": 10.13,
+   "reserved_hrs": 0.0,
+   "total_hrs": 30.0
+  },
+  "tpu": {
+   "used_hrs": 0.0,
+   "reserved_hrs": 0.0,
+   "total_hrs": 20.0
+  },
+  "refresh": "2026-12-05 00:00:00"
+ },
+ "quota_after": {
+  "gpu": {
+   "used_hrs": 12.0,
+   "reserved_hrs": 0.0,
+   "total_hrs": 30.0
+  },
+  "tpu": {
+   "used_hrs": 0.0,
+   "reserved_hrs": 0.0,
+   "total_hrs": 20.0
+  },
+  "refresh": "2026-12-05 00:00:00"
+ },
  "battery_max_tokens": 2048,
  "probes_max_tokens": 2560,
  "n_ctx": 4096,
  "full_162": false,
- "collect_only": false,
- "utc": "2026-12-03T19:26:00Z"
+ "collect_only": true,
+ "utc": "2026-12-04T07:30:57Z"
 }
