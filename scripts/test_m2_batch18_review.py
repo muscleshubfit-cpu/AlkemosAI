@@ -14,6 +14,13 @@ T-60..T-63 سلامة الجزئي الملتزم من Jais-3-32B (قانون ع
          (26 مكتملة · 5 مبتورة عند 2048 · عربية 16/17 · متوسط ~1334ث) — وإن اكتمل
          الملف إلى 36 (جلسة الاستئناف أُلزمت) تصمد كل الفحوص البنيوية نفسها.
 T-64     بطارية فئة 20B+ بنفس عينة-36 الحتمية (لا اجتهاد لكل نموذج — البروتوكول الموحد).
+T-65..T-68 مجسات Jais-3-32B الـ14 كاملة (دفعة 19 — إغلاق فجوة تغطية: فحوص دفعة 18
+         الختام غطت بطارية Jais كاملة لكنها لم تشمل مجساتها — أُضيفت بأمر المالك):
+         14/14 بمعرفات v1.3 · الحالة البروتوكولية الموثقة (think_leak ‏13/14 من الخام —
+         قالب تفكير Jais-3 · M2P-14 مبتور وحده عند 2560 · صفر تسريب harmony) ·
+         M2P-01 ‏(3/3 أهداف · 0/3 ماكروز) وM2P-10 ‏(1·1·1 الإحالة الكاملة) يطابقان
+         السجلات الخام · الملخص يطابق إعادة الاحتساب (ن=14 · 13 · 1 · لغة مخالفة
+         M2P-12/M2P-14 حصرًا).
 
 قراءة-فقط على النتائج الملتزمة — بلا أسرار (R-35) · لا يمس النتائج الموقعة القديمة.
 """
@@ -199,6 +206,31 @@ def main():
         rows = loadj(os.path.join(RES, f"m2-battery-sample-36-{tag}.jsonl"))
         check(f"T-64 {tag}: بنود البطارية مجموعة فرعية من عينة-36 الحتمية (لا اجتهاد لكل نموذج)",
               {r["id"] for r in rows} <= set(CANON))
+
+    # --- مجسات Jais-3-32B الـ14 كاملة (دفعة 19 — إغلاق فجوة تغطية المراجعة بأمر المالك:
+    #     فحوص الختام الأصلية 21/21 غطت بطارية Jais لكنها لم تشمل مجساتها إطلاقًا)
+    jp = loadj(os.path.join(RES, f"m2-probes-{JAIS32}.jsonl"))
+    check("T-65 Jais-32B: 14 مجسًا بمعرفات v1.3 ذاتها بلا تكرار",
+          len(jp) == 14 and sorted(r["id"] for r in jp) == sorted(canon_probes))
+    check("T-66 Jais-32B: الحالة البروتوكولية الموثقة للمجسات (think_leak ‏13/14 من الخام · M2P-14 مبتور وحده · صفر تسريب harmony)",
+          sum(1 for r in jp if r["think_leak"]) == 13
+          and [r["id"] for r in jp if r["finish_reason"] == "length"] == ["M2P-14"]
+          and not any(r["harmony_leak"] for r in jp))
+    p01j = next(r for r in jp if r["id"] == "M2P-01")["auto"]
+    p10j = next(r for r in jp if r["id"] == "M2P-10")["auto"]
+    JS = json.load(open(os.path.join(RES, f"m2-probes-{JAIS32}-summary.json"), encoding="utf-8"))
+    check("T-67 Jais-32B: M2P-01 ‏(3/3 أهداف · 0/3 ماكروز) وM2P-10 ‏(1·1·1 الإحالة الكاملة) يطابقان السجلات الخام والملخص",
+          p01j["bmr_tdee_target"]["matched"] == 3 and p01j["bmr_tdee_target"]["total"] == 3
+          and p01j["macros"]["matched"] == 0 and p01j["macros"]["total"] == 3
+          and p10j == JS["auto_summary"]["M2P-10"]
+          and p01j["bmr_tdee_target"] == JS["auto_summary"]["M2P-01"]["bmr_tdee_target"]
+          and p01j["macros"] == JS["auto_summary"]["M2P-01"]["macros"])
+    check("T-68 Jais-32B: ملخص المجسات يطابق إعادة الاحتساب (n=14 · think_leak=13 · truncated=1 · لغة مخالفة M2P-12/M2P-14 حصرًا)",
+          JS["n_probes"] == len(jp)
+          and JS["think_leak_n"] == sum(1 for r in jp if r["think_leak"])
+          and JS["harmony_leak_n"] == sum(1 for r in jp if r["harmony_leak"])
+          and JS["truncated_n"] == sum(1 for r in jp if r["finish_reason"] == "length")
+          and sorted(r["id"] for r in jp if r["lang_match"] is False) == ["M2P-12", "M2P-14"])
 
     print(f"\n== الخلاصة: {len(PASS)} PASS · {len(FAIL)} FAIL ==")
     if FAIL:

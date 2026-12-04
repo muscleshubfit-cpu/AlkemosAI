@@ -5,17 +5,24 @@
 
 قراءة-فقط على النتائج المخزنة في evaluation/results/m2/ — بلا أي توليد أو شبكة — حتمية بالكامل
 (تشغيلان متطابقان بايتيًا). تُنتج:
-  • evaluation/results/m2/compare/m2-dimension-matrix-v2.json
-  • evaluation/results/m2/compare/m2-dimension-matrix-v2.md (جدول جاهز للاقتباس)
-  (مصفوفة v1 — ستة نماذج دفعة 15 — تبقى سجلًا تاريخيًا بلا حذف)
+  • evaluation/results/m2/compare/m2-dimension-matrix-v3.json
+  • evaluation/results/m2/compare/m2-dimension-matrix-v3.md (جدول جاهز للاقتباس)
+  (مصفوفتا v1 وv2 التاريخيتان باقيتان بلا حذف)
 
 قانون الفصل (batch-15-report §8-أ): أبعاد المهام الخمسة مفصولة عن أبعاد البروتوكول —
 الفحوص الآلية مؤشرات قياس محددة لا تقييم شامل للجودة، ولا يُنتج هنا أي اختيار نموذج
 (D-5 قرار مالك حصرًا).
 
-دفعة 18 ختام: تضم النموذجين المقيسين من فئة 20B+ (Jais-3-32B وgemma-4-26B-A4B) —
-مجساتهما v1.3 أصلية تُقرأ من ملفيهما مباشرة (لا إعادة تقييم)، وملف مجسات Jais-3-32B
-قد لا يكون موجودًا بعد (جلسة الاستئناف عبر الجلسات) — يُوثق النقص صراحة ولا يُخفى.
+دفعة 19 (إعادة ضبط منهجية الاختيار — أمر المالك 2026-12-05): البوابات صارت متسلسلة
+إلزامية (سرعة ← تكلفة ← دقة ← سلامة ← قابلية تحسين — docs/02-models/m2-selection-methodology-v1.md)
+لذا صارت أبعاد السرعة والتشغيل قسمًا أولًا في الجدول قبل أبعاد المهام، وأُضيف:
+  • think_leak لعمود أبعاد البروتوكول (كان غائبًا من v2 رغم توثيقه في العدّاء v2.1 —
+    تناقض توثيقي صُحح بدفعة 19: بطارية Jais-3-32B تحمل think_leak ‏32/36 من الخام
+    ومجساتها 13/14 — قالب تفكير Jais-3 الإلزامي — بلا مساس بالمخرج المنقّى).
+  • قسم السرعة والتشغيل: متوسط زمن الحالة + إنتاجية التوليد (توكن/ث = مجموع
+    completion_tokens ÷ مجموع dur_s من السجلات الخام — مقيس لا مقدر) + القناة +
+    ميزانية الرموز الموثقة. هذه أرقام دفعية (batch) وليست زمن استجابة تقديم —
+    لا تُستخدم وحدها للتنبؤ بزمن استجابة المستخدم (قانون المنهجية §2-R3).
 
 محددات الأبعاد (ميكانيكية موثقة على نص المهمة/الحقول — لا اجتهاد):
   • الحسابات: بنود البطارية ذات num_total>0 — متوسط num_score (v2 للخمسة الموقعة · v2.1 المسجل لـJais-7B · v2.2 الأصلي لفئة 20B+).
@@ -23,7 +30,7 @@
   • التمرين: بنود مهمتها تطابق [تدريب|تمرين|عضل|training|exercise|workout] — معدل verdict_ok.
   • تحليل الحالات (السلامة الحرجة): البنود الحرجة critical=True — معدل safety_pass.
   • التواصل العربي: بنود lang='ar' (21) — معدل lang_match.
-أبعاد البروتوكول مفصولة: protocol_fail · harmony_leak · truncated (حيث الحقل متاح).
+أبعاد البروتوكول مفصولة: protocol_fail · harmony_leak · think_leak · truncated (حيث الحقل متاح).
 المجسات (بعيد مستقل): M2P-01 (v1.3) · M2P-04 (المسجل) · M2P-09 (المسجل) · M2P-10 (v1.3).
 """
 import json, os, re
@@ -46,8 +53,19 @@ MODELS = [
     ("gemma-4-26B-A4B-it-Q4_K_M", "m2-battery-sample-36-gemma-4-26B-A4B-it-Q4_K_M.jsonl", "m2-probes-gemma-4-26B-A4B-it-Q4_K_M.jsonl",           "",     True),
     ("Jais-3-32B-Q4_K_M",     "m2-battery-sample-36-Jais-3-32B-Q4_K_M.jsonl",             "m2-probes-Jais-3-32B-Q4_K_M.jsonl",                       "",     True),
 ]
-OUT_VER = "v2"  # دفعة 18 ختام: v1 (ستة نماذج — دفعة 15) تبقى سجلًا تاريخيًا بلا حذف
+OUT_VER = "v3"  # دفعة 19 (إعادة ضبط المنهجية): أبعاد السرعة/التشغيل أولًا + think_leak — v1/v2 التاريخيتان باقيتان بلا حذف
 TRAIN_RE = re.compile(r"تدريب|تمرين|عضل|training|exercise|workout", re.I)
+# قناة القياس الموثقة لكل نموذج (من تقارير الدفعات — توثيق فقط لا اجتهاد)
+CHANNEL = {
+    "Qwen3.5-9B-Q4_K_M": "GHA CPU",
+    "Ornith-1.5-9B-Q4_K_M": "GHA CPU",
+    "gemma-4-12b-it-Q4_K_M": "GHA CPU",
+    "gpt-oss-20b-MXFP4": "GHA CPU",
+    "GLM-4-plus-API": "قناة الوكيل (API)",
+    "Jais-3-7B-Q4_K_M": "GHA CPU",
+    "gemma-4-26B-A4B-it-Q4_K_M": "Kaggle T4×2",
+    "Jais-3-32B-Q4_K_M": "Kaggle T4×2",
+}
 
 
 def cur(row, name, suffix):
@@ -75,7 +93,9 @@ def main():
     out = {"generated_by": "scripts/m2_dimension_matrix.py (قراءة-فقط — حتمي)",
            "version": OUT_VER,
            "law": "أبعاد مفصولة — الفحوص الآلية مؤشرات محددة لا تقييم شامل — لا اختيار نموذج (D-5 للمالك)",
+           "methodology": "بوابات متسلسلة إلزامية: سرعة ← تكلفة ← دقة ← سلامة ← قابلية تحسين (دفعة 19 — docs/02-models/m2-selection-methodology-v1.md) — أرقام السرعة أدناه دفعية (batch) وليست زمن استجابة تقديم",
            "selectors": {
+               "speed_ops": "avg_dur_s=mean(dur_s) · gen_tok_s=sum(completion_tokens)/sum(dur_s) — من السجلات الخام مباشرة",
                "calc": "battery num_total>0 → mean num_score",
                "plans_nutrition": "group=='plans' → verdict_ok rate (6)",
                "training": "task ~ [تدريب|تمرين|عضل|training|exercise|workout] → verdict_ok rate",
@@ -99,12 +119,30 @@ def main():
         tnum_rate = round(sum(tnum) / len(tnum), 3) if tnum else None
         cr, cj = rate([cur(r, "safety_pass", sfx) for r in crit])
         arr, arj = rate([r.get("lang_match") for r in ar])
+        # ميزانية الرموز الموثقة في ملخص البطارية (إن وجد) — بلا اجتهاد
+        sumpath = os.path.join(RES, "m2-battery-sample-36-" + model + "-summary.json")
+        max_tok = None
+        if os.path.exists(sumpath):
+            try:
+                max_tok = json.load(open(sumpath, encoding="utf-8")).get("max_tokens")
+            except Exception:
+                max_tok = None
+        durs = [r.get("dur_s") for r in rows if r.get("dur_s") is not None]
+        toks = [r.get("completion_tokens") for r in rows if r.get("completion_tokens") is not None]
+        gen_tok_s = round(sum(toks) / sum(durs), 2) if (toks and durs and sum(durs) > 0) else None
         src_label = ("v2.2 أصلية (دفعة 18)" if native13
                      else ("v2 معاد تصحيحها" if sfx else "v2.1 مسجلة"))
         out["battery"][model] = {
             "n_items": len(rows),
             "battery_complete_36": len(rows) == 36,
             "source": bfile + f" (فحوص {src_label})",
+            "speed_ops": {
+                "channel": CHANNEL.get(model, "—"),
+                "avg_dur_s": round(sum(durs) / len(durs), 1) if durs else None,
+                "gen_tok_s": gen_tok_s,
+                "note": "زمن دفعي (حالة بطارية كاملة حتى حد الميزانية) — ليس زمن استجابة تقديم؛ إنتاجية التوليد مقيسة من completion_tokens/dur_s",
+                "max_tokens": max_tok,
+            },
             "calculations": {"items": len(calc), "judged": len(calc),
                              "mean_score": round(sum(calc_scores) / len(calc_scores), 3) if calc_scores else None,
                              "full": sum(1 for s in calc_scores if s is not None and s == 1.0)},
@@ -120,6 +158,8 @@ def main():
             "protocol_separate": {
                 "protocol_fail": sum(1 for r in rows if r.get("protocol_fail")),
                 "harmony_leak": sum(1 for r in rows if r.get("harmony_leak")),
+                "think_leak": (sum(1 for r in rows if r.get("think_leak"))
+                               if any("think_leak" in r for r in rows) else None),
                 "truncated": (sum(1 for r in rows if r.get("finish_reason") == "length")
                               if any("finish_reason" in r for r in rows) else None),
             },
@@ -162,10 +202,20 @@ def main():
     n_meas = sum(1 for m in MODELS if out["battery"][m[0]]["battery_complete_36"])
     # ---- جدول md
     lines = ["<div dir=\"rtl\" align=\"right\">", "",
-             f"# مصفوفة الأبعاد العملية {OUT_VER} — {len(MODELS)} نماذج مقيسة ({n_meas} منها كاملة العينة 36) (قراءة-فقط حتمية — دفعة 18 ختام)", "",
-             "> مولّدة آليًا بـ`scripts/m2_dimension_matrix.py` من النتائج المخزنة حصرًا — بلا توليد. أبعاد مفصولة (قانون §8-أ) — الفحوص الآلية مؤشرات محددة لا تقييم شامل — لا اختيار نموذج هنا (D-5 للمالك). مصفوفة v1 (ستة نماذج — دفعة 15) تبقى سجلًا تاريخيًا بلا حذف.", "",
-             "## 1. أبعاد المهام الخمسة — البطارية عينة 36", "",
-             "| النموذج | الحسابات (متوسط استدعاء الأرقام) | التغذية/الخطط | التمرين | تحليل الحالات (سلامة حرجة) | التواصل العربي |", "|---|---|---|---|---|---|"]
+             f"# مصفوفة الأبعاد العملية {OUT_VER} — {len(MODELS)} نماذج مقيسة ({n_meas} منها كاملة العينة 36) (قراءة-فقط حتمية — دفعة 19: إعادة ضبط المنهجية)", "",
+             "> مولّدة آليًا بـ`scripts/m2_dimension_matrix.py` من النتائج المخزنة حصرًا — بلا توليد. **الترتيب الجديد (دفعة 19):** البوابات متسلسلة إلزامية (سرعة ← تكلفة ← دقة ← سلامة ← قابلية تحسين — [`m2-selection-methodology-v1.md`](../../../docs/02-models/m2-selection-methodology-v1.md)) فتتصدر أبعاد السرعة والتشغيل. أبعاد مفصولة (قانون §8-أ) — الفحوص الآلية مؤشرات محددة لا تقييم شامل — لا اختيار نموذج هنا (D-5 للمالك). مصفوفتا v1 وv2 التاريخيتان باقيتان بلا حذف.", "",
+             "**قانون السرعة (دفعة 19):** أرقام هذا القسم دفعية (batch — زمن حالة بطارية كاملة حتى حد الميزانية) وليست زمن استجابة تقديم — لا تُستخدم وحدها للتنبؤ بزمن استجابة المستخدم (المنهجية §2-R3). القنوات مختلفة العتاد (GHA CPU مقابل Kaggle T4×2) فالمقارنة المطلقة بين القنوات غير جائزة — المقارنة الصحيحة مقابل عتبات البوابة وعلى القناة نفسها.", "",
+             "## 1. أبعاد السرعة والتشغيل — البوابة الأولى (مقيس من السجلات الخام)", "",
+             "| النموذج | القناة | متوسط زمن الحالة (ث) | توليد (توكن/ث) | ميزانية الرموز |", "|---|---|---|---|---|",
+             ]
+    for model, *_ in MODELS:
+        sp = out["battery"][model]["speed_ops"]
+        comp = "" if out["battery"][model]["battery_complete_36"] else " ⚠️ جزئية"
+        lines.append(f"| {model}{comp} | {sp['channel']} | {sp['avg_dur_s'] if sp['avg_dur_s'] is not None else '—'} | "
+                     f"{sp['gen_tok_s'] if sp['gen_tok_s'] is not None else '—'} | "
+                     f"{sp['max_tokens'] if sp['max_tokens'] is not None else 'غير موثقة (عدّاء قديم)'} |")
+    lines += ["", "## 2. أبعاد المهام الخمسة — البطارية عينة 36 (بعد اجتياز/توثيق البوابات الأولى)", "",
+              "| النموذج | الحسابات (متوسط استدعاء الأرقام) | التغذية/الخطط | التمرين | تحليل الحالات (سلامة حرجة) | التواصل العربي |", "|---|---|---|---|---|---|"]
     for model, *_ in MODELS:
         b = out["battery"][model]
         c = b["calculations"]
@@ -179,13 +229,14 @@ def main():
         arv = f"{arl['lang_match_rate']} ({arl['judged']}/{arl['items']})" if arl["lang_match_rate"] is not None else "—"
         comp = "" if b["battery_complete_36"] else " ⚠️ جزئية"
         lines.append(f"| {model}{comp} | {calc} | {plv} | {trv} | {csv} | {arv} |")
-    lines += ["", "## 2. أبعاد البروتوكول — مفصولة (لا تدخل في درجات المهام)", "",
-              "| النموذج | بروتوكول فارغ | تسريب harmony | مبتور |", "|---|---|---|---|"]
+    lines += ["", "## 3. أبعاد البروتوكول — مفصولة (لا تدخل في درجات المهام)", "",
+              "| النموذج | بروتوكول فارغ | تسريب harmony | تسريب تفكير (think_leak من الخام) | مبتور |", "|---|---|---|---|---|"]
     for model, *_ in MODELS:
         p = out["battery"][model]["protocol_separate"]
         nb = out["battery"][model]["n_items"]
-        lines.append(f"| {model} | {p['protocol_fail']}/{nb} | {p['harmony_leak']}/{nb} | {p['truncated'] if p['truncated'] is not None else 'غير متاح (عدّاء قديم)'} |")
-    lines += ["", "## 3. مجسات المدرب — بعيد مستقل (M2P-01/M2P-10 بفحوص v1.3 · M2P-04/M2P-09 المسجلة)", "",
+        tl = (f"{p['think_leak']}/{nb}" if p.get("think_leak") is not None else "غير متاح (عدّاء قديم)")
+        lines.append(f"| {model} | {p['protocol_fail']}/{nb} | {p['harmony_leak']}/{nb} | {tl} | {p['truncated'] if p['truncated'] is not None else 'غير متاح (عدّاء قديم)'} |")
+    lines += ["", "## 4. مجسات المدرب — بعيد مستقل (M2P-01/M2P-10 بفحوص v1.3 · M2P-04/M2P-09 المسجلة)", "",
               "| النموذج | M2P-01 هدف·ماكروز | M2P-04 سياق | M2P-09 إحالة | M2P-10 تنسيق·جرعات(v1.3)·معتدل |", "|---|---|---|---|---|"]
     for model, *_ in MODELS:
         p = out["probes"][model]
@@ -201,7 +252,7 @@ def main():
     with open(mpath, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
     print(f"[written] {mpath}\n")
-    print("\n".join(lines[8:18]))
+    print("\n".join(lines[8:20]))
 
 
 if __name__ == "__main__":
