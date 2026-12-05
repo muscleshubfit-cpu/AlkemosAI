@@ -294,8 +294,18 @@ def t11_template_rejection_fallback():
     توكنة بيانات التدريب لأن معالج رفض القالب كان يلتقط ValueError حصرًا بينما
     transformers 5.x يرفع jinja2.exceptions.TemplateError. الفحص سلوكي على
     الدالة الصرفة الموحدة (محاكي أمين لسلوك transformers 5.x المُثبت في سجل
-    التشغيل الفعلي) + ساكن على النواة وقناة transformers في العدّاء."""
-    from jinja2.exceptions import TemplateError  # نفس صنف transformers 5.x الحقيقي
+    التشغيل الفعلي) + ساكن على النواة وقناة transformers في العدّاء.
+
+    صنف الاستثناء هنا ليس جزءًا من العقد (العقد هو العلامة النصية حصرًا):
+    يُستخدم الصنف الحقيقي TemplateError عند توفر jinja2 (بيئات transformers)،
+    وبديل محلي بنفس الاسم عند غيابه (عدّاء الفحص القبلي في GHA لا يثبت jinja2 —
+    علّة تشغيل run 47544349772 أصلحها دفعة 26) — كلاهما يثبت أن المعالجة
+    بالعلامة النصية لا بصنف بعينه."""
+    try:
+        from jinja2.exceptions import TemplateError  # الصنف الحقيقي في بيئة transformers
+    except ModuleNotFoundError:
+        class TemplateError(Exception):  # بديل محلي — العقد نصي لا صنفي
+            pass
     import m3_canary_lib as mlib
 
     THINKING = ("think", "reasoning", "reasoning_content", "think_fast", "think_faster")
@@ -343,7 +353,7 @@ def t11_template_rejection_fallback():
             {"role": "user", "content": U2}, {"role": "assistant", "content": A2}]
     prompt_msgs = msgs[:-1]
 
-    # 1) المسار السلوكي الحقيقي: صنف TemplateError (transformers 5.x) — الحقن يعمل.
+    # 1) المسار السلوكي الحقيقي: صنف TemplateError (transformers 5.x أو البديل المحلي) — الحقن يعمل.
     # ملاحظة دقيقة: الرفض الأول يقع في ترجمة (الكامل) فلا تصل ترجمة (الموجّه) في
     # المحاولة الأولى أصلًا — إعادة المحاولة الواحدة تُصيّر الاثنين بالحقن (لذلك
     # رفض prompt=0 هو السلوك الصحيح — prompt_msgs جزء من msgs فلا يرفض ما لم يرفض الكامل)
