@@ -5,7 +5,7 @@
  "stages": {
   "environment": {
    "gpus": "Tesla T4, 15360 MiB\nTesla T4, 15360 MiB",
-   "ram_mb": "32098 30943",
+   "ram_mb": "32098 30948",
    "mounts_free_bytes": {
     "/tmp": 2698407194624,
     "/kaggle/working": 20940496896
@@ -13,7 +13,7 @@
    "cuda": "580.178.04\n580.178.04"
   },
   "repo": {
-   "sha": "e826044dc5ecd742ba76d784d065076f80b5346f"
+   "sha": "ba56c38b08217203cd9f064d6eb21a0070965e3c"
   },
   "versions": {
    "torch": "2.11.0+cu130",
@@ -43,78 +43,78 @@
   },
   "download": {
    "bytes": 69558676624,
-   "seconds": 693.9,
-   "mb_per_s": 95.6,
+   "seconds": 1120.7,
+   "mb_per_s": 59.2,
    "shards": [
     {
      "file": "model-00000-of-00014.safetensors",
      "bytes": 5132779728,
-     "s": 43.7
+     "s": 80.8
     },
     {
      "file": "model-00001-of-00014.safetensors",
      "bytes": 5179967608,
-     "s": 45.8
+     "s": 84.9
     },
     {
      "file": "model-00002-of-00014.safetensors",
      "bytes": 5179967624,
-     "s": 65.1
+     "s": 81.4
     },
     {
      "file": "model-00003-of-00014.safetensors",
      "bytes": 5179967624,
-     "s": 50.7
+     "s": 78.1
     },
     {
      "file": "model-00004-of-00014.safetensors",
      "bytes": 5179967624,
-     "s": 41.6
+     "s": 80.7
     },
     {
      "file": "model-00005-of-00014.safetensors",
      "bytes": 5179967624,
-     "s": 52.9
+     "s": 72.5
     },
     {
      "file": "model-00006-of-00014.safetensors",
      "bytes": 5179967624,
-     "s": 42.6
+     "s": 102.5
     },
     {
      "file": "model-00007-of-00014.safetensors",
      "bytes": 5179967624,
-     "s": 61.2
+     "s": 82.4
     },
     {
      "file": "model-00008-of-00014.safetensors",
      "bytes": 5179967640,
-     "s": 48.3
+     "s": 69.9
     },
     {
      "file": "model-00009-of-00014.safetensors",
      "bytes": 5179967640,
-     "s": 48.2
+     "s": 93.7
     },
     {
      "file": "model-00010-of-00014.safetensors",
      "bytes": 5179967640,
-     "s": 46.7
+     "s": 88.7
     },
     {
      "file": "model-00011-of-00014.safetensors",
      "bytes": 5368725552,
-     "s": 61.9
+     "s": 87.5
     },
     {
      "file": "model-00012-of-00014.safetensors",
      "bytes": 5326777256,
-     "s": 61.8
+     "s": 84.3
     },
     {
      "file": "model-00013-of-00014.safetensors",
      "bytes": 1930717816,
-     "s": 21.4
+     "s": 30.0
     }
    ],
    "spread_plan": {
@@ -165,7 +165,7 @@
    ],
    "n_lora_modules": 896,
    "n_trainable_params": 137363456,
-   "load_seconds": 256.2
+   "load_seconds": 250.9
   },
   "training_data": {
    "pool": 13432,
@@ -173,9 +173,60 @@
    "protected_texts": 182,
    "violations": 0,
    "exclusion_verified_programmatically": true
+  },
+  "tokenization": {
+   "n_tokenized": 2000,
+   "skipped": 0,
+   "ctx": 2048
+  },
+  "training": {
+   "target_opt_steps": 500,
+   "done_opt_steps": 0,
+   "abort_reason": "OOM عند خطوة 1",
+   "time_s": 3.0,
+   "tokens_seen": 0,
+   "tokens_per_s": 0.0,
+   "loss": {
+    "n_steps": 0,
+    "first_mean": null,
+    "last_mean": null,
+    "declined_clearly": false
+   },
+   "oom_count": 1,
+   "nonfinite_count": 0,
+   "grad_clip": 1.0,
+   "lr": 0.0002,
+   "warmup": 20,
+   "micro_bs": 1,
+   "grad_accum": 8,
+   "vram_peak_torch_gb": {
+    "0": 12.94,
+    "1": 14.03
+   },
+   "vram_peak_nvidia_mb": {
+    "0": 10365.0,
+    "1": 11961.0
+   },
+   "log_file": "canary-training-log.jsonl"
+  },
+  "adapter_saved": {
+   "dir": "adapter-r16",
+   "files": [
+    "README.md",
+    "adapter_config.json",
+    "adapter_model.safetensors",
+    "chat_template.jinja",
+    "tokenizer.json",
+    "tokenizer_config.json"
+   ],
+   "total_bytes": 570272174,
+   "adapter_model_sha256": "d61b91a3e366d5ffccf96715e95e123cfa7efbc177cf8cf577628a1d746051f9",
+   "sanity_prompt": "كم عدد السعرات الحرارية في صدور دجاج لكل 100 جرام؟",
+   "sanity_output_raw_head": "The user is asking for the number of calories in 100 grams of chicken breast. I need to provide a standard nutritional value for this common food item. Typically, skinless, boneless, cooked chicken breast contains approximately 165 calories per 100 grams. I should specify that this is for cooked, skinless breast to be accurate, as raw or skin-on chicken would differ. The response should be in Arab",
+   "sanity_output_nonempty": true
   }
  },
- "failure": "TemplateError: Assistant message is missing a thinking field. Provide one of: think, reasoning, reasoning_content, think_fast, think_faster.",
- "elapsed_min": 38.5,
- "utc": "2026-12-05T15:34:04Z"
+ "failure": "RuntimeError: فشل الأمر (رمز 1): ['/usr/bin/python3', 'scripts/m2_run_battery.py', '--channel', 'transformers', '--model', '/tmp/jais32b-local', '--trust-remote-code', '--load-4bit', '--adapter', '/kaggle/working/canary-out/adapter-r16', '--case-ids', 'EVAL-v0-001,EVAL-v0-002', '--probe-ids', 'M2P-01,M2P-10', '--max-tokens', '2048', '--n-ctx', '4096', '--out-dir', '/kaggle/working/canary-out/after', '--tag', 'after-adapter']",
+ "elapsed_min": 46.3,
+ "utc": "2026-12-05T17:39:49Z"
 }
