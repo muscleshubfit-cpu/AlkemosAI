@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""اختبارات دفعة 23 — قناة R3: توثيق العائق بصدق ومنع اختلاق النتائج (المنهجية v2.1 §4-R3).
+
+القانون الحاكم (المنهجية §4-R3 نصًا): «إن تعذر توفير بيئة تقديم مجانية مماثلة للإنتاج،
+يُوثَّق القيد صراحةً ولا يُدَّعى إثبات سرعة تقديم ولا تجربة» — وأمر المالك: «إذا لم تتوفر
+بيئة مطابقة، وثّق ذلك بوضوح ولا تستبدلها ببيئة مختلفة وتدّعي مطابقة النتائج».
+
+R3C-T01 صفر أدلة R3 مختلقة: لا ملفات r3-* تحت evaluation/results/m2/ — نتائج R3 لا
+       تظهر إلا بتنفيذ R3 فعليًا (يُحدَّث هذا الفحص عند التنفيذ الفعلي ليطالب بالأدلة
+       بدل غيابها — نفس نمط التصميم ثنائي الحالة المعتمد بدفعة 18).
+R3C-T02 تقرير قناة R3 موجود ويحمل العائق والحكم المفتوح بصدق (تعذّر توفير بيئة مطابقة ·
+       غير مثبت بعد · لا بديل مدّعى) + وقائع البيئة الموثقة (HF CPU Basic 2vCPU/16GB ·
+       إنشاء Compute Space خلف خطة مدفوعة · Codespaces 8GB عدم مطابقة).
+R3C-T03 لا ادعاء اجتياز G-S2/G-S3 لأي مرشح في المقارنة v4 أو تقرير R3 (الفرز ≠ التقديم).
+R3C-T04 المنهجية تحمل قانون القيد الصادق حرفيًا (§4-R3) وتحديث المؤرخ لسيناريو HF §7.
+R3C-T05 STATE والخريطة يوثقان دفعة 23 (العائق) والإصدار v2.12.0.
+R3C-T06 التحقق الحي للنموذج موثق في التقرير ويطابق بايتات ملف أدلة R1 الخام
+       (5,680,522,464 — الإصدار والترخيص اللذان تحققا في R1 دون تغيير).
+R3C-T07 سجل المصادر §22 يوثق مصادر البحث المؤرخة (HF · Codespaces · جدول المشهد المجاني).
+R3C-T08 لا أسرار في التقرير ولا الاختبار (R-35).
+
+قراءة-فقط — بلا شبكة · بلا نموذج · بلا أسرار.
+"""
+import glob
+import os
+import re
+import sys
+
+SCRIPTS = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(SCRIPTS, "..")
+R3_REPORT = os.path.join(ROOT, "docs", "01-strategy", "batch-23-r3-environment-report.md")
+CMP4 = os.path.join(ROOT, "docs", "02-models", "model-comparison-v4.md")
+METH = os.path.join(ROOT, "docs", "02-models", "m2-selection-methodology-v2.md")
+STATE = os.path.join(ROOT, "STATE.md")
+ROAD = os.path.join(ROOT, "MASTER_ROADMAP.md")
+SLOG = os.path.join(ROOT, "references", "sources-log.md")
+EV_Q = os.path.join(ROOT, "evaluation", "results", "m2", "r1-speed-smoke-Qwen3.5-9B-Q4_K_M.json")
+R3_EVIDENCE_GLOB = os.path.join(ROOT, "evaluation", "results", "m2", "r3*")
+TEST = os.path.join(SCRIPTS, "test_m2_r3_channel.py")
+
+import json  # noqa: E402
+
+PASS, FAIL = [], []
+
+
+def check(name, ok):
+    (PASS if ok else FAIL).append(name)
+    print(f"[{'PASS' if ok else 'FAIL'}] {name}", flush=True)
+
+
+def read(p):
+    with open(p, encoding="utf-8") as f:
+        return f.read()
+
+
+def t01_no_fabricated_r3_evidence():
+    files = sorted(glob.glob(R3_EVIDENCE_GLOB))
+    check(f"R3C-T01 صفر أدلة R3 مختلقة (لا ملفات r3-* قبل التنفيذ الفعلي — العائق موثق لا نتائج ملفقة): وجد {len(files)}",
+          not files and os.path.exists(R3_REPORT))
+
+
+def t02_report_documents_blocker_honestly():
+    if not os.path.exists(R3_REPORT):
+        check("R3C-T02 تقرير قناة R3 موجود ويوثق العائق بصدق", False)
+        return
+    r = read(R3_REPORT)
+    ok = all(s in r for s in (
+        "تعذّر توفير بيئة مطابقة",            # العائق بصيصه المباشر
+        "غير مثبت",                             # الحكم الصريح المفتوح — لا ادعاء صلاحية ولا فشل
+        "خطة مدفوعة",                           # وقائع بيئة HF الموثقة (تغيير يوليو 2026)
+        "2 vCPU · 16 GB",                       # مواصفات القناة الوحيدة المطابقة
+        "8 GB",                                 # Codespaces: عدم مطابقة المواصفات
+        "بيئة مختلفة",                          # الالتزام بعدم الاستبدال (الصياغة الحرفية لأمر المالك)
+        "لم يُقس",                              # قائمة ما لم يقس — حدود صادقة
+        "الإقلاع البارد",                       # بنود R3 التي بقيت معلقة
+    ))
+    check("R3C-T02 تقرير قناة R3 (دفعة 23) يحمل العائق والحكم المفتوح ووقائع البيئة بصدق — بلا رقم مختلق", bool(ok))
+
+
+def t03_no_gs2_gs3_claims():
+    cmp4 = read(CMP4) if os.path.exists(CMP4) else ""
+    r3 = read(R3_REPORT) if os.path.exists(R3_REPORT) else ""
+    phrases = ("اجتاز G-S2", "اجتاز G-S3", "اجتياز G-S2", "اجتياز G-S3")
+
+    def unclaimed(text):
+        for m in re.finditer("|".join(phrases), text):
+            before = text[max(0, m.start() - 40):m.start()]
+            if "لا" not in before and "بلا" not in before:  # سياق منفي مقبول؛ أي ظهور مثبت = ادعاء
+                return False
+        return True
+
+    ok = unclaimed(cmp4) and unclaimed(r3) and ("ينتظر R3" in cmp4 or "ينتقل إلى R3" in cmp4 or "ينتظر R3" in r3)
+    check("R3C-T03 لا ادعاء اجتياز G-S2/G-S3 في المقارنة أو تقرير R3 (كل ذكر في سياق نفي) — Qwen يبقى ينتظر R3 (الفرز ≠ التقديم)", bool(ok))
+
+
+def t04_methodology_honest_constraint_law():
+    m = read(METH)
+    ok = ("يُوثَّق القيد صراحةً ولا يُدَّعى إثبات سرعة تقديم ولا تجربة" in m  # قانون §4-R3 حرفيًا
+          and "PRO" in m  # تحديث مؤرخ لسيناريو HF §7 (دفعة 23)
+          )
+    check("R3C-T04 المنهجية تحمل قانون القيد الصادق حرفيًا (§4-R3) والتحديث المؤرخ لسيناريو HF (دفعة 23)", bool(ok))
+
+
+def t05_state_and_roadmap_document_batch23():
+    st = read(STATE)
+    rd = read(ROAD)
+    first = st.splitlines()[0] if st else ""
+    ok = ("دفعة 23" in first and "2026-12-05" in first
+          and "v2.12.0" in rd and "دفعة 23" in rd)
+    check("R3C-T05 STATE والخريطة (v2.12.0) توثقان دفعة 23 — عائق قناة R3 والحكم المفتوح", bool(ok))
+
+
+def t06_model_live_verification_matches_r1():
+    r = read(R3_REPORT) if os.path.exists(R3_REPORT) else ""
+    q = json.loads(read(EV_Q)) if os.path.exists(EV_Q) else {}
+    size_ev = (q.get("settings", {}) or {}).get("model_file_bytes")
+    ok = bool(size_ev) and str(size_ev) in r and "apache-2.0" in r
+    check("R3C-T06 التحقق الحي للنموذج موثق ويطابق بايتات أدلة R1 الخام (5,680,522,464 · apache-2.0 — الإصدار والترخيص المتحققان في R1)", bool(ok))
+
+
+def t07_sources_log_section22():
+    s = read(SLOG)
+    ok = ("## 22." in s and "Codespaces" in s.split("## 22.")[1]
+          and ("CPU Basic" in s.split("## 22.")[1] or "2 vCPU" in s.split("## 22.")[1]))
+    check("R3C-T07 سجل المصادر §22 يوثق مصادر بحث بيئة R3 المؤرخة (HF · Codespaces · المشهد المجاني)", bool(ok))
+
+
+def t08_no_secrets():
+    pat = re.compile(r"(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|"
+                     r"sk-[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,})")
+    files = [R3_REPORT, TEST] if os.path.exists(R3_REPORT) else [TEST]
+    ok = all(not pat.search(read(f)) for f in files)
+    check("R3C-T08 لا أسرار في تقرير R3 ولا الاختبار (R-35)", ok)
+
+
+def main():
+    for t in (t01_no_fabricated_r3_evidence, t02_report_documents_blocker_honestly,
+              t03_no_gs2_gs3_claims, t04_methodology_honest_constraint_law,
+              t05_state_and_roadmap_document_batch23, t06_model_live_verification_matches_r1,
+              t07_sources_log_section22, t08_no_secrets):
+        try:
+            t()
+        except Exception as e:  # فشل الاستثناء = فشل الفحص (لا نجاح بغياب دليل)
+            import traceback
+            traceback.print_exc()
+            FAIL.append(f"{t.__name__}: استثناء {e!r}")
+            print(f"[FAIL] {t.__name__} raised {e!r}", flush=True)
+    print(f"\n== الخلاصة: {len(PASS)} PASS · {len(FAIL)} FAIL ==")
+    sys.exit(1 if FAIL else 0)
+
+
+if __name__ == "__main__":
+    main()
