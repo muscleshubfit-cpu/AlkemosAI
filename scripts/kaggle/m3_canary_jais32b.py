@@ -295,7 +295,21 @@ try:
             trust_remote_code=True, device_map="auto", quantization_config=bnb_cfg)
         load_s = round(time.time() - load_t0, 1)
         model.config.use_cache = False
-        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+        # (دفعة 28 — مسبار إثبات سلوكي لا رصد: دالة محصية تُمرر إلى
+        # gradient_checkpointing_enable فتحصي كل نداء checkpoint فعلي عند
+        # التمريرات — الراية وحدها (self.gradient_checkpointing) ليست دليلًا
+        # أن مسار الاختصار شُغّل فعلًا في طبقات k2_horizon المستهدفة، ونداءات
+        # صفر في تمريرة الإثبات تعني راية مرفوعة بلا تنفيذ فيُمنع بدء التدريب)
+        import torch.utils.checkpoint  # noqa: E402
+        gc_probe = {"checkpoint_calls": 0}
+
+        def gc_probe_fn(function, *args, **kwargs):
+            gc_probe["checkpoint_calls"] += 1
+            return torch.utils.checkpoint.checkpoint(function, *args, **kwargs)
+
+        model.gradient_checkpointing_enable(
+            gradient_checkpointing_func=gc_probe_fn,
+            gradient_checkpointing_kwargs={"use_reentrant": False})
         model.enable_input_require_grads()
         lora_cfg = LoraConfig(r=LORA_R, lora_alpha=LORA_ALPHA, lora_dropout=LORA_DROPOUT,
                               target_modules=LORA_TARGET, bias="none", task_type="CAUSAL_LM")
@@ -376,10 +390,50 @@ try:
         # أمامية لسياق 2048 — وضع training يفعّل الاختصار ويُشغّل lora_dropout
         # كما يقتضي §9-3، وكل رقم من دليل التشغيل الفعلي لا من الذاكرة)
         model.train()
-        train_mode_active = bool(getattr(model, "training", False))
-        gc_layers_active = any(getattr(m, "gradient_checkpointing", False)
-                               for m in model.modules())
-        print(f"وضع training: {train_mode_active} · طبقات checkpointing: {gc_layers_active}")
+        # (دفعة 28 — من الرصد إلى الإثبات المغلق، مراجعة مستقلة للالتزام d3a4f3c:
+        # gc_layers_active كانت تُقاس وتُسجل فقط بلا فرض فشل مغلق عند False —
+        # وأي any() كانت تكفيها طبقة واحدة مفعّلة — الآن: تقرير هيكلي كل-الطبقات
+        # من المكتبة الصرفة يلزم كل طبقة قادرة على checkpointing (k2_horizon)
+        # مفعّلة، ثم تمريرة إثبات أمامية قصيرة (8 توكنات) بوضع training وتيار
+        # التدرج تحصي نداءات checkpoint الفعلية عبر الدالة المحصية، ثم حارس
+        # يرفض بدء التدريب بلا إثبات كامل — لا تدريب يبدأ على راية غير مُثبتة)
+        gc_report = mlib.gc_activation_report(model)
+        train_mode_active = gc_report["train_mode"]
+        gc_layers_active = gc_report["gc_layers_active"]
+        if not tokenized:
+            raise RuntimeError("لا بيانات توكنة صالحة — لا إثبات Checkpointing ولا تدريب")
+        probe_ids = torch.tensor([tokenized[0]["input_ids"][:8]],
+                                 device=model.device)
+        gc_probe["checkpoint_calls"] = 0
+        try:
+            probe_out = model(input_ids=probe_ids,
+                              attention_mask=torch.ones_like(probe_ids))
+            del probe_out
+        except Exception as e:
+            raise RuntimeError(
+                f"فشلت تمريرة إثبات Checkpointing قبل بدء التدريب: {e!r}") from e
+        gc_probe_calls = gc_probe["checkpoint_calls"]
+        save_evidence("gc_proof", {
+            "train_mode": train_mode_active,
+            "gc_capable_layers": gc_report["gc_capable_layers"],
+            "gc_active_layers": gc_report["gc_active_layers"],
+            "gc_layers_active": gc_layers_active,
+            "gc_probe_checkpoint_calls": gc_probe_calls,
+            "gc_probe_seq_len": int(probe_ids.shape[1]),
+        })
+        guard_ok, guard_reason = mlib.gc_training_guard(
+            train_mode_active, gc_layers_active, gc_probe_calls)
+        if not guard_ok:
+            # فشل مغلق: لا يبدأ التدريب دون إثبات وضع training وتفعيل
+            # Checkpointing فعليًا — الدليل كُتب فوقه ثم يُرفع الاستثناء
+            # (لا فشل صامت — علّة 47544601370 لا تُكرر بحرق حصة GPU)
+            raise RuntimeError(f"حارس التدريب المغلق (دفعة 28): {guard_reason} — "
+                               "لا يبدأ التدريب قبل إثبات وضع training وتفعيل "
+                               "Checkpointing في طبقات الأساس المستهدفة")
+        print(f"وضع training: {train_mode_active} · طبقات checkpointing: "
+              f"{gc_layers_active} ({gc_report['gc_active_layers']}/"
+              f"{gc_report['gc_capable_layers']}) · نداءات checkpoint في "
+              f"تمريرة الإثبات: {gc_probe_calls}")
         torch.cuda.empty_cache()  # إفراغ تجزئات التحميل قبل الحلقة
         import random as _random
         rng = _random.Random(25)
@@ -410,7 +464,11 @@ try:
                     out = model(input_ids=ids, attention_mask=att, labels=lab)
                     loss = out.loss / GRAD_ACCUM
                 except (torch.cuda.OutOfMemoryError, RuntimeError) as e:
-                    if "out of memory" in str(e).lower():
+                    # (دفعة 28 — OOM يُعتمد بالنوع لا بالنص وحده: الصنف
+                    # torch.cuda.OutOfMemoryError حاسم ورسالة «out of memory»
+                    # احتياط — فمعالجة forward وحدها كانت تترك الانهيار)
+                    if isinstance(e, torch.cuda.OutOfMemoryError) or \
+                            "out of memory" in str(e).lower():
                         oom_count += 1
                         optimizer.zero_grad()
                         torch.cuda.empty_cache()
@@ -426,7 +484,21 @@ try:
                         break
                     continue
                 consec_nonfinite = 0
-                loss.backward()
+                # (دفعة 28 — backward محمي من OOM كالforward: إعادة الحساب في
+                # نقاط التحقق قد تفض الذاكرة مثلًا، وحماية forward وحدها كانت
+                # تترك انهيارًا يفقد دليل مرحلة التدريب كلها — الآن OOM في أي
+                # اتجاه يُحصى ويُوثق ويوقف الحلقة بسبب مسرد لا صمت)
+                try:
+                    loss.backward()
+                except (torch.cuda.OutOfMemoryError, RuntimeError) as e:
+                    if isinstance(e, torch.cuda.OutOfMemoryError) or \
+                            "out of memory" in str(e).lower():
+                        oom_count += 1
+                        optimizer.zero_grad()
+                        torch.cuda.empty_cache()
+                        abort_reason = f"OOM في backward عند خطوة {opt_steps_done + 1}"
+                        break
+                    raise
                 micro_losses.append(float(out.loss))
                 tokens_seen += batch["n"]
             if abort_reason:
@@ -497,6 +569,9 @@ try:
             "log_file": "canary-training-log.jsonl",
             "model_train_mode": train_mode_active,
             "gradient_checkpointing_active": gc_layers_active,
+            "gc_capable_layers": gc_report["gc_capable_layers"],
+            "gc_active_layers": gc_report["gc_active_layers"],
+            "gc_probe_checkpoint_calls": gc_probe_calls,
         })
 
         # 10) حفظ المحول النهائي (أوزان التخصيص — قابل لإعادة الاستخدام) + فحص توليد
@@ -506,21 +581,35 @@ try:
         adapter_dir = os.path.join(OUT, "adapter-r16")
         model.save_pretrained(adapter_dir)
         tok.save_pretrained(adapter_dir)
-        # (دفعة 27 — إصلاح فشل الرفع إلى مستودع الأوزان في التشغيل 47544601370:
-        # بطاقة PEFT الذاتية تكتب base_model بمسار التحميل المحلي /tmp/jais32b-local
-        # وهو ليس معرف مستودع صالحًا فترفضه واجهة validate-yaml في HF بخطأ 400 —
-        # يُستبدل بمعرف المستودع الفعلي inception42/Jais-3-32B قبل أي رفع)
+        # (دفعة 27 — إصلاح فشل الرفع 400 في التشغيل 47544601370: بطاقة PEFT
+        # الذاتية تكتب base_model بمسار التحميل المحلي /tmp/jais32b-local وهو
+        # ليس معرف مستودع صالحًا فترفضه واجهة validate-yaml في HF — خطأ HF كان
+        # «base_model.0» أي قيمة/قائمة غير صالحة)
+        # (دفعة 28 — تصحيح مغلق من المكتبة الصرفة لكلا شكلي البطاقة: سطر واحد
+        # «base_model: قيمة» وكتلة قائمة «base_model:» ثم «- قيمة» — ثم تحقق
+        # مقروء من الملف بعد الكتابة: القيمة النهائية يجب أن تساوي معرف
+        # المستودع حرفيًا وإلا رفع فوري قبل أي رفع للأوزان — لا افتراض نجاح
+        # التصحيح ولا أدلة بقيمة غير متحققة)
         readme_path = os.path.join(adapter_dir, "README.md")
         readme_fixed = False
+        readme_base_model = None
         if os.path.exists(readme_path):
             with open(readme_path, encoding="utf-8") as f:
                 card = f.read()
-            fixed = re.sub(r"(?m)^(base_model:).*$", rf"\1 {MODEL_REPO}", card, count=1)
-            if fixed != card:
+            card_fixed, fixed_now = mlib.fix_adapter_card_base_model(card, MODEL_REPO)
+            if fixed_now:
                 with open(readme_path, "w", encoding="utf-8") as f:
-                    f.write(fixed)
+                    f.write(card_fixed)
                 readme_fixed = True
-        print(f"بطاقة المحول: base_model={MODEL_REPO} (صُححت: {readme_fixed})")
+            with open(readme_path, encoding="utf-8") as f:
+                readme_base_model = mlib.adapter_card_base_model(f.read())
+        if readme_base_model != MODEL_REPO:
+            raise RuntimeError(
+                f"بطاقة المحول base_model غير صالحة بعد التصحيح: "
+                f"{readme_base_model!r} ≠ {MODEL_REPO!r} — فشل مغلق قبل أي "
+                "رفع للأوزان (علّة validate-yaml 400 من التشغيل 47544601370)")
+        print(f"بطاقة المحول: base_model={readme_base_model} "
+              f"(صُححت: {readme_fixed} — متحققة مقروءة من الملف)")
         import hashlib
         adp_file = os.path.join(adapter_dir, "adapter_model.safetensors")
         sha = hashlib.sha256(open(adp_file, "rb").read()).hexdigest() if os.path.exists(adp_file) else None
@@ -539,7 +628,9 @@ try:
             "adapter_model_sha256": sha, "sanity_prompt": sanity_prompt,
             "sanity_output_raw_head": sanity_text[:400],
             "sanity_output_nonempty": bool(sanity_text.strip()),
-            "readme_base_model": MODEL_REPO, "readme_fixed": readme_fixed,
+            "readme_base_model": readme_base_model,
+            "readme_verified": readme_base_model == MODEL_REPO,
+            "readme_fixed": readme_fixed,
         })
         print(f"محول محفوظ ({adapter_bytes / 1024**2:.1f}MB · sha256 {str(sha)[:16]}…) — "
               f"توليد سريع: {sanity_text[:120]!r}")

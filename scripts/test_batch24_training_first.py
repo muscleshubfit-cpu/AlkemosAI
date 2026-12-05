@@ -165,16 +165,17 @@ def t08_governance_updated():
     sl = read(SLOG) if os.path.exists(SLOG) else ""
     first = st.splitlines()[0] if st else ""
     second = st.splitlines()[1] if st else ""
-    # (دفعة 27) الرأس الحالي صار دفعة 27 (التشغيل المصلح 47544601370 — فشل موثق بسلسلة علل ثلاث وإصلاحها)
-    # وترويسة دفعة 26 محفوظة سطر «سابقًا (1)» ثانيًا — السلسلة التاريخية قائمة
-    ok = ("دفعة 27" in first and first.startswith("> **آخر تحديث:** 2026-12-06")
-          and "دفعة 26" in second and second.startswith("> **سابقًا (1):** 2026-12-06")
-          and "v2.16.0" in rd and "دفعة 27" in rd and "دفعة 26" in rd
+    # (دفعة 28) الرأس الحالي صار دفعة 28 (مراجعة مستقلة للالتزام d3a4f3c وإصلاح Gradient Checkpointing)
+    # وترويسة دفعة 27 محفوظة سطر «سابقًا (1)» ثانيًا — السلسلة التاريخية قائمة
+    ok = ("دفعة 28" in first and first.startswith("> **آخر تحديث:** 2026-12-06")
+          and "دفعة 27" in second and second.startswith("> **سابقًا (1):** 2026-12-06")
+          and "v2.17.0" in rd and "دفعة 28" in rd and "دفعة 27" in rd
           and "ADR-0024" in dec_read() and "ADR-0025" in dec_read()
           and "docs/11-training-first-reselection/reselection-report-v1.md" in pl
           and "## 23. تحقق دفعة 24" in sl and "## 24. تحقق دفعة 25" in sl
-          and "## 25. تحقق دفعة 26" in sl and "## 26. تحقق دفعة 27" in sl)
-    check("B24-T08 الحوكمة محدثة: STATE (الرأس دفعة 27 + سابقًا دفعة 26) + ROADMAP ‏(v2.16.0 بدفعتين 27/26) + DECISIONS (ADR-0024 + ADR-0025 مفهرسان + D-5 محدث) + PLAN (مسار م محدث) + sources-log §23 و‌24 و‌25 و‌26", bool(ok))
+          and "## 25. تحقق دفعة 26" in sl and "## 26. تحقق دفعة 27" in sl
+          and "## 27. تحقق دفعة 28" in sl)
+    check("B24-T08 الحوكمة محدثة: STATE (الرأس دفعة 28 + سابقًا دفعة 27) + ROADMAP ‏(v2.17.0 بدفعتين 28/27) + DECISIONS (ADR-0024 + ADR-0025 مفهرسان + D-5 محدث) + PLAN (مسار م محدث) + sources-log §23 و‌24 و‌25 و‌26 و‌27", bool(ok))
 
 
 def dec_read():

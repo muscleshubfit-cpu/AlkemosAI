@@ -110,22 +110,31 @@ jobs:
             exit 0
           fi
           python3 - <<'PY'
-          import json, os, re
+          import json, os, re, sys
           from huggingface_hub import HfApi
           # (دفعة 27 — حارس بطاقة المحول: بطاقة PEFT الذاتية تكتب base_model بمسار
           # التحميل المحلي /tmp/jais32b-local وهو ليس معرف مستودع صالحًا فترفضه
           # واجهة validate-yaml في HF بخطأ 400 — علّة التشغيل 47544601370. النواة
           # الآن تكتب المعرف الصحيح أصلًا؛ هذا الحرس يحمي جمع نواة قديمة بcollect_only)
+          # (دفعة 28 — الحارس نفسه صار مغلقًا: التصحيح والتحقق من المكتبة الصرفة
+          # نفسها (كلا شكلي البطاقة: سطر واحد وكتلة قائمة «base_model.0») ثم
+          # قراءة القيمة من الملف بعد الكتابة — أي عدم تطابق = خروج 1 لا رفع)
+          sys.path.insert(0, "scripts/kaggle")
+          import m3_canary_lib as mlib
           readme = os.path.join("/tmp/kernel-out/canary-out/adapter-r16", "README.md")
           if os.path.exists(readme):
               with open(readme, encoding="utf-8") as f:
                   card = f.read()
-              fixed = re.sub(r"(?m)^(base_model:).*$", r"\1 inception42/Jais-3-32B",
-                             card, count=1)
-              if fixed != card:
+              fixed, did = mlib.fix_adapter_card_base_model(card, "inception42/Jais-3-32B")
+              if did:
                   with open(readme, "w", encoding="utf-8") as f:
                       f.write(fixed)
                   print("حُرست بطاقة المحول: base_model = inception42/Jais-3-32B")
+              with open(readme, encoding="utf-8") as f:
+                  value = mlib.adapter_card_base_model(f.read())
+              if value != "inception42/Jais-3-32B":
+                  print("::error::بطاقة المحول base_model غير صالحة بعد الحارس (%r) — لا رفع (فشل مغلق)" % (value,))
+                  raise SystemExit(1)
           token = os.environ["HF_TOKEN"]
           api = HfApi(token=token)
           api.upload_folder(

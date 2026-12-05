@@ -14,6 +14,7 @@ D-11 (مجاني حصرًا) · R-35 (بلا أسرار) · ADR-0013 (UTC).
 """
 import json
 import os
+import re
 
 
 # ---------------------------------------------------------------- فصل البيانات
@@ -211,3 +212,110 @@ def apply_chat_template_pair(tok, msgs_full, msgs_prompt,
             ensure_thinking_fields_fn(msgs_prompt), tokenize=True,
             add_generation_prompt=add_generation_prompt))
     return full, prompt
+
+
+# -------------------------- حارس Gradient Checkpointing (دفعة 28 — مراجعة مستقلة)
+# (مراجعة الالتزام d3a4f3c: gc_layers_active كانت تُقاس وتُسجل في الدليل بلا
+# فرض شرط فشل مغلق إذا كانت False — رصد لا حارس — وكانت any() تكفيها طبقة
+# واحدة مرفوعة العلم بينما البعض الآخر خامًا، ولا إثبات سلوكي أن مسار
+# checkpoint شُغّل فعلًا في طبقات Jais (k2_horizon) المستهدفة. هذه الدوال
+# تحول القياس إلى إثبات مفروض: التقرير الهيكلي يلزم كل الطبقات القادرة
+# مفعّلة، والمسبار الأمامي القصير يحصي نداءات checkpoint الفعلية، والحارس
+# يرفض بدء التدريب بلا إثبات كامل — كلها صرفة بلا torch لتُختبر محليًا.)
+
+def gc_activation_report(model):
+    """تقرير تفعيل Gradient Checkpointing في طبقات النموذج (هيكلي كل-الطبقات).
+
+    يدور على كل وحدات النموذج ويجمع «الطبقات القادرة على checkpointing» —
+    أي وحدة تحمل سمة gradient_checkpointing (طبقات GradientCheckpointingLayer
+    في transformers وهي طبقات الأساس k2_horizon فعليًا) — ويُلزمها مفعّلة
+    كلها: أي طبقة قادرة خامًا = تفعيل غير مثبت (any() القديمة كانت تقبل
+    البعض المفعّل — فجوة المراجعة). يعيد قاموسًا قابلًا للتوثيق في الدليل."""
+    capable, inactive = [], []
+    for m in model.modules():
+        if hasattr(m, "gradient_checkpointing"):
+            capable.append(m)
+            if not bool(getattr(m, "gradient_checkpointing", False)):
+                inactive.append(type(m).__name__)
+    return {
+        "train_mode": bool(getattr(model, "training", False)),
+        "gc_capable_layers": len(capable),
+        "gc_active_layers": len(capable) - len(inactive),
+        "inactive_layer_examples": inactive[:5],
+        "gc_layers_active": bool(capable) and not inactive,
+    }
+
+
+def gc_training_guard(train_mode, gc_layers_active, gc_probe_calls):
+    """الحارس المغلق قبل بدء التدريب (دفعة 28): لا يبدأ التدريب إلا بإثبات
+    وضع training + تفعيل Checkpointing في كل الطبقات القادرة + نداءات
+    checkpoint فعلية من تمريرة الإثبات الأمامية (الراية وحدها ليست دليلًا
+    أن المسار شُغّل). يعيد (ok, reason) — النواة ترفع RuntimeError عند الرفض."""
+    if not train_mode:
+        return False, "وضع training غير مفعّل (model.training=False) — الاختصار يشترط training"
+    if not gc_layers_active:
+        return False, ("Gradient Checkpointing غير مفعّل في كل الطبقات القادرة "
+                       "(صفر طبقات قادرة أو بعضها خام — التفعيل غير مثبت)")
+    try:
+        calls = int(gc_probe_calls or 0)
+    except (TypeError, ValueError):
+        return False, "عدد نداءات checkpoint غير قابل للقراءة — لا إثبات سلوكي"
+    if calls <= 0:
+        return False, ("تمريرة الإثبات لم تنفذ أي نداء checkpoint فعلي "
+                       "(الراية مرفوعة لكن المسار لم يُشغّل — لا تدريب بلا إثبات)")
+    return True, ("وضع training + Checkpointing مفعّل في كل الطبقات القادرة "
+                  "ومُثبت سلوكيًا بعدد نداءات checkpoint فعلي")
+
+
+# ------------------ بطاقة المحول: base_model بمعرف صالح (دفعة 28 — تحقق مغلق)
+# (خطأ الرفع الفعلي في التشغيل 47544601370 كان «base_model.0 with value
+# /tmp/jais32b-local» — أي أن البطاقة تحمل قيمة/قائمة غير صالحة ورفضتها
+# واجهة validate-yaml بـ400. التصحيح السابق كان re.sub لسطر واحد بلا تحقق
+# مقروء من الملف — هذه الدوال تعالج كلا الشكلين: سطر واحد «base_model: قيمة»
+# وكتلة قائمة «base_model:» ثم أسطر «- قيمة»، وتعيد القيمة المقروءة
+# للتحقق الحرفي بعد الكتابة — أي عدم تطابق = فشل مغلق قبل أي رفع.)
+
+CARD_BASE_MODEL_RE = re.compile(r"(?m)^base_model:[ \t]*(.*)$")
+
+
+def adapter_card_base_model(card):
+    """قيمة base_model المقروءة من نص البطاقة: سطر واحد يعيد نصًا، وكتلة
+    قائمة تعيد قائمة القيم، والغياب يعيد None — أساس التحقق بعد التصحيح."""
+    m = CARD_BASE_MODEL_RE.search(card)
+    if not m:
+        return None
+    rest = m.group(1).strip()
+    if rest:
+        return rest
+    values = []
+    for ln in card[m.end():].splitlines():
+        s = ln.strip()
+        if not s and not values:
+            continue            # الفراغ بعد رأس الكتلة (سطر الإقفال نفسه)
+        if not s or not s.startswith("- "):
+            break               # نهاية الكتلة (سطر آخر أو فراغ بعد عناصر)
+        values.append(s[2:].strip())
+    return values or None
+
+
+def fix_adapter_card_base_model(card, repo_id):
+    """تصحيح base_model إلى معرف المستودع بكلا الشكلين (سطر واحد / كتلة
+    قائمة تُستبدل سطرًا واحدًا) ويعيد (النص المصحح, fixed) — البطاقة الصحيحة
+    أصلًا تعاد كما هي مع fixed=False، وغياب الحقل أصلًا يُعيد النص كما هو
+    مع fixed=False (المتحقق في النواة هو من يرفع — لا اختلاق حقل)."""
+    m = CARD_BASE_MODEL_RE.search(card)
+    if not m or m.group(1).strip() == repo_id:
+        return card, False
+    lines = card.splitlines(keepends=True)
+    header_i = next((i for i, ln in enumerate(lines)
+                     if CARD_BASE_MODEL_RE.match(ln)), None)
+    if header_i is None:  # محال نظريًا (وجده search أعلاه)
+        return card, False
+    ending = "\n" if lines[header_i].endswith("\n") else ""
+    out = lines[:header_i] + [f"base_model: {repo_id}{ending}"]
+    j = header_i + 1
+    if not m.group(1).strip():  # شكل الكتلة: أسقط أسطر «- قيمة» التالية مباشرة
+        while j < len(lines) and lines[j].strip().startswith("- "):
+            j += 1
+    out += lines[j:]
+    return "".join(out), True

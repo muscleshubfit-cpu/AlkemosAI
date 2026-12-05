@@ -48,6 +48,21 @@ M3C-T12 إصلاح سلسلة علل التشغيل الفعلي 47544601370 (د
         بمسار محلي /tmp/jais32b-local فرفضته واجهة validate-yaml (400) —
         الإصلاح كتابة معرف المستودع الفعلي في النواة وحارس مطابق في السير.
 
+M3C-T13 حارس Gradient Checkpointing المغلق (دفعة 28 — مراجعة مستقلة
+        للالتزام d3a4f3c): gc_layers_active كانت تُقاس وتُسجل فقط بلا فرض
+        شرط فشل مغلق عند False (رصد لا حارس)، وany() كانت تكفيها طبقة
+        واحدة مفعّلة، ولم يكن ثمة إثبات سلوكي أن مسار checkpoint يُشغّل
+        فعلًا في طبقات Jais المستهدفة — الإصلاح: تقرير هيكلي كل-الطبقات
+        من المكتبة الصرفة (كل طبقة قادرة يجب أن تكون مفعّلة — يوثق العدد)
+        + مسبار تمريرة أمامية قصيرة يحصي نداءات checkpoint الفعلية عبر
+        دالة محصية مُمررة إلى gradient_checkpointing_enable + حارس يرفض
+        بدء التدريب بلا إثبات كامل (فشل مغلق برسالة مسردة) + دليل مستقل
+        gc_proof قبل الحلقة؛ وبنفس الدفعة: backward محمي من OOM كالforward
+        (إعادة الحساب قد تفض الذاكرة — انهيار صامت كان يفقد دليل التدريب)
+        + بطاقة base_model تُصحح من المكتبة الصرفة لكلا شكلين (سطر واحد
+        وكتلة قائمة «base_model.0») وتُتحقق مقروءة من الملف — عدم التطابق
+        رفع فوري قبل أي رفع للأوزان.
+
 
 قراءة-فقط · بلا شبكة · بلا GPU · بلا تدريب · بلا أسرار.
 """
@@ -476,9 +491,11 @@ def t12_run47544601370_failure_chain_fixes():
         and "memory_freed_for_after_eval" in k
     # ميزانية صريحة للقياس البعدي من النواة (13GiB لكل GPU)
     ok = ok and '"--max-gpu-gib", "13",' in k
-    # (3) تصحيح base_model في بطاقة المحول داخل النواة
-    ok = ok and 'rf"\\1 {MODEL_REPO}"' in k \
-        and '"readme_base_model": MODEL_REPO' in k \
+    # (3) تصحيح base_model في بطاقة المحول داخل النواة (دفعة 28: عبر المكتبة
+    # الصرفة لكلا الشكلين بتحقق مقروء ورفع عند عدم التطابق — التفصيل في M3C-T13)
+    ok = ok and "mlib.fix_adapter_card_base_model(card, MODEL_REPO)" in k \
+        and "mlib.adapter_card_base_model" in k \
+        and "بطاقة المحول base_model غير صالحة" in k \
         and '"readme_fixed": readme_fixed' in k
     # (2/3-سلوكي) قناة transformers في العدّاء: الوسيط مسجل في المحلل الفعلي
     # ويبني قاموس max_memory الصريح عند تمريره (بلا torch محليًا — الفحص على
@@ -491,9 +508,12 @@ def t12_run47544601370_failure_chain_fixes():
         [sys.executable, os.path.join(SCRIPTS, "m2_run_battery.py"), "--help"],
         capture_output=True, text=True, timeout=60).stdout
     ok = ok and "--max-gpu-gib" in help_out
-    # (3) الحرس في السير: نفس regex التصحيح بمعرف المستودع الصحيح
+    # (3) الحرس في السير: تصحيح المكتبة الصرفة نفسها (كلا الشكلين) بتحقق
+    # مقروء ورفع عند عدم التطابق — يحمي جمع نواة قديمة بcollect_only
     wf = read(WF)
-    ok = ok and 'r"\\1 inception42/Jais-3-32B"' in wf \
+    ok = ok and "mlib.fix_adapter_card_base_model" in wf \
+        and "mlib.adapter_card_base_model" in wf \
+        and "بطاقة المحول base_model غير صالحة" in wf \
         and "حُرست بطاقة المحول" in wf
     # التوافق الخلفي: القناتان القديمتان لم تُمسا (سلوك افتراضي بلا وسيط)
     ok = ok and "class GGUFChannel" in src_b and "class ZaiChannel" in src_b
@@ -503,14 +523,112 @@ def t12_run47544601370_failure_chain_fixes():
           "بالقناتين القديمتين", bool(ok))
 
 
+def t13_gc_fail_closed_guard():
+    """M3C-T13 — حارس Gradient Checkpointing المغلق (دفعة 28 — مراجعة مستقلة
+    للالتزام d3a4f3c: gc_layers_active كانت تُقاس وتُسجل بلا فرض شرط فشل مغلق
+    عند False، وany() كانت تكفيها طبقة واحدة مفعّلة، وbackward كان مكشوفًا
+    لOOM، وبطاقة base_model كانت تُوثق بلا تحقق مقروء). سلوكي على المكتبة
+    الصرفة بلا torch وساكن على النواة."""
+    import m3_canary_lib as mlib
+    k = read(KERNEL)
+
+    class Mod:  # وحدة وهمية بلا torch — اختبار صرف للمكتبة
+        def __init__(self, gc=None, training=True):
+            self.training = training
+            if gc is not None:
+                self.gradient_checkpointing = gc
+
+        def modules(self):
+            return [self]
+
+    # (1) التقرير الهيكلي: كل الطبقات القادرة يجب أن تكون مفعّلة — لا any
+    r_all = mlib.gc_activation_report(Mod(gc=True))
+    r_off = mlib.gc_activation_report(Mod(gc=False))
+    r_noattr = mlib.gc_activation_report(Mod(gc=None))
+
+    class TwoLayers:  # طبقتان قادرتان إحداهما فقط مفعّلة — حالة المراجعة بعينها
+        def modules(self):
+            return [self, Mod(gc=True), Mod(gc=False)]
+
+    r_partial = mlib.gc_activation_report(TwoLayers())
+    ok = (r_all["gc_layers_active"] is True and r_all["gc_active_layers"] == 1
+          and r_all["train_mode"] is True
+          and r_off["gc_layers_active"] is False
+          and r_noattr["gc_layers_active"] is False
+          and r_partial["gc_layers_active"] is False   # any() القديمة كانت ستمر هنا
+          and r_partial["gc_capable_layers"] == 2
+          and r_partial["gc_active_layers"] == 1
+          and r_partial["inactive_layer_examples"])
+
+    # (2) الحارس المغلق: كل حالة ناقصة تُرفض بسبب مسرد — والكاملة وحدها تنجح
+    blocked = [
+        mlib.gc_training_guard(False, True, 64),    # وضع training غائب
+        mlib.gc_training_guard(True, False, 64),     # تفعيل الطبقات غائب
+        mlib.gc_training_guard(True, True, 0),        # صفر نداءات checkpoint فعلية
+        mlib.gc_training_guard(True, True, None),     # لا مسبار أصلًا
+        mlib.gc_training_guard(True, True, "x"),      # قراءة غير صالحة
+    ]
+    ok = ok and all((not ok_) and reason for ok_, reason in blocked)
+    passed, reason = mlib.gc_training_guard(True, True, 17)
+    ok = ok and passed and bool(reason)
+
+    # (3) سلوكي على البطاقة: كلا الشكلين يُصحح ويُتحقق مقروءًا — والفشل مغلق
+    one = "---\nbase_model: /tmp/jais32b-local\nlibrary_name: peft\n---\n"
+    lst = "---\nbase_model:\n- /tmp/jais32b-local\nlibrary_name: peft\n---\n"
+    good = "---\nbase_model: inception42/Jais-3-32B\nlibrary_name: peft\n---\n"
+    f1, d1 = mlib.fix_adapter_card_base_model(one, "inception42/Jais-3-32B")
+    f2, d2 = mlib.fix_adapter_card_base_model(lst, "inception42/Jais-3-32B")
+    f3, d3 = mlib.fix_adapter_card_base_model(good, "inception42/Jais-3-32B")
+    miss = mlib.fix_adapter_card_base_model("---\nlibrary_name: peft\n---\n", "x/y")
+    ok = ok and d1 and mlib.adapter_card_base_model(f1) == "inception42/Jais-3-32B"
+    ok = ok and d2 and mlib.adapter_card_base_model(f2) == "inception42/Jais-3-32B" \
+        and "/tmp" not in f2
+    ok = ok and (not d3) and f3 == good
+    ok = ok and mlib.adapter_card_base_model("no field here") is None \
+        and mlib.adapter_card_base_model(lst) == ["/tmp/jais32b-local"] \
+        and miss[1] is False  # لا حقل أصلًا: لا اختلاق — النواة ترفع بالتحقق
+
+    # (4) ساكن على النواة: التوصيل الكامل (مسبار محصٍ + حارس + رفع + دليل)
+    i_train = k.find("model.train()")
+    i_guard = k.find("mlib.gc_training_guard(")
+    i_raise = k.find("حارس التدريب المغلق")
+    i_loop = k.find("while opt_steps_done < TARGET_OPT_STEPS:")
+    ok = ok and 0 < i_train < i_guard < i_loop and 0 < i_raise < i_loop
+    ok = ok and "gradient_checkpointing_func=gc_probe_fn" in k \
+        and 'gc_probe["checkpoint_calls"]' in k \
+        and "mlib.gc_activation_report(model)" in k \
+        and '"gc_probe_checkpoint_calls": gc_probe_calls' in k \
+        and '"gradient_checkpointing_active": gc_layers_active' in k \
+        and '"model_train_mode": train_mode_active' in k \
+        and '"gc_capable_layers": gc_report["gc_capable_layers"]' in k \
+        and 'save_evidence("gc_proof", {' in k          # دليل مستقل قبل الحلقة
+    # التمريرة الأمامية القصيرة موجودة وتوثق طولها وتستعمل بيانات التوكنة
+    ok = ok and 'probe_ids = torch.tensor([tokenized[0]["input_ids"][:8]]' in k \
+        and '"gc_probe_seq_len": int(probe_ids.shape[1])' in k
+    # (5) ساكن: backward محمي من OOM كالforward (إعادة الحساب تفض الذاكرة)
+    ok = ok and k.count("loss.backward()") == 1 \
+        and "OOM في backward" in k \
+        and k.count("isinstance(e, torch.cuda.OutOfMemoryError)") == 2
+    # (6) ساكن: التحقق المغلق للبطاقة داخل النواة (قراءة بعد كتابة + رفع)
+    ok = ok and "بطاقة المحول base_model غير صالحة بعد التصحيح" in k \
+        and '"readme_verified": readme_base_model == MODEL_REPO' in k
+    check("M3C-T13 حارس Gradient Checkpointing مغلق (مراجعة d3a4f3c): تقرير "
+          "كل-الطبقات لا any + مسبار نداءات checkpoint الفعلية + حارس يمنع بدء "
+          "التدريب بلا إثبات (كل حالة ناقصة تُرفض بسبب مسرد) + دليل gc_proof مستقل "
+          "+ backward محمي من OOM + بطاقة base_model بكلا شكليها مصححة من "
+          "المكتبة ومتحققة مقروءة (فشل مغلق) — سلوكي على المكتبة الصرفة وساكن "
+          "على النواة", bool(ok))
+
+
 def main():
-    print("== دفعة 27: اختبارات تجربة الاستطاعة Canary — العدة والدليل (قراءة-فقط) ==")
+    print("== دفعة 28: اختبارات تجربة الاستطاعة Canary — العدة والدليل (قراءة-فقط) ==")
     for t in (t01_files_exist, t02_guard_profile, t03_kernel_spec_compliance,
               t04_strict_data_separation, t05_lib_pure_functions,
               t06_coordinator_fail_closed, t07_transformers_channel_and_filters,
               t08_no_fabricated_evidence, t09_validator_vacuous_pass_regression,
               t10_no_secrets, t11_template_rejection_fallback,
-              t12_run47544601370_failure_chain_fixes):
+              t12_run47544601370_failure_chain_fixes,
+              t13_gc_fail_closed_guard):
         try:
             t()
         except Exception as e:  # فشل الاستثناء = فشل الفحص
