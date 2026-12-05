@@ -34,6 +34,21 @@ M3C-T11 إصلاح علّة التشغيل الفعلي 47533207225 (دفعة 26
         think="" ويعيد المحاولة مرة واحدة عند العلامة النصية حصرًا، وكل خطأ
         آخر يُعاد رفعه فاشلًا مغلقًا، وقناة transformers في العدّاء بنفس العقد.
 
+M3C-T12 إصلاح سلسلة علل التشغيل الفعلي 47544601370 (دفعة 27 — ثلاث علل
+        متسلسلة من الدليل الملتزم): (1) OOM عند خطوة التدريب 1: النموذج يبقى
+        بعد from_pretrained في وضع eval فلا تتفعل GradientCheckpointingLayer
+        (تشترط self.gradient_checkpointing وself.training معًا) فتُخزّن
+        تنشيطات سياق 2048 كاملة لنموذج 34.9B فتفض T4 — الإصلاح
+        model.train() قبل الحلقة + model.eval() قبل فحص التوليد مع توثيق
+        الوضع في الدليل؛ (2) فشل القياس البعدي: راحة GPU عند عملية الأب قصّت
+        ميزانية تخطيط device_map فنُزِّعت وحدات إلى CPU — الإصلاح تغليف مرحلة
+        التدريب في دالة (تحرير حتمي لكل مراجع الإطار بانتهاء الاستدعاء)
+        + تسجيل الذاكرة الحرة الفعلية + ميزانية صريحة --max-gpu-gib للعدّاء؛
+        (3) فشل رفع المحول إلى مستودع الأوزان: بطاقة PEFT كتبت base_model
+        بمسار محلي /tmp/jais32b-local فرفضته واجهة validate-yaml (400) —
+        الإصلاح كتابة معرف المستودع الفعلي في النواة وحارس مطابق في السير.
+
+
 قراءة-فقط · بلا شبكة · بلا GPU · بلا تدريب · بلا أسرار.
 """
 import json
@@ -224,16 +239,20 @@ def t08_no_fabricated_evidence():
         has_run = os.path.exists(os.path.join(RES_M3, "kaggle-run-evidence.json"))
         failed = bool(d.get("failure"))
         if failed:
-            # دليل جزئي من جلسة فاشلة (قانون عدم فقد المراحل — دفعة 26): يجب أن
-            # يوثق الفشل نصًا + دليل جلسة Kaggle + ألا يدّعي معايير نجاح أو أرقام
-            # تدريب لم تقس (لا ادعاء نجاح من دليل جزئي — لا اختلاق بالعكس أيضًا)
+            # دليل جزئي من جلسة فاشلة (قانون عدم فقد المراحل — دفعة 26،
+            # وُسّع بدفعة 27 لملف التشغيل 47544601370): يجب أن يوثق الفشل
+            # نصًا + دليل جلسة Kaggle + ألا يدّعي معايير نجاح أو overall_pass —
+            # أرقام تدريب جزئية مقيسة (مثل خطوات منجزة 0 وOOM) جائزة ومطلوبة
+            # إذا حملت سبب إيقاف موثقًا (أمانة كاملة: لا اختلاق بالاتجاهين)
             crit_keys = d.get("criteria", {})
             measured = d.get("stages", {}).get("training", {})
             ok = (has_run and isinstance(d.get("failure"), str)
                   and d["failure"].strip()  # الفشل موثق نصًا (أي علة فعلية)
-                  and not crit_keys and not measured
-                  and "overall_pass" not in d)
-            check("M3C-T08 (جلسة فاشلة) دليل جزئي ملتزم بأمانة: الفشل موثق نصًا + دليل جلسة Kaggle موجود + لا ادعاء معايير نجاح ولا أرقام تدريب لم تقس", bool(ok))
+                  and not crit_keys and "overall_pass" not in d
+                  and (not measured
+                       or (isinstance(measured.get("done_opt_steps"), int)
+                           and measured.get("abort_reason"))))  # جزئي صادق: سبب إيقاف موثق
+            check("M3C-T08 (جلسة فاشلة) دليل جزئي ملتزم بأمانة: الفشل موثق نصًا + دليل جلسة Kaggle موجود + لا ادعاء معايير نجاح/overall_pass، وأي أرقام تدريب جزئية مقيسة تحمل سبب إيقافها موثقًا", bool(ok))
         else:
             crit = d.get("criteria", {})
             five = all(k in crit for k in (
@@ -426,13 +445,72 @@ def t11_template_rejection_fallback():
           "والنواة وقناة transformers على العقد الموحد وgguf بلا مساس", bool(ok))
 
 
+def t12_run47544601370_failure_chain_fixes():
+    """M3C-T12 — إصلاح سلسلة علل التشغيل الفعلي 47544601370 (دفعة 27).
+
+    السلسلة المُشخّصة من الدليل الملتزم لا الذاكرة: التدريب أوقف OOM عند
+    خطوة 1 (0 خطوات محسّن منجزة · ذروة torch 12.94/14.03GB) لأن وضع training
+    لم يُفعّل قط فلا اختصار تنشيطات ← ثم القياس البعدي مات بخطأ نزوع وحدات
+    إلى CPU (ميزانية التخطيط قُصّت براحة عملية الأب) ← ثم رفع المحول مات
+    ب400 من validate-yaml (base_model مسار محلي). الفحص ساكن على النواة
+    والسير وسلوكي على المحلل الفعلي للعدّاء."""
+    import subprocess
+    k = read(KERNEL)
+    # (1) model.train() قبل حلقة التدريب + model.eval() قبل فحص التوليد
+    i_train = k.find("model.train()")
+    i_loop = k.find("while opt_steps_done < TARGET_OPT_STEPS:")
+    i_eval = k.find("model.eval()")
+    i_gen = k.find("model.generate(input_ids=s_ids")
+    ok = 0 < i_train < i_loop and i_loop < i_eval < i_gen
+    ok = ok and '"model_train_mode": train_mode_active' in k \
+        and '"gradient_checkpointing_active": gc_layers_active' in k
+    # (2) مرحلة التدريب داخل دالة — تحرير حتمي بانتهاء الاستدعاء
+    i_def, i_call = k.find("def train_phase():"), k.find("tp = train_phase()")
+    ok = ok and 0 < i_def < i_call
+    ok = ok and k.count("trainable = None") == 1 \
+        and k.count("scheduler = None") == 1 \
+        and "torch.cuda.synchronize()" in k \
+        and k.count("torch.cuda.empty_cache()") >= 2
+    # الذاكرة الحرة الفعلية مسجّلة في الدليل قبل القياس البعدي (رقم لا تقدير)
+    ok = ok and "torch.cuda.mem_get_info" in k \
+        and "memory_freed_for_after_eval" in k
+    # ميزانية صريحة للقياس البعدي من النواة (13GiB لكل GPU)
+    ok = ok and '"--max-gpu-gib", "13",' in k
+    # (3) تصحيح base_model في بطاقة المحول داخل النواة
+    ok = ok and 'rf"\\1 {MODEL_REPO}"' in k \
+        and '"readme_base_model": MODEL_REPO' in k \
+        and '"readme_fixed": readme_fixed' in k
+    # (2/3-سلوكي) قناة transformers في العدّاء: الوسيط مسجل في المحلل الفعلي
+    # ويبني قاموس max_memory الصريح عند تمريره (بلا torch محليًا — الفحص على
+    # المحلل الحقيقي عبر --help وعلى التوصيل عبر المصدر)
+    src_b = read(os.path.join(SCRIPTS, "m2_run_battery.py"))
+    ok = ok and "max_gpu_gib=None" in src_b and '"--max-gpu-gib"' in src_b \
+        and "max_gpu_gib=args.max_gpu_gib" in src_b \
+        and 'kw["max_memory"] = {i: int(max_gpu_gib * 2 ** 30)' in src_b
+    help_out = subprocess.run(
+        [sys.executable, os.path.join(SCRIPTS, "m2_run_battery.py"), "--help"],
+        capture_output=True, text=True, timeout=60).stdout
+    ok = ok and "--max-gpu-gib" in help_out
+    # (3) الحرس في السير: نفس regex التصحيح بمعرف المستودع الصحيح
+    wf = read(WF)
+    ok = ok and 'r"\\1 inception42/Jais-3-32B"' in wf \
+        and "حُرست بطاقة المحول" in wf
+    # التوافق الخلفي: القناتان القديمتان لم تُمسا (سلوك افتراضي بلا وسيط)
+    ok = ok and "class GGUFChannel" in src_b and "class ZaiChannel" in src_b
+    check("M3C-T12 إصلاح سلسلة 47544601370: model.train قبل الحلقة (تفعيل اختصار التنشيطات) "
+          "+ مرحلة التدريب في دالة بتحرير حتمي وذاكرة حرة مسجلة + ميزانية صريحة للقياس "
+          "البعدي في العدّاء + base_model بمعرف المستودع في النواة والسير — بلا مساس "
+          "بالقناتين القديمتين", bool(ok))
+
+
 def main():
-    print("== دفعة 26: اختبارات تجربة الاستطاعة Canary — العدة والدليل (قراءة-فقط) ==")
+    print("== دفعة 27: اختبارات تجربة الاستطاعة Canary — العدة والدليل (قراءة-فقط) ==")
     for t in (t01_files_exist, t02_guard_profile, t03_kernel_spec_compliance,
               t04_strict_data_separation, t05_lib_pure_functions,
               t06_coordinator_fail_closed, t07_transformers_channel_and_filters,
               t08_no_fabricated_evidence, t09_validator_vacuous_pass_regression,
-              t10_no_secrets, t11_template_rejection_fallback):
+              t10_no_secrets, t11_template_rejection_fallback,
+              t12_run47544601370_failure_chain_fixes):
         try:
             t()
         except Exception as e:  # فشل الاستثناء = فشل الفحص

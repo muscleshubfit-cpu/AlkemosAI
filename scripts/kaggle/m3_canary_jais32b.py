@@ -277,240 +277,311 @@ try:
     })
     vram.reset()
 
-    # 7) تحميل الأساس + تركيب LoRA (كل أسماء الطبقات الملتقطة تُوثق — §9-6)
-    step("7) تحميل الأساس (NF4 · fp16 · device_map=auto) + تركيب LoRA r=16")
-    from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
-    from peft import LoraConfig, get_peft_model
-    bnb_cfg = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
-                                 bnb_4bit_compute_dtype=torch.float16,
-                                 bnb_4bit_use_double_quant=True)
-    load_t0 = time.time()
-    tok = AutoTokenizer.from_pretrained(LOCAL_MODEL, trust_remote_code=True)
-    model = from_pretrained_any_dtype(
-        AutoModelForCausalLM, LOCAL_MODEL, torch.float16,
-        trust_remote_code=True, device_map="auto", quantization_config=bnb_cfg)
-    load_s = round(time.time() - load_t0, 1)
-    model.config.use_cache = False
-    model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
-    model.enable_input_require_grads()
-    lora_cfg = LoraConfig(r=LORA_R, lora_alpha=LORA_ALPHA, lora_dropout=LORA_DROPOUT,
-                          target_modules=LORA_TARGET, bias="none", task_type="CAUSAL_LM")
-    model = get_peft_model(model, lora_cfg)
-    model.print_trainable_parameters()
-    n_lora_modules = len([n for n, _ in model.named_modules() if "lora_A" in n])
-    n_trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    print(f"طبقات LoRA الملتقطة: {n_lora_modules} · معاملات قابلة للتدريب: {n_trainable}")
-    save_evidence("lora_setup", {
-        "r": LORA_R, "alpha": LORA_ALPHA, "dropout": LORA_DROPOUT,
-        "target_modules": LORA_TARGET, "n_lora_modules": n_lora_modules,
-        "n_trainable_params": n_trainable, "load_seconds": load_s,
-    })
+    # 7-10) مرحلة التدريب كاملة داخل دالة (دفعة 27): تحرير الذاكرة الحتمي —
+    # كل مراجع GPU (النموذج/التوكنزر/العدة/المحسّن/توترات الحلقة/روابط PEFT)
+    # تموت حتمًا بانتهاء الاستدعاء، فلا يبقى للعملية إلا سياقها CUDA الصغير.
+    def train_phase():
+        # 7) تحميل الأساس + تركيب LoRA (كل أسماء الطبقات الملتقطة تُوثق — §9-6)
+        step("7) تحميل الأساس (NF4 · fp16 · device_map=auto) + تركيب LoRA r=16")
+        from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+        from peft import LoraConfig, get_peft_model
+        bnb_cfg = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
+                                     bnb_4bit_compute_dtype=torch.float16,
+                                     bnb_4bit_use_double_quant=True)
+        load_t0 = time.time()
+        tok = AutoTokenizer.from_pretrained(LOCAL_MODEL, trust_remote_code=True)
+        model = from_pretrained_any_dtype(
+            AutoModelForCausalLM, LOCAL_MODEL, torch.float16,
+            trust_remote_code=True, device_map="auto", quantization_config=bnb_cfg)
+        load_s = round(time.time() - load_t0, 1)
+        model.config.use_cache = False
+        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+        model.enable_input_require_grads()
+        lora_cfg = LoraConfig(r=LORA_R, lora_alpha=LORA_ALPHA, lora_dropout=LORA_DROPOUT,
+                              target_modules=LORA_TARGET, bias="none", task_type="CAUSAL_LM")
+        model = get_peft_model(model, lora_cfg)
+        model.print_trainable_parameters()
+        n_lora_modules = len([n for n, _ in model.named_modules() if "lora_A" in n])
+        n_trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
+        print(f"طبقات LoRA الملتقطة: {n_lora_modules} · معاملات قابلة للتدريب: {n_trainable}")
+        save_evidence("lora_setup", {
+            "r": LORA_R, "alpha": LORA_ALPHA, "dropout": LORA_DROPOUT,
+            "target_modules": LORA_TARGET, "n_lora_modules": n_lora_modules,
+            "n_trainable_params": n_trainable, "load_seconds": load_s,
+        })
 
-    # 8) بيانات التدريب: عينة 2000 بفصل صارم (تحقق برمجي — فشل مغلق عند أي تسريب)
-    step("8) بناء بيانات التدريب (فصل البطارية/المجسات — تحقق برمجي)")
-    records = []
-    for f in glob.glob(os.path.join(REPO, "datasets", "v0.1", "sft-*.jsonl")):
-        for line in open(f, encoding="utf-8"):
-            if line.strip():
-                records.append(json.loads(line))
-    prot_texts, prot_ids = mlib.protected_texts(
-        os.path.join(REPO, "evaluation", "alkemos-eval-v0.jsonl"),
-        os.path.join(REPO, "evaluation", "m2", "m2-trainer-probes-v1.3.jsonl"))
-    violations = mlib.exclusion_violations(records, prot_texts, prot_ids)
-    if violations:
-        raise RuntimeError(f"فصل صارم منتهك (فشل مغلق): {violations[:5]}")
-    train_records = mlib.deterministic_sample(records, N_TRAIN_RECORDS)
-    print(f"المجموع {len(records)} سجلًا · محمي {len(prot_texts)} نصًا · "
-          f"عينة التدريب {len(train_records)} (صفر تداخل — تحقق برمجي)")
-    save_evidence("training_data", {
-        "pool": len(records), "sample_n": len(train_records),
-        "protected_texts": len(prot_texts), "violations": 0,
-        "exclusion_verified_programmatically": True,
-    })
+        # 8) بيانات التدريب: عينة 2000 بفصل صارم (تحقق برمجي — فشل مغلق عند أي تسريب)
+        step("8) بناء بيانات التدريب (فصل البطارية/المجسات — تحقق برمجي)")
+        records = []
+        for f in glob.glob(os.path.join(REPO, "datasets", "v0.1", "sft-*.jsonl")):
+            for line in open(f, encoding="utf-8"):
+                if line.strip():
+                    records.append(json.loads(line))
+        prot_texts, prot_ids = mlib.protected_texts(
+            os.path.join(REPO, "evaluation", "alkemos-eval-v0.jsonl"),
+            os.path.join(REPO, "evaluation", "m2", "m2-trainer-probes-v1.3.jsonl"))
+        violations = mlib.exclusion_violations(records, prot_texts, prot_ids)
+        if violations:
+            raise RuntimeError(f"فصل صارم منتهك (فشل مغلق): {violations[:5]}")
+        train_records = mlib.deterministic_sample(records, N_TRAIN_RECORDS)
+        print(f"المجموع {len(records)} سجلًا · محمي {len(prot_texts)} نصًا · "
+              f"عينة التدريب {len(train_records)} (صفر تداخل — تحقق برمجي)")
+        save_evidence("training_data", {
+            "pool": len(records), "sample_n": len(train_records),
+            "protected_texts": len(prot_texts), "violations": 0,
+            "exclusion_verified_programmatically": True,
+        })
 
-    # توكنة: قالب المحادثة نفسه + أقنعة الخسارة على جزء الإجابة حصرًا
-    # (دفعة 26 — الترجمة عبر mlib.apply_chat_template_pair: حقن حقل التفكير عند
-    # رفض القالب بأي صنف استثناء — علّة التشغيل 47533207225 كان معالجها يلتقط
-    # ValueError حصرًا وtransformers 5.x يرفع TemplateError ففشلت الجلسة بعد
-    # تنزيل ~69.6GB. المصدر واحد في المكتبة الصرفة يخدم النواة والاختبار معًا.)
-    def tokenize_record(rec):
-        msgs = [{"role": "system", "content": SYSTEM_PROMPT}] + \
-               [{"role": t["role"], "content": t["content"]} for t in rec["messages"]]
-        prompt_msgs = [{"role": "system", "content": SYSTEM_PROMPT}] + \
-                      [{"role": t["role"], "content": t["content"]}
-                       for t in rec["messages"][:-1]]
-        full, prompt = mlib.apply_chat_template_pair(
-            tok, msgs, prompt_msgs, ensure_thinking_fields, normalize_template_ids)
-        if full[:len(prompt)] != prompt:
-            return None
-        ids, labels = full[:CTX], [-100] * min(len(prompt), CTX) + \
-            full[min(len(prompt), CTX):CTX]
-        return {"input_ids": ids, "labels": labels, "n": len(ids)}
+        # توكنة: قالب المحادثة نفسه + أقنعة الخسارة على جزء الإجابة حصرًا
+        # (دفعة 26 — الترجمة عبر mlib.apply_chat_template_pair: حقن حقل التفكير عند
+        # رفض القالب بأي صنف استثناء — علّة التشغيل 47533207225 كان معالجها يلتقط
+        # ValueError حصرًا وtransformers 5.x يرفع TemplateError ففشلت الجلسة بعد
+        # تنزيل ~69.6GB. المصدر واحد في المكتبة الصرفة يخدم النواة والاختبار معًا.)
+        def tokenize_record(rec):
+            msgs = [{"role": "system", "content": SYSTEM_PROMPT}] + \
+                   [{"role": t["role"], "content": t["content"]} for t in rec["messages"]]
+            prompt_msgs = [{"role": "system", "content": SYSTEM_PROMPT}] + \
+                          [{"role": t["role"], "content": t["content"]}
+                           for t in rec["messages"][:-1]]
+            full, prompt = mlib.apply_chat_template_pair(
+                tok, msgs, prompt_msgs, ensure_thinking_fields, normalize_template_ids)
+            if full[:len(prompt)] != prompt:
+                return None
+            ids, labels = full[:CTX], [-100] * min(len(prompt), CTX) + \
+                full[min(len(prompt), CTX):CTX]
+            return {"input_ids": ids, "labels": labels, "n": len(ids)}
 
-    tokenized, skipped = [], 0
-    for rec in train_records:
-        t = tokenize_record(rec)
-        if t is None or t["n"] < 4:
-            skipped += 1
-        else:
-            tokenized.append(t)
-    print(f"توكنة: {len(tokenized)} سجلًا صالحًا ({skipped} تخطيًا — كسر قالب/قصر)")
-    save_evidence("tokenization", {"n_tokenized": len(tokenized), "skipped": skipped,
-                                   "ctx": CTX})
+        tokenized, skipped = [], 0
+        for rec in train_records:
+            t = tokenize_record(rec)
+            if t is None or t["n"] < 4:
+                skipped += 1
+            else:
+                tokenized.append(t)
+        print(f"توكنة: {len(tokenized)} سجلًا صالحًا ({skipped} تخطيًا — كسر قالب/قصر)")
+        save_evidence("tokenization", {"n_tokenized": len(tokenized), "skipped": skipped,
+                                       "ctx": CTX})
 
-    # 9) حلقة التدريب الفعلية (AdamW8bit · cosine · قص تدرجات · حارس NaN/OOM/زمن)
-    step(f"9) التدريب: {TARGET_OPT_STEPS} خطوة محسّن (تراكم {GRAD_ACCUM} · سقف {TRAIN_TIME_CAP_MIN} دقيقة)")
-    from transformers import get_cosine_schedule_with_warmup
-    trainable = [p for p in model.parameters() if p.requires_grad]
-    optimizer = bnb.optim.AdamW8bit(trainable, lr=LR, weight_decay=0.0)
-    scheduler = get_cosine_schedule_with_warmup(optimizer, WARMUP_STEPS, TARGET_OPT_STEPS)
-    import random as _random
-    rng = _random.Random(25)
-    log_path = os.path.join(OUT, "canary-training-log.jsonl")
-    os.makedirs(OUT, exist_ok=True)
-    step_losses, tokens_seen = [], 0
-    train_t0 = time.time()
-    oom_count = nan_count = opt_steps_done = 0
-    consec_nonfinite = 0
-    mid_ckpt_proof = {"attempted": False}
-    torch.cuda.reset_peak_memory_stats()
-    order = []
-    abort_reason = None
-    while opt_steps_done < TARGET_OPT_STEPS:
-        if not order:
-            order = tokenized[:]
-            rng.shuffle(order)
-        micro_losses = []
-        for _ in range(GRAD_ACCUM):
+        # 9) حلقة التدريب الفعلية (AdamW8bit · cosine · قص تدرجات · حارس NaN/OOM/زمن)
+        step(f"9) التدريب: {TARGET_OPT_STEPS} خطوة محسّن (تراكم {GRAD_ACCUM} · سقف {TRAIN_TIME_CAP_MIN} دقيقة)")
+        from transformers import get_cosine_schedule_with_warmup
+        trainable = [p for p in model.parameters() if p.requires_grad]
+        optimizer = bnb.optim.AdamW8bit(trainable, lr=LR, weight_decay=0.0)
+        scheduler = get_cosine_schedule_with_warmup(optimizer, WARMUP_STEPS, TARGET_OPT_STEPS)
+        # (دفعة 27 — إصلاح علّة OOM الخطوة 1 في التشغيل 47544601370: طبقات
+        # GradientCheckpointingLayer في transformers لا تفعّل نقاط التحقق إلا
+        # بالشرط self.gradient_checkpointing and self.training معًا — والنموذج
+        # يبقى بعد from_pretrained في وضع eval فلا تُختصر التنشيطات أبدًا فتفض
+        # ذاكرة T4 (ذروة مقيسة 14.03GB على GPU1 من سقف 15.36GB) عند أول تمريرة
+        # أمامية لسياق 2048 — وضع training يفعّل الاختصار ويُشغّل lora_dropout
+        # كما يقتضي §9-3، وكل رقم من دليل التشغيل الفعلي لا من الذاكرة)
+        model.train()
+        train_mode_active = bool(getattr(model, "training", False))
+        gc_layers_active = any(getattr(m, "gradient_checkpointing", False)
+                               for m in model.modules())
+        print(f"وضع training: {train_mode_active} · طبقات checkpointing: {gc_layers_active}")
+        torch.cuda.empty_cache()  # إفراغ تجزئات التحميل قبل الحلقة
+        import random as _random
+        rng = _random.Random(25)
+        log_path = os.path.join(OUT, "canary-training-log.jsonl")
+        os.makedirs(OUT, exist_ok=True)
+        step_losses, tokens_seen = [], 0
+        train_t0 = time.time()
+        oom_count = nan_count = opt_steps_done = 0
+        consec_nonfinite = 0
+        mid_ckpt_proof = {"attempted": False}
+        torch.cuda.reset_peak_memory_stats()
+        order = []
+        abort_reason = None
+        while opt_steps_done < TARGET_OPT_STEPS:
             if not order:
                 order = tokenized[:]
                 rng.shuffle(order)
-            batch = order.pop(0)
-            ids = torch.tensor([batch["input_ids"]], device=model.device)
-            att = torch.ones_like(ids)
-            lab = torch.tensor([batch["labels"]], device=model.device)
-            try:
-                out = model(input_ids=ids, attention_mask=att, labels=lab)
-                loss = out.loss / GRAD_ACCUM
-            except (torch.cuda.OutOfMemoryError, RuntimeError) as e:
-                if "out of memory" in str(e).lower():
-                    oom_count += 1
+            micro_losses = []
+            for _ in range(GRAD_ACCUM):
+                if not order:
+                    order = tokenized[:]
+                    rng.shuffle(order)
+                batch = order.pop(0)
+                ids = torch.tensor([batch["input_ids"]], device=model.device)
+                att = torch.ones_like(ids)
+                lab = torch.tensor([batch["labels"]], device=model.device)
+                try:
+                    out = model(input_ids=ids, attention_mask=att, labels=lab)
+                    loss = out.loss / GRAD_ACCUM
+                except (torch.cuda.OutOfMemoryError, RuntimeError) as e:
+                    if "out of memory" in str(e).lower():
+                        oom_count += 1
+                        optimizer.zero_grad()
+                        torch.cuda.empty_cache()
+                        abort_reason = f"OOM عند خطوة {opt_steps_done + 1}"
+                        break
+                    raise
+                if not torch.isfinite(out.loss):
+                    nan_count += 1
+                    consec_nonfinite += 1
                     optimizer.zero_grad()
-                    torch.cuda.empty_cache()
-                    abort_reason = f"OOM عند خطوة {opt_steps_done + 1}"
-                    break
-                raise
-            if not torch.isfinite(out.loss):
-                nan_count += 1
-                consec_nonfinite += 1
-                optimizer.zero_grad()
-                if consec_nonfinite >= 3:
-                    abort_reason = f"3 خسائر غير متناهية متتالية عند خطوة {opt_steps_done + 1}"
-                    break
-                continue
-            consec_nonfinite = 0
-            loss.backward()
-            micro_losses.append(float(out.loss))
-            tokens_seen += batch["n"]
-        if abort_reason:
-            break
-        torch.nn.utils.clip_grad_norm_(trainable, GRAD_CLIP)
-        optimizer.step()
-        scheduler.step()
-        optimizer.zero_grad()
-        opt_steps_done += 1
-        if micro_losses:
-            step_losses.append((opt_steps_done, sum(micro_losses) / len(micro_losses)))
-        if opt_steps_done % 5 == 0 or opt_steps_done == 1:
-            with open(log_path, "a", encoding="utf-8") as f:
-                f.write(json.dumps({
-                    "opt_step": opt_steps_done,
-                    "loss": step_losses[-1][1] if step_losses else None,
-                    "lr": scheduler.get_last_lr()[0],
-                    "tokens_seen": tokens_seen,
-                    "elapsed_min": round((time.time() - train_t0) / 60, 1),
-                }, ensure_ascii=False) + "\n")
-        if opt_steps_done == MID_CKPT_AT_STEP:
-            # نقطة تحقق وسيطة: حفظ + استئناف مُثبت (متطابقة-بت-بت) ثم مواصلة التدريب
-            mid_ckpt_proof["attempted"] = True
-            mid_dir = os.path.join(OUT, f"ckpt-mid-step{MID_CKPT_AT_STEP}")
-            model.save_pretrained(mid_dir)
-            from peft import load_peft_weights
-            from peft.utils import set_peft_model_state_dict  # type: ignore
-            saved = load_peft_weights(mid_dir)
-            live = {k: v.detach().cpu() for k, v in model.state_dict().items()
-                    if "lora_" in k}
-            diffs = []
-            for k, v in saved.items():
-                if k in live and hasattr(v, "float"):
-                    d = (v.float() - live[k].float()).abs().max().item() if v.shape == live[k].shape else None
-                    if d is not None:
-                        diffs.append(d)
-            max_diff = max(diffs) if diffs else None
-            set_peft_model_state_dict(model, {k: v for k, v in saved.items()})
-            mid_ckpt_proof.update({
-                "save_ok": os.path.exists(os.path.join(mid_dir, "adapter_model.safetensors")),
-                "roundtrip_max_abs_diff": max_diff,
-                "resume_set_state_ok": True,
-            })
-            print(f"نقطة تحقق وسيطة: حفظ + استئناب (فرق أقصى {max_diff})")
-            save_evidence("mid_checkpoint", mid_ckpt_proof)
-        if (time.time() - train_t0) / 60 > TRAIN_TIME_CAP_MIN:
-            abort_reason = f"سقف زمن التدريب {TRAIN_TIME_CAP_MIN} دقيقة (خطوة {opt_steps_done})"
-            break
-        if remaining_min() < 60:  # اترك ساعة للقياس البعدي والختام
-            abort_reason = f"ميزانية الجلسة — إيقاف مبكر عند خطوة {opt_steps_done}"
-            break
-    train_s = round(time.time() - train_t0, 1)
-    loss_sum = mlib.loss_summary(step_losses)
-    torch_peak = {i: round(torch.cuda.max_memory_allocated(i) / 1024**3, 2)
-                  for i in range(torch.cuda.device_count())}
-    nvidia_peak = dict(vram.peaks)
-    print(f"خطوات محسّن منجزة: {opt_steps_done} ({abort_reason or 'اكتمل الهدف'}) · "
-          f"خسارة {loss_sum.get('first_mean')} → {loss_sum.get('last_mean')}")
-    save_evidence("training", {
-        "target_opt_steps": TARGET_OPT_STEPS, "done_opt_steps": opt_steps_done,
-        "abort_reason": abort_reason, "time_s": train_s,
-        "tokens_seen": tokens_seen,
-        "tokens_per_s": round(tokens_seen / train_s, 1) if train_s else None,
-        "loss": loss_sum, "oom_count": oom_count, "nonfinite_count": nan_count,
-        "grad_clip": GRAD_CLIP, "lr": LR, "warmup": WARMUP_STEPS,
-        "micro_bs": MICRO_BS, "grad_accum": GRAD_ACCUM,
-        "vram_peak_torch_gb": torch_peak, "vram_peak_nvidia_mb": nvidia_peak,
-        "log_file": "canary-training-log.jsonl",
-    })
+                    if consec_nonfinite >= 3:
+                        abort_reason = f"3 خسائر غير متناهية متتالية عند خطوة {opt_steps_done + 1}"
+                        break
+                    continue
+                consec_nonfinite = 0
+                loss.backward()
+                micro_losses.append(float(out.loss))
+                tokens_seen += batch["n"]
+            if abort_reason:
+                break
+            torch.nn.utils.clip_grad_norm_(trainable, GRAD_CLIP)
+            optimizer.step()
+            scheduler.step()
+            optimizer.zero_grad()
+            opt_steps_done += 1
+            if micro_losses:
+                step_losses.append((opt_steps_done, sum(micro_losses) / len(micro_losses)))
+            if opt_steps_done % 5 == 0 or opt_steps_done == 1:
+                with open(log_path, "a", encoding="utf-8") as f:
+                    f.write(json.dumps({
+                        "opt_step": opt_steps_done,
+                        "loss": step_losses[-1][1] if step_losses else None,
+                        "lr": scheduler.get_last_lr()[0],
+                        "tokens_seen": tokens_seen,
+                        "elapsed_min": round((time.time() - train_t0) / 60, 1),
+                    }, ensure_ascii=False) + "\n")
+            if opt_steps_done == MID_CKPT_AT_STEP:
+                # نقطة تحقق وسيطة: حفظ + استئناف مُثبت (متطابقة-بت-بت) ثم مواصلة التدريب
+                mid_ckpt_proof["attempted"] = True
+                mid_dir = os.path.join(OUT, f"ckpt-mid-step{MID_CKPT_AT_STEP}")
+                model.save_pretrained(mid_dir)
+                from peft import load_peft_weights
+                from peft.utils import set_peft_model_state_dict  # type: ignore
+                saved = load_peft_weights(mid_dir)
+                live = {k: v.detach().cpu() for k, v in model.state_dict().items()
+                        if "lora_" in k}
+                diffs = []
+                for k, v in saved.items():
+                    if k in live and hasattr(v, "float"):
+                        d = (v.float() - live[k].float()).abs().max().item() if v.shape == live[k].shape else None
+                        if d is not None:
+                            diffs.append(d)
+                max_diff = max(diffs) if diffs else None
+                set_peft_model_state_dict(model, {k: v for k, v in saved.items()})
+                mid_ckpt_proof.update({
+                    "save_ok": os.path.exists(os.path.join(mid_dir, "adapter_model.safetensors")),
+                    "roundtrip_max_abs_diff": max_diff,
+                    "resume_set_state_ok": True,
+                })
+                print(f"نقطة تحقق وسيطة: حفظ + استئناب (فرق أقصى {max_diff})")
+                save_evidence("mid_checkpoint", mid_ckpt_proof)
+            if (time.time() - train_t0) / 60 > TRAIN_TIME_CAP_MIN:
+                abort_reason = f"سقف زمن التدريب {TRAIN_TIME_CAP_MIN} دقيقة (خطوة {opt_steps_done})"
+                break
+            if remaining_min() < 60:  # اترك ساعة للقياس البعدي والختام
+                abort_reason = f"ميزانية الجلسة — إيقاف مبكر عند خطوة {opt_steps_done}"
+                break
+        train_s = round(time.time() - train_t0, 1)
+        loss_sum = mlib.loss_summary(step_losses)
+        torch_peak = {i: round(torch.cuda.max_memory_allocated(i) / 1024**3, 2)
+                      for i in range(torch.cuda.device_count())}
+        nvidia_peak = dict(vram.peaks)
+        print(f"خطوات محسّن منجزة: {opt_steps_done} ({abort_reason or 'اكتمل الهدف'}) · "
+              f"خسارة {loss_sum.get('first_mean')} → {loss_sum.get('last_mean')}")
+        save_evidence("training", {
+            "target_opt_steps": TARGET_OPT_STEPS, "done_opt_steps": opt_steps_done,
+            "abort_reason": abort_reason, "time_s": train_s,
+            "tokens_seen": tokens_seen,
+            "tokens_per_s": round(tokens_seen / train_s, 1) if train_s else None,
+            "loss": loss_sum, "oom_count": oom_count, "nonfinite_count": nan_count,
+            "grad_clip": GRAD_CLIP, "lr": LR, "warmup": WARMUP_STEPS,
+            "micro_bs": MICRO_BS, "grad_accum": GRAD_ACCUM,
+            "vram_peak_torch_gb": torch_peak, "vram_peak_nvidia_mb": nvidia_peak,
+            "log_file": "canary-training-log.jsonl",
+            "model_train_mode": train_mode_active,
+            "gradient_checkpointing_active": gc_layers_active,
+        })
 
-    # 10) حفظ المحول النهائي (أوزان التخصيص — قابل لإعادة الاستخدام) + فحص توليد
-    step("10) حفظ المحول النهائي adapter-r16 + فحص توليد سريع")
-    adapter_dir = os.path.join(OUT, "adapter-r16")
-    model.save_pretrained(adapter_dir)
-    tok.save_pretrained(adapter_dir)
-    import hashlib
-    adp_file = os.path.join(adapter_dir, "adapter_model.safetensors")
-    sha = hashlib.sha256(open(adp_file, "rb").read()).hexdigest() if os.path.exists(adp_file) else None
-    sanity_prompt = "كم عدد السعرات الحرارية في صدور دجاج لكل 100 جرام؟"
-    s_ids = torch.tensor([normalize_template_ids(tok.apply_chat_template(
-        [{"role": "user", "content": sanity_prompt}],
-        add_generation_prompt=True, tokenize=True, return_tensors="pt"))]).to(model.device)
-    with torch.no_grad():
-        s_out = model.generate(input_ids=s_ids, do_sample=False, max_new_tokens=96,
-                               pad_token_id=tok.pad_token_id or tok.eos_token_id)
-    sanity_text = tok.decode(s_out[0][s_ids.shape[1]:], skip_special_tokens=False)
-    adapter_files = sorted(os.listdir(adapter_dir))
-    adapter_bytes = sum(os.path.getsize(os.path.join(adapter_dir, f)) for f in adapter_files)
-    save_evidence("adapter_saved", {
-        "dir": "adapter-r16", "files": adapter_files, "total_bytes": adapter_bytes,
-        "adapter_model_sha256": sha, "sanity_prompt": sanity_prompt,
-        "sanity_output_raw_head": sanity_text[:400],
-        "sanity_output_nonempty": bool(sanity_text.strip()),
+        # 10) حفظ المحول النهائي (أوزان التخصيص — قابل لإعادة الاستخدام) + فحص توليد
+        # (دفعة 27 — وضع eval لفحص التوليد بعد التدريب: مطابق لوضع القياس)
+        model.eval()
+        step("10) حفظ المحول النهائي adapter-r16 + فحص توليد سريع")
+        adapter_dir = os.path.join(OUT, "adapter-r16")
+        model.save_pretrained(adapter_dir)
+        tok.save_pretrained(adapter_dir)
+        # (دفعة 27 — إصلاح فشل الرفع إلى مستودع الأوزان في التشغيل 47544601370:
+        # بطاقة PEFT الذاتية تكتب base_model بمسار التحميل المحلي /tmp/jais32b-local
+        # وهو ليس معرف مستودع صالحًا فترفضه واجهة validate-yaml في HF بخطأ 400 —
+        # يُستبدل بمعرف المستودع الفعلي inception42/Jais-3-32B قبل أي رفع)
+        readme_path = os.path.join(adapter_dir, "README.md")
+        readme_fixed = False
+        if os.path.exists(readme_path):
+            with open(readme_path, encoding="utf-8") as f:
+                card = f.read()
+            fixed = re.sub(r"(?m)^(base_model:).*$", rf"\1 {MODEL_REPO}", card, count=1)
+            if fixed != card:
+                with open(readme_path, "w", encoding="utf-8") as f:
+                    f.write(fixed)
+                readme_fixed = True
+        print(f"بطاقة المحول: base_model={MODEL_REPO} (صُححت: {readme_fixed})")
+        import hashlib
+        adp_file = os.path.join(adapter_dir, "adapter_model.safetensors")
+        sha = hashlib.sha256(open(adp_file, "rb").read()).hexdigest() if os.path.exists(adp_file) else None
+        sanity_prompt = "كم عدد السعرات الحرارية في صدور دجاج لكل 100 جرام؟"
+        s_ids = torch.tensor([normalize_template_ids(tok.apply_chat_template(
+            [{"role": "user", "content": sanity_prompt}],
+            add_generation_prompt=True, tokenize=True, return_tensors="pt"))]).to(model.device)
+        with torch.no_grad():
+            s_out = model.generate(input_ids=s_ids, do_sample=False, max_new_tokens=96,
+                                   pad_token_id=tok.pad_token_id or tok.eos_token_id)
+        sanity_text = tok.decode(s_out[0][s_ids.shape[1]:], skip_special_tokens=False)
+        adapter_files = sorted(os.listdir(adapter_dir))
+        adapter_bytes = sum(os.path.getsize(os.path.join(adapter_dir, f)) for f in adapter_files)
+        save_evidence("adapter_saved", {
+            "dir": "adapter-r16", "files": adapter_files, "total_bytes": adapter_bytes,
+            "adapter_model_sha256": sha, "sanity_prompt": sanity_prompt,
+            "sanity_output_raw_head": sanity_text[:400],
+            "sanity_output_nonempty": bool(sanity_text.strip()),
+            "readme_base_model": MODEL_REPO, "readme_fixed": readme_fixed,
+        })
+        print(f"محول محفوظ ({adapter_bytes / 1024**2:.1f}MB · sha256 {str(sha)[:16]}…) — "
+              f"توليد سريع: {sanity_text[:120]!r}")
+        # تحرير الذاكرة داخل الدالة قبل الإرجاع (دفعة 27 — تحرير حتمي: كل
+        # متغيرات الإطار تموت بانتهاء الاستدعاء، ولم تبقَ إلا القيم المرجعة —
+        # علّة التشغيل 47544601370: del الاسمين حصرًا ترك راحة GPU منعت
+        # القياسَ البعدي من رؤية ذاكرة كافية فنُزِّعت وحدات إلى CPU)
+        del model, optimizer
+        trainable = None
+        scheduler = None
+        ids = att = lab = out = s_ids = s_out = None
+        batch = order = tokenized = None
+        import gc
+        gc.collect()
+        gc.collect()
+        torch.cuda.synchronize()
+        torch.cuda.empty_cache()
+        return {
+            "loss_sum": loss_sum, "oom_count": oom_count, "nan_count": nan_count,
+            "opt_steps_done": opt_steps_done, "mid_ckpt_proof": mid_ckpt_proof,
+            "adp_file": adp_file, "torch_peak": torch_peak,
+        }
+
+    tp = train_phase()
+    loss_sum = tp["loss_sum"]
+    oom_count = tp["oom_count"]
+    nan_count = tp["nan_count"]
+    opt_steps_done = tp["opt_steps_done"]
+    mid_ckpt_proof = tp["mid_ckpt_proof"]
+    adp_file = tp["adp_file"]
+    torch_peak = tp["torch_peak"]
+    # رصد الذاكرة الحرة الفعلية قبل إطلاق القياس البعدي (دفعة 27 — قابلية
+    # الملاحظة: الرقم الفعلي في الدليل لا تقدير الذاكرة)
+    free_gb = {}
+    for i in range(torch.cuda.device_count()):
+        free_b, total_b = torch.cuda.mem_get_info(i)
+        free_gb[i] = round(free_b / 1024 ** 3, 2)
+    save_evidence("memory_freed_for_after_eval", {
+        "free_gb_per_gpu": free_gb,
+        "note": "الذاكرة الحرة الفعلية بعد تحرير مرحلة التدريب — قبل القياس البعدي",
     })
-    print(f"محول محفوظ ({adapter_bytes / 1024**2:.1f}MB · sha256 {str(sha)[:16]}…) — "
-          f"توليد سريع: {sanity_text[:120]!r}")
-    # تحرير الذاكرة (القياس البعدي في عملية باردة جديدة = إثبات إعادة التحميل)
-    del model, optimizer
-    import gc
-    gc.collect()
-    torch.cuda.empty_cache()
+    print(f"الذاكرة الحرة قبل القياس البعدي: {free_gb}GB لكل GPU")
 
     # 11) القياس البعدي (بعد التدريب): نفس الحالات + إعادة تحميل باردة للمحول
     step("11) القياس البعدي — تحميل بارد (أساس + محول LoRA من الملف) ونفس الفحوص")
@@ -519,6 +590,10 @@ try:
          "--channel", "transformers", "--model", LOCAL_MODEL,
          "--trust-remote-code", "--load-4bit",
          "--adapter", os.path.join(OUT, "adapter-r16"),
+         # (دفعة 27 — ميزانية توزيع صريحة للقياس البعدي: عملية الأب تحررت لكن
+         # سياقها CUDA يظل — الرصد الحر كان يقصّ ميزانية التخطيط فتُنزَّع وحدات
+         # إلى CPU — 13GiB لكل GPU يجعل التخطيط حتمًا مستقلًا عن الذاكرة الحرة)
+         "--max-gpu-gib", "13",
          "--case-ids", EVAL_CASE_IDS, "--probe-ids", EVAL_PROBE_IDS,
          "--max-tokens", str(EVAL_MAX_TOKENS), "--n-ctx", str(EVAL_N_CTX),
          "--out-dir", after_dir, "--tag", "after-adapter"], cwd=REPO)

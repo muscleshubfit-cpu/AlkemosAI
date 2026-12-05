@@ -431,7 +431,14 @@ class TransformersChannel:
     · raw يُفك بلا إسقاط الوسوم الخاصة (الأدلة تحتاج وسوم ifm/think كما في القنوات الأخرى)."""
 
     def __init__(self, model_path, max_tokens=2048, n_ctx=4096, adapter=None,
-                 load_4bit=True, trust_remote_code=True, compute_dtype="float16"):
+                 load_4bit=True, trust_remote_code=True, compute_dtype="float16",
+                 max_gpu_gib=None):
+        """max_gpu_gib (دفعة 27 — اختياري): ميزانية توزيع صريحة لكل GPU بالجيبيبابت
+        بدل رصد الذاكرة الحرة (get_balanced_memory الافتراضي) — للعدّاء الذي يعمل
+        إلى جانب عملية أب تحررت من النموذج لكن سياقها CUDA يظل حاضرًا: الرصد الحر
+        كان يقصّ ميزانية تخطيط device_map فتُنزّع وحدات إلى CPU فيرفع مكمّم bnb
+        خطأ «Some modules are dispatched on the CPU or the disk» (علّة التشغيل
+        47544601370). بلا الوسيط يبقى السلوك الافتراضي كما كان حرفيًا."""
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
         self.torch = torch
@@ -441,6 +448,9 @@ class TransformersChannel:
                       + (" [transformers-4bit-nf4]" if load_4bit else " [transformers]"))
         kw = dict(trust_remote_code=trust_remote_code, device_map="auto",
                   max_memory=None)  # توزيع تلقائي آلي بين أجهزة GPU المتاحة
+        if max_gpu_gib:
+            kw["max_memory"] = {i: int(max_gpu_gib * 2 ** 30)
+                                 for i in range(torch.cuda.device_count())}
         if load_4bit:
             kw["quantization_config"] = BitsAndBytesConfig(
                 load_in_4bit=True, bnb_4bit_quant_type="nf4",
@@ -457,7 +467,8 @@ class TransformersChannel:
         self.model.eval()
         print(f"[transformers] model loaded in {self.load_s}s · device_map=auto · "
               f"{'NF4 4-bit' if load_4bit else 'full precision'}"
-              f"{' + LoRA adapter' if adapter else ''}", flush=True)
+              f"{' + LoRA adapter' if adapter else ''}"
+              f"{' · max_memory=' + str(kw.get('max_memory')) if kw.get('max_memory') else ''}", flush=True)
 
     def chat(self, messages):
         t0 = time.time()
@@ -678,6 +689,9 @@ def main():
                     help="حصر المجسات بمعرفات مفصولة بفواصل — يعمل مع/بلا --probes (دفعة 25)")
     ap.add_argument("--adapter", default=None,
                     help="مسار محول LoRA محفوظ يُركّب فوق الأساس (قناة transformers حصرًا — القياس البعدي للتدريب)")
+    ap.add_argument("--max-gpu-gib", type=float, default=None,
+                    help="ميزانية توزيع صريحة لكل GPU بالجيبيبابت بدل رصد الذاكرة الحرة (دفعة 27 — "
+                         "لعدّاء يعمل إلى جانب عملية أب حاضرة على GPU)")
     ap.add_argument("--load-4bit", action="store_true",
                     help="تكميم NF4 عند التحميل بbitsandbytes (قناة transformers — نفس مسار QLoRA)")
     ap.add_argument("--trust-remote-code", action="store_true",
@@ -703,7 +717,8 @@ def main():
             raise SystemExit("قناة transformers تتطلب --model (دليل محلي أو معرف HF)")
         ch = TransformersChannel(args.model, max_tokens=args.max_tokens, n_ctx=args.n_ctx,
                                   adapter=args.adapter, load_4bit=args.load_4bit,
-                                  trust_remote_code=args.trust_remote_code)
+                                  trust_remote_code=args.trust_remote_code,
+                                  max_gpu_gib=args.max_gpu_gib)
     else:
         ch = ZaiChannel(max_tokens=args.max_tokens)
 

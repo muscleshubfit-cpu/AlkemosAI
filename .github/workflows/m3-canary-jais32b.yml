@@ -110,8 +110,22 @@ jobs:
             exit 0
           fi
           python3 - <<'PY'
-          import json, os
+          import json, os, re
           from huggingface_hub import HfApi
+          # (دفعة 27 — حارس بطاقة المحول: بطاقة PEFT الذاتية تكتب base_model بمسار
+          # التحميل المحلي /tmp/jais32b-local وهو ليس معرف مستودع صالحًا فترفضه
+          # واجهة validate-yaml في HF بخطأ 400 — علّة التشغيل 47544601370. النواة
+          # الآن تكتب المعرف الصحيح أصلًا؛ هذا الحرس يحمي جمع نواة قديمة بcollect_only)
+          readme = os.path.join("/tmp/kernel-out/canary-out/adapter-r16", "README.md")
+          if os.path.exists(readme):
+              with open(readme, encoding="utf-8") as f:
+                  card = f.read()
+              fixed = re.sub(r"(?m)^(base_model:).*$", r"\1 inception42/Jais-3-32B",
+                             card, count=1)
+              if fixed != card:
+                  with open(readme, "w", encoding="utf-8") as f:
+                      f.write(fixed)
+                  print("حُرست بطاقة المحول: base_model = inception42/Jais-3-32B")
           token = os.environ["HF_TOKEN"]
           api = HfApi(token=token)
           api.upload_folder(
