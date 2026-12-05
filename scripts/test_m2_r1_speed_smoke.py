@@ -27,6 +27,9 @@ R1-T12 حد التكميلي: 19 كلمة → مطلوب · 20 → غير مطل
 R1-T13 لا أسرار في العدّاء ولا في السير (R-35).
 R1-T14 سير R1 موجود ويعمل يدويًا حصرًا (workflow_dispatch) على ubuntu-latest بصلاحيات
        قراءة فقط — ولا يتضمن أسرارًا ولا يتقاضى عتادًا مدفوعًا.
+R1-T15 التوثيق مطابق للأدلة المقيسة (دفعة 21): تقرير الدفعة والمقارنة v4 يوثقان
+       وتيرة Jais المقيسة استبعادًا وتيرة Qwen اجتيازًا للفرز مع انتظار R3 — ولا
+       ادعاء فائز — وملفا الأدلة الخام (25 سجلًا لكل نموذج) موجودان.
 
 قراءة-فقط — بلا نموذج · بلا توليد · بلا أسرار.
 """
@@ -283,11 +286,42 @@ def t14_workflow_shape():
     check("R1-T14 سير R1 يدوي حصرًا (workflow_dispatch · لا جدولة ولا دفع) على ubuntu-latest بصلاحية قراءة ويرفع الأدلة", ok)
 
 
+B21 = os.path.join(ROOT, "docs", "01-strategy", "batch-21-report.md")
+CMP4 = os.path.join(ROOT, "docs", "02-models", "model-comparison-v4.md")
+EV_Q = os.path.join(ROOT, "evaluation", "results", "m2", "r1-speed-smoke-Qwen3.5-9B-Q4_K_M.json")
+EV_J = os.path.join(ROOT, "evaluation", "results", "m2", "r1-speed-smoke-Jais-3-7B-Q4_K_M.json")
+
+
+def t15_docs_consistent_with_evidence():
+    """دفعة 21: التوثيق (تقرير الدفعة + المقارنة v4) يطابق الأدلة المقيسة — لا انحراف رقمي."""
+    if not (os.path.exists(B21) and os.path.exists(EV_Q) and os.path.exists(EV_J) and os.path.exists(CMP4)):
+        check("R1-T15 التوثيق مطابق للأدلة المقيسة (الملفات موجودة)", False)
+        return
+    b21 = read(B21)
+    cmp4 = read(CMP4)
+    q = json.loads(read(EV_Q))
+    j = json.loads(read(EV_J))
+    qr = q["summary"]["rate_tok_s"]["p50"]
+    jr = j["summary"]["rate_tok_s"]["p50"]
+    qv = q["summary"]["gs1_screen"]["verdict"]
+    jv = j["summary"]["gs1_screen"]["verdict"]
+    ok = (qv == "pass-screening" and jv == "fail-exclude"
+          and f"{qr:.3f}" in b21 and f"{jr:.3f}" in b21          # الأرقام المقيسة موثقة بالتقرير
+          and str(qr) in b21 and str(jr) in b21
+          and f"{jr:.3f}" in cmp4 and f"{qr:.3f}" in cmp4        # وفي المقارنة v4
+          and "مستبعد من الترشح النشط بدفعة 21" in cmp4           # استبعاد Jais موثق بتاريخه
+          and "مرشح مبدئي" in cmp4                               # Qwen ما يزال مرشحًا مبدئيًا ينتظر R3
+          and "5.27" in b21 and "R3" in b21 and "لا يثبت" in b21  # قانون الفصل مذكور بأمانة
+          and "فائز" not in b21.replace("لا يعلن فائز", "").replace("لا يُعلن فائز", "")
+          and len(q["records"]) == 25 and len(j["records"]) == 25)
+    check("R1-T15 التوثيق مطابق للأدلة المقيسة: Jais ‏5.242 استبعاد R1 · Qwen ‏6.733 اجتياز فرز ينتظر R3 · لا ادعاء فائز · ملفا الأدلة موجودة", bool(ok))
+
+
 def main():
     for t in (t01_percentile, t02_derived, t03_verdict, t04_stream_metrics, t05_ttfs_cleaned_only,
               t06_all_thinking, t07_summary_structure, t08_determinism, t09_assets,
               t10_threshold_anchored, t11_assets_frozen, t12_supplementary_boundary,
-              t13_no_secrets, t14_workflow_shape):
+              t13_no_secrets, t14_workflow_shape, t15_docs_consistent_with_evidence):
         try:
             t()
         except Exception as e:  # فشل الاستثناء = فشل الفحص (لا نجاح بغياب دليل)
