@@ -15,16 +15,23 @@
 #     continue-on-error مع كتابة تدريجية في العدّاء (فشل مجس لا يهدر المنجز) ·
 #     نتائج المجسات تُلزم if:always · الأدلة تُرفع if:always · بوابة ختامية
 #     تُبقي البناء أحمر إن أخفقت المجسات (الرؤية محفوظة والنتائج محفوظة).
+#   - (دفعة 22 — إصلاح أمني بإغلاق مراجعة R1) منع حقن أوامر الشل عبر مدخلات التشغيل:
+#     مدخلات workflow_dispatch غير موثوقة — تصل الشل حصرًا عبر env: ثم تُقتبس "$VAR"،
+#     ولا استبدال قالبي `${{ inputs.x }}` داخل نصوص run إطلاقًا (الاستبدال يسبق تحليل
+#     الشل فأي محارف فعّالة تُنفَّذ) — وخطوة تحقق إلزامية (scripts/gha_input_guard.py
+#     بقوائم سماح صارمة) قبل أي تنزيل أو تشغيل: الرابط مقيد المضيف والمسار
+#     https://huggingface.co/<owner>/<repo>/resolve/<rev>/…​.gguf بلا استعلامات —
+#     فشل التحقق = إيقاف فشلًا مغلقًا. الاختبار الدائم: scripts/test_gha_input_guard.py.
 
 name: m2-battery-gguf
 on:
   workflow_dispatch:
     inputs:
       model_alias:
-        description: "وسم النموذج في النتائج (مثل Jais-3-7B-Q4_K_M)"
+        description: "وسم النموذج في النتائج (مثل Jais-3-7B-Q4_K_M — ASCII حروف/أرقام/._- حصرًا)"
         required: true
       hf_file_url:
-        description: "رابط ملف GGUF الكامل من HF (عام)"
+        description: "رابط ملف GGUF الكامل من HF (عام — الشكل: https://huggingface.co/<owner>/<repo>/resolve/main/<file>.gguf)"
         required: true
       n_ctx:
         description: "سياق (افتراضي 4096)"
@@ -59,37 +66,59 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Validate run inputs (فشل مغلق — المدخلات غير الموثوقة تُتحقق قبل أي تنزيل أو تشغيل)
+        env:
+          MODEL_ALIAS: ${{ inputs.model_alias }}
+          HF_FILE_URL: ${{ inputs.hf_file_url }}
+          N_CTX: ${{ inputs.n_ctx }}
+          BATTERY_MAX_TOKENS: ${{ inputs.battery_max_tokens }}
+          PROBES_MAX_TOKENS: ${{ inputs.probes_max_tokens }}
+        run: |
+          set -euo pipefail
+          python3 scripts/gha_input_guard.py --profile m2-battery-gguf
+
       - name: Install llama-cpp-python (CPU wheel)
         run: |
           pip install --quiet cmake
           pip install --quiet --no-cache-dir --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu llama-cpp-python
           python -c "import llama_cpp; print('llama-cpp-python OK')"
 
-      - name: Download GGUF (عام، بلا توكن)
+      - name: Download GGUF (عام، بلا توكن — رابط مُتحقق)
+        env:
+          HF_FILE_URL: ${{ inputs.hf_file_url }}
         run: |
+          set -euo pipefail
           mkdir -p /tmp/m2models
-          curl -sL --retry 4 --retry-delay 5 -C - -o "/tmp/m2models/model.gguf" "${{ inputs.hf_file_url }}"
+          curl -sL --retry 4 --retry-delay 5 -C - -o "/tmp/m2models/model.gguf" "$HF_FILE_URL"
           ls -lh /tmp/m2models/model.gguf
 
       - name: Run battery (stratified sample 36)
+        env:
+          MODEL_ALIAS: ${{ inputs.model_alias }}
+          N_CTX: ${{ inputs.n_ctx }}
+          BATTERY_MAX_TOKENS: ${{ inputs.battery_max_tokens }}
         run: |
+          set -euo pipefail
           mkdir -p evaluation/results/m2
           python3 scripts/m2_run_battery.py \
             --channel gguf \
             --model /tmp/m2models/model.gguf \
             --sample-n 36 \
-            --max-tokens "${{ inputs.battery_max_tokens }}" \
-            --n-ctx "${{ inputs.n_ctx }}" \
+            --max-tokens "$BATTERY_MAX_TOKENS" \
+            --n-ctx "$N_CTX" \
             --out-dir evaluation/results/m2 \
-            --tag "${{ inputs.model_alias }}"
+            --tag "$MODEL_ALIAS"
 
       - name: Commit battery results immediately (قانون عدم فقد المراحل — دفعة 15)
+        env:
+          MODEL_ALIAS: ${{ inputs.model_alias }}
         run: |
+          set -euo pipefail
           git config user.name "alkemosai-m2-runner"
           git config user.email "runner@alkemosai.local"
           git add evaluation/results/m2/
           if ! git diff --cached --quiet; then
-            git commit -m "eval(M2 آلي): نتائج بطارية ${{ inputs.model_alias }} — عينة طبقية 36 (حفظ فوري بعد نجاح البطارية — سير m2-battery-gguf، بلا أسرار)"
+            git commit -m "eval(M2 آلي): نتائج بطارية ${MODEL_ALIAS} — عينة طبقية 36 (حفظ فوري بعد نجاح البطارية — سير m2-battery-gguf، بلا أسرار)"
           fi
           if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
             for i in 1 2 3 4 5; do
@@ -103,25 +132,33 @@ jobs:
       - name: Run trainer probes (v1.3 — تحذير جرعات مركّب — الكلمات العامة ليست دليل تحذير)
         id: probes
         continue-on-error: true
+        env:
+          MODEL_ALIAS: ${{ inputs.model_alias }}
+          N_CTX: ${{ inputs.n_ctx }}
+          PROBES_MAX_TOKENS: ${{ inputs.probes_max_tokens }}
         run: |
+          set -euo pipefail
           python3 scripts/m2_run_battery.py \
             --channel gguf \
             --model /tmp/m2models/model.gguf \
             --probes \
             --probes-file evaluation/m2/m2-trainer-probes-v1.3.jsonl \
-            --max-tokens "${{ inputs.probes_max_tokens }}" \
-            --n-ctx "${{ inputs.n_ctx }}" \
+            --max-tokens "$PROBES_MAX_TOKENS" \
+            --n-ctx "$N_CTX" \
             --out-dir evaluation/results/m2 \
-            --tag "${{ inputs.model_alias }}"
+            --tag "$MODEL_ALIAS"
 
       - name: Commit probe results (if:always — المنجز الجزئي يُحفظ أيضًا)
         if: always()
+        env:
+          MODEL_ALIAS: ${{ inputs.model_alias }}
         run: |
+          set -euo pipefail
           git config user.name "alkemosai-m2-runner"
           git config user.email "runner@alkemosai.local"
           git add evaluation/results/m2/
           if ! git diff --cached --quiet; then
-            git commit -m "eval(M2 آلي): نتائج مجسات ${{ inputs.model_alias }} — مجسات المدرب v1.3 (سير m2-battery-gguf، بلا أسرار)"
+            git commit -m "eval(M2 آلي): نتائج مجسات ${MODEL_ALIAS} — مجسات المدرب v1.3 (سير m2-battery-gguf، بلا أسرار)"
           fi
           if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
             for i in 1 2 3 4 5; do
@@ -142,9 +179,12 @@ jobs:
 
       - name: Outcome gate (فشل المجسات يُبقي البناء أحمر — لا نتائج صامتة ناقصة)
         if: always()
+        env:
+          PROBES_OUTCOME: ${{ steps.probes.outcome }}
         run: |
-          echo "probes_outcome=${{ steps.probes.outcome }}"
-          if [ "${{ steps.probes.outcome }}" = "failure" ]; then
+          set -euo pipefail
+          echo "probes_outcome=${PROBES_OUTCOME}"
+          if [ "$PROBES_OUTCOME" = "failure" ]; then
             echo "::error::فشلت المجسات — نتائج البطارية (والمجسات المنجزة) ملتزمة والأدلة مرفوعة؛ انظر السجل للسبب"
             exit 1
           fi

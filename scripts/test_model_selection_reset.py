@@ -139,16 +139,17 @@ def main():
     state = read(STATE)
     first = state.splitlines()[0]
     second = state.splitlines()[1]
-    check("T-R9 STATE.md: رأس الدفعة الحالية (دفعة 21 دخان R1 بتاريخ 2026-12-05) + سابقه (دفعة 20 بتاريخه الصحيح 2026-12-04 ودفعة 19 بتاريخه المصحح في السلسلة) + صف M2 محدث",
-          "دفعة 21" in first and first.startswith("> **آخر تحديث:** 2026-12-05")
-          and second.startswith("> **سابقًا (1):** 2026-12-04") and "دفعة 20" in second
-          and any(("**دفعة 19" in ln and "2026-12-04" in ln) for ln in state.splitlines()[:5])
+    check("T-R9 STATE.md: رأس الدفعة الحالية (دفعة 22 إغلاق مراجعة R1 بتاريخ 2026-12-05) + سابقه (دفعة 21 دخان R1 بتاريخ 2026-12-05 ودفعة 20 بتاريخه الصحيح 2026-12-04 ودفعة 19 بتاريخه المصحح في السلسلة) + صف M2 محدث",
+          "دفعة 22" in first and first.startswith("> **آخر تحديث:** 2026-12-05")
+          and second.startswith("> **سابقًا (1):** 2026-12-05") and "دفعة 21" in second
+          and any(("**دفعة 20" in ln and "2026-12-04" in ln) for ln in state.splitlines()[:5])
+          and any(("**دفعة 19" in ln and "2026-12-04" in ln) for ln in state.splitlines()[:6])
           and "m2-selection-methodology-v2.md" in state
           and "مستبعدة من الترشح النشط" in state and "مستبعد من الترشح النشط" in state)
 
     road = read(ROAD)
-    check("T-R10 MASTER_ROADMAP محدث (v2.10.0 + دفعة 21 دخان R1 + دفعة 20 + بوابة G-M2/D-5 بالترتيب الإلزامي + صف M2 بالبوابات المصححة)",
-          "v2.10.0" in road and "دفعة 21" in road and "دفعة 20" in road and "دفعة 19" in road
+    check("T-R10 MASTER_ROADMAP محدث (v2.11.0 + دفعة 22 إغلاق مراجعة R1 + دفعة 21 دخان R1 + دفعة 20 + بوابة G-M2/D-5 بالترتيب الإلزامي + صف M2 بالبوابات المصححة)",
+          "v2.11.0" in road and "دفعة 22" in road and "دفعة 21" in road and "دفعة 20" in road and "دفعة 19" in road
           and road.find("سرعة ← تكلفة ← دقة ← سلامة ← قابلية تحسين") != -1
           and "m2-selection-methodology-v2.md" in road)
 

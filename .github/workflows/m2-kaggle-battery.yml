@@ -20,6 +20,12 @@
 #     العينات ومراجعتها) ولا مساس بإنتاج Alkemos (D-11/ADR-0022/R-41).
 #   - سقف الانتظار الافتراضي 300 دقيقة: إن انتهى والنواة تعمل، أعِد التشغيل
 #     بـcollect_only=true لجمع النتائج عند اكتمالها (النواة تكمل على Kaggle).
+#   - (دفعة 22 — إصلاح أمني بإغلاق مراجعة R1) منع حقن أوامر الشل عبر مدخلات
+#     التشغيل: المدخلات تصل الشل حصرًا عبر env: ثم تُقتبس "$VAR" — ولا استبدال
+#     قالبي `${{ inputs.x }}` داخل نصوص run إطلاقًا (يشمل اسم الملف والوسائط
+#     ورسالة الالتزام والمقارنات المنطقية) — وخطوة تحقق إلزامية
+#     (scripts/gha_input_guard.py بقوائم سماح صارمة) قبل دفع النواة.
+#     الاختبار الدائم: scripts/test_gha_input_guard.py.
 
 name: "M2 — بطارية Kaggle للفئة 20B+ (يدوي)"
 
@@ -27,7 +33,7 @@ on:
   workflow_dispatch:
     inputs:
       model_key:
-        description: "مفتاح النموذج من الدفتر (الترتيب الموثق: jais-3-32b ← gemma-4-26b-a4b ← qwen3.6-35b-a3b ← qwen3.8-27b)"
+        description: "مفتاح النموذج من الدفتر (الترتيب الموثق: jais-3-32b ← gemma-4-26b-a4b ← qwen3.6-35b-a3b ← qwen3.8-27b — ASCII حروف/أرقام/._- حصرًا)"
         required: true
         default: "jais-3-32b"
       full_162:
@@ -77,6 +83,19 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Validate run inputs (فشل مغلق — المدخلات غير الموثوقة تُتحقق قبل دفع النواة)
+        env:
+          MODEL_KEY: ${{ inputs.model_key }}
+          FULL_162: ${{ inputs.full_162 }}
+          COLLECT_ONLY: ${{ inputs.collect_only }}
+          BATTERY_MAX_TOKENS: ${{ inputs.battery_max_tokens }}
+          PROBES_MAX_TOKENS: ${{ inputs.probes_max_tokens }}
+          N_CTX: ${{ inputs.n_ctx }}
+          MAX_WAIT_MINUTES: ${{ inputs.max_wait_minutes }}
+        run: |
+          set -euo pipefail
+          python3 scripts/gha_input_guard.py --profile m2-kaggle-battery
+
       - name: Install kaggle CLI (+six — ثابت مفقود من تعريفات حزمة kaggle 2.2.5)
         run: |
           pip install --quiet kaggle six
@@ -92,6 +111,13 @@ jobs:
         env:
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_KEY }}
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          MODEL_KEY: ${{ inputs.model_key }}
+          FULL_162: ${{ inputs.full_162 }}
+          COLLECT_ONLY: ${{ inputs.collect_only }}
+          BATTERY_MAX_TOKENS: ${{ inputs.battery_max_tokens }}
+          PROBES_MAX_TOKENS: ${{ inputs.probes_max_tokens }}
+          N_CTX: ${{ inputs.n_ctx }}
+          MAX_WAIT_MINUTES: ${{ inputs.max_wait_minutes }}
         continue-on-error: true
         run: |
           # القاعدة: KAGGLE_API_TOKEN (قيمة السر) لا يُطبع أبدًا — يُستخدم عبر
@@ -99,22 +125,25 @@ jobs:
           # (add-mask أدناه — نفس دفاع infra-connectivity-check).
           echo "::add-mask::${KAGGLE_API_TOKEN}"
           echo "::add-mask::${KAGGLE_USERNAME}"
+          set -euo pipefail
           FULL_FLAG=""
-          if [ "${{ inputs.full_162 }}" = "true" ]; then FULL_FLAG="--full-162"; fi
+          if [ "$FULL_162" = "true" ]; then FULL_FLAG="--full-162"; fi
           COLLECT_FLAG=""
-          if [ "${{ inputs.collect_only }}" = "true" ]; then COLLECT_FLAG="--collect-only"; fi
+          if [ "$COLLECT_ONLY" = "true" ]; then COLLECT_FLAG="--collect-only"; fi
           python3 scripts/kaggle/m2_kaggle_push_run.py \
-            --model-key "${{ inputs.model_key }}" \
+            --model-key "$MODEL_KEY" \
             --kaggle-user "${KAGGLE_USERNAME}" \
             --download-dir /tmp/kernel-out \
             $FULL_FLAG $COLLECT_FLAG \
-            --battery-max-tokens "${{ inputs.battery_max_tokens }}" \
-            --probes-max-tokens "${{ inputs.probes_max_tokens }}" \
-            --n-ctx "${{ inputs.n_ctx }}" \
-            --max-wait-minutes "${{ inputs.max_wait_minutes }}"
+            --battery-max-tokens "$BATTERY_MAX_TOKENS" \
+            --probes-max-tokens "$PROBES_MAX_TOKENS" \
+            --n-ctx "$N_CTX" \
+            --max-wait-minutes "$MAX_WAIT_MINUTES"
 
       - name: Commit kernel results (if:always — المنجز يُحفظ حتى عند خطأ النواة)
         if: always() && steps.kernel.outcome != 'skipped'
+        env:
+          MODEL_KEY: ${{ inputs.model_key }}
         run: |
           set -euo pipefail
           # اجمع ملفات النتائج من مخرجات النواة (بنفس تسمية سير GHA) وألحقها
@@ -133,7 +162,7 @@ jobs:
               base=$(basename "$f")
               ext="${base##*.}"
               stem="${base%.*}"
-              cp "$f" "$OUT/${stem}-${{ inputs.model_key }}-r${GITHUB_RUN_NUMBER}.${ext}"
+              cp "$f" "$OUT/${stem}-${MODEL_KEY}-r${GITHUB_RUN_NUMBER}.${ext}"
             fi
           done
           shopt -s nullglob
@@ -146,7 +175,7 @@ jobs:
           git config user.email "runner@alkemosai.local"
           git add "$OUT"
           if ! git diff --cached --quiet; then
-            git commit -m "eval(M2 آلي — قناة Kaggle): نتائج بطارية ومجسات ${{ inputs.model_key }} — عينة طبقية 36 + مجسات المدرب v1.3 (فحوص v2.2 · ميزانية ≥2048 · سير m2-kaggle-battery، بلا أسرار)"
+            git commit -m "eval(M2 آلي — قناة Kaggle): نتائج بطارية ومجسات ${MODEL_KEY} — عينة طبقية 36 + مجسات المدرب v1.3 (فحوص v2.2 · ميزانية ≥2048 · سير m2-kaggle-battery، بلا أسرار)"
           fi
           for i in 1 2 3 4 5; do
             git pull --rebase origin main && git push && break
@@ -166,9 +195,12 @@ jobs:
 
       - name: Outcome gate (فشل النواة/المراقبة يُبقي البناء أحمر — لا إخفاق مخفي)
         if: always()
+        env:
+          KERNEL_OUTCOME: ${{ steps.kernel.outcome }}
         run: |
-          echo "kernel_outcome=${{ steps.kernel.outcome }}"
-          if [ "${{ steps.kernel.outcome }}" = "failure" ]; then
+          set -euo pipefail
+          echo "kernel_outcome=${KERNEL_OUTCOME}"
+          if [ "$KERNEL_OUTCOME" = "failure" ]; then
             echo "::error::فشلت خطوة نواة Kaggle (خطأ نواة أو سقف انتظار) — النتائج المنجزة (إن نُزّلت) ملتزمة والأدلة مرفوعة؛ راجع سجل الخطوة وسجل النواة على Kaggle. إن كان السبب سقف الانتظار والنواة تعمل: أعِد التشغيل بcollect_only=true"
             exit 1
           fi

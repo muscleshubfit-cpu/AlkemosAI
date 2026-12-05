@@ -12,6 +12,17 @@
 #     دفعة 15) — والالتزام التوثيقي يجري بموجة واحدة لاحقة بعد جمع النتائج.
 #   - فشل التشغيل يخفق البناء (فشل مغلق لا صمت — بلا نتائج صامتة ناقصة).
 #
+# (دفعة 22 — إصلاح أمني بإغلاق مراجعة R1) منع حقن أوامر الشل عبر مدخلات التشغيل:
+#   - مدخلات workflow_dispatch غير موثوقة — يُمنع تمريرها إلى الشل بالاستبدال القالبي
+#     `${{ inputs.x }}` داخل نصوص run (الاستبدال يحدث قبل تحليل الشل فتُنفَّذ أي محارف
+#     فعّالة) — القيم تصل الشل حصرًا عبر env: على الخطوة ثم تُقتبس "$VAR".
+#   - خطوة تحقق إلزامية (scripts/gha_input_guard.py — قوائم سماح صارمة) قبل أي تنزيل
+#     أو تشغيل: وسم النموذج نمط ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ والرابط مقيد المضيف
+#     والمسار https://huggingface.co/<owner>/<repo>/resolve/<rev>/…​.gguf بلا استعلامات —
+#     فشل التحقق = إيقاف فشلًا مغلقًا.
+#   - الاختبار الدائم: scripts/test_gha_input_guard.py (محاولات حقن + مدخلات غير صالحة
+#     + صفر تعبيرات قالبية داخل نصوص الشل + التحقق قبل التنزيل).
+#
 # (دفعة 21 — R1) الأصلان الثابتان حصرًا:
 #   evaluation/m2/m2-speed-smoke-v1.jsonl          — 5 مطالبات أحادية الدور × 256 توكنًا
 #   evaluation/m2/m2-speed-smoke-multiturn-v1.jsonl — محادثتان × 10 أدوار (تاريخ حتمي ينمو)
@@ -23,10 +34,10 @@ on:
   workflow_dispatch:
     inputs:
       model_alias:
-        description: "وسم النموذج في الأدلة (مثل Jais-3-7B-Q4_K_M)"
+        description: "وسم النموذج في الأدلة (مثل Jais-3-7B-Q4_K_M — ASCII حروف/أرقام/._- حصرًا)"
         required: true
       hf_file_url:
-        description: "رابط ملف GGUF الكامل من HF (عام — apache-2.0/MIT حصرًا)"
+        description: "رابط ملف GGUF الكامل من HF (عام — apache-2.0/MIT حصرًا — الشكل: https://huggingface.co/<owner>/<repo>/resolve/main/<file>.gguf)"
         required: true
       n_ctx:
         description: "سياق (افتراضي 4096 — موحد مع بروتوكول البطارية)"
@@ -57,17 +68,22 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install llama-cpp-python (CPU wheel — نفس مصدر سير البطارية)
-        run: |
-          pip install --quiet cmake
-          pip install --quiet --no-cache-dir --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu llama-cpp-python
-          python -c "import llama_cpp; print('llama-cpp-python', llama_cpp.__version__, 'OK')"
-
-      - name: Verify live license before download (فشل مغلق — لا روابط غير مقيسة)
+      - name: Validate run inputs (فشل مغلق — المدخلات غير الموثوقة تُتحقق قبل أي تنزيل أو تشغيل)
+        env:
+          MODEL_ALIAS: ${{ inputs.model_alias }}
+          HF_FILE_URL: ${{ inputs.hf_file_url }}
+          N_CTX: ${{ inputs.n_ctx }}
+          WALL_CAP_MIN: ${{ inputs.wall_cap_min }}
         run: |
           set -euo pipefail
-          REPO_PATH="${{ inputs.hf_file_url }}"
-          REPO_PATH="${REPO_PATH#https://huggingface.co/}"
+          python3 scripts/gha_input_guard.py --profile r1-speed-smoke
+
+      - name: Verify live license before download (فشل مغلق — لا روابط غير مقيسة)
+        env:
+          HF_FILE_URL: ${{ inputs.hf_file_url }}
+        run: |
+          set -euo pipefail
+          REPO_PATH="${HF_FILE_URL#https://huggingface.co/}"
           REPO_PATH="${REPO_PATH%%/resolve/*}"
           echo "verifying license tag of HF repo: $REPO_PATH"
           LIC=$(curl -sS --retry 3 --max-time 30 "https://huggingface.co/api/models/${REPO_PATH}" \
@@ -78,23 +94,29 @@ jobs:
             *) echo "::error::ترخيص غير معتمد ($LIC) — إيقاف فشلًا مغلقًا (ADR-0011/ADR-0022)"; exit 1 ;;
           esac
 
-      - name: Download GGUF (عام، بلا توكن — استئناف عند الانقطاع)
+      - name: Download GGUF (عام، بلا توكن — استئناف عند الانقطاع — رابط مُتحقق)
+        env:
+          HF_FILE_URL: ${{ inputs.hf_file_url }}
         run: |
           set -euo pipefail
           mkdir -p /tmp/m2models
-          curl -sS -L --retry 4 --retry-delay 5 -C - -o "/tmp/m2models/model.gguf" "${{ inputs.hf_file_url }}"
+          curl -sS -L --retry 4 --retry-delay 5 -C - -o "/tmp/m2models/model.gguf" "$HF_FILE_URL"
           ls -lh /tmp/m2models/model.gguf
 
       - name: Run R1 speed smoke (الأصلان الثابتان — سقف 30 دقيقة)
+        env:
+          MODEL_ALIAS: ${{ inputs.model_alias }}
+          N_CTX: ${{ inputs.n_ctx }}
+          WALL_CAP_MIN: ${{ inputs.wall_cap_min }}
         run: |
           set -euo pipefail
           mkdir -p /tmp/r1out
           python3 scripts/m2_r1_speed_smoke.py \
             --model /tmp/m2models/model.gguf \
-            --alias "${{ inputs.model_alias }}" \
+            --alias "$MODEL_ALIAS" \
             --channel-label "gha-cpu-runner (ubuntu-latest — مكان قياس مؤقت لا بيئة تقديم — المنهجية §4-R1)" \
-            --n-ctx "${{ inputs.n_ctx }}" \
-            --wall-cap-min "${{ inputs.wall_cap_min }}" \
+            --n-ctx "$N_CTX" \
+            --wall-cap-min "$WALL_CAP_MIN" \
             --out-dir /tmp/r1out
 
       - name: Print evidence to log (قانون عدم فقد المراحل)

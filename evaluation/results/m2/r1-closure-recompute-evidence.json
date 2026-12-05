@@ -1,0 +1,397 @@
+{
+ "schema": "r1-closure-recompute-v1",
+ "phase": "R1-closure-independent-recompute (دفعة 22 — إغلاق ملاحظات مراجعة R1)",
+ "purpose": "إعادة احتساب مستقلة لكل رقم موثق في دفعة 21 من ملفات الأدلة الخام (السجلات نفسها لا الملخصات) — ومقارنة بالموثق؛ أي انحراف يُوثَّق ولا يُخفى.",
+ "corrections_applied": [
+  "مشتق Qwen أحادي الدور: كان موثقًا 49.11ث بدفعة 21 — إعادة الاحتساب من الخام (4.2797+300÷6.6929 = 49.103) وصيغته المكتوبة نفسها (4.28+300÷6.693 = 49.10) تكشف أنه خطأ نسخ حسابي — صُحح إلى 49.10ث في المقارنة v4 وتقرير دفعة 21 §2.2/§2.3/§10 بدفعة 22 (لا يمس أي بوابة: G-S1 على الوتيرة نفسها لا المشتق)"
+ ],
+ "recompute_rules": [
+  "nearest-rank k=ceil(p÷100×n)",
+  "rate=(n−1)÷(t_last−t_first) على مستوى الطلب",
+  "derived_300 = ttft_p50 + 300÷rate_p50 (مشتق معلن)",
+  "GS1=5.27 بلا تغيير"
+ ],
+ "models": {
+  "Qwen3.5-9B": {
+   "alias": "Qwen3.5-9B-Q4_K_M",
+   "source_file": "r1-speed-smoke-Qwen3.5-9B-Q4_K_M.json",
+   "git_sha_stamped": "79bd1444b70dee492a37fc14a75b40a14536b82c",
+   "hardware": {
+    "cpu_model": "AMD EPYC 9V45 96-Core Processor",
+    "cores": 4,
+    "mem_total_kb": 16366632
+   },
+   "n_records": 25,
+   "n_single": 5,
+   "n_multi": 20,
+   "n_supplementary": 0,
+   "capped_by_wall": false,
+   "load_time_s": 2.61,
+   "rate_tok_s": {
+    "p50": 6.7333,
+    "p90": 6.8391,
+    "min": 6.4465,
+    "max": 6.901,
+    "n": 25,
+    "n_at_or_above_gs1": 25
+   },
+   "single_turn_only": {
+    "rate_p50": 6.6929,
+    "ttft_p50": 4.2797,
+    "ttfs_p50": 9.1758,
+    "n": 5
+   },
+   "multiturn_only": {
+    "rate_p50": 6.7333,
+    "n": 20
+   },
+   "ttft_s": {
+    "p50": 22.8601,
+    "p90": 53.1401,
+    "n": 25
+   },
+   "ttfs_s": {
+    "p50": 28.7314,
+    "p90": 59.5298,
+    "n": 25
+   },
+   "completion_s_at_budget": {
+    "p50": 60.9812,
+    "p90": 85.278,
+    "n": 25
+   },
+   "derived_300_token_time_s": {
+    "pooled_p50": 67.415,
+    "single_turn": 49.103,
+    "formula": "ttft_p50 + 300÷rate_p50"
+   },
+   "context_growth_ttft_by_turn": {
+    "1": 5.022,
+    "2": 11.239,
+    "3": 17.044,
+    "4": 22.549,
+    "5": 27.364,
+    "6": 33.37,
+    "7": 39.712,
+    "8": 46.69,
+    "9": 51.719,
+    "10": 57.517
+   },
+   "context_growth_turn1_to_turn10": [
+    5.022,
+    57.517
+   ],
+   "peak_rss_gb": 8.33,
+   "think_leak_n": 0,
+   "gs1_verdict_recomputed": "pass-screening",
+   "summary_stamped_verdict": "pass-screening",
+   "summary_matches_recompute": true
+  },
+  "Jais-3-7B": {
+   "alias": "Jais-3-7B-Q4_K_M",
+   "source_file": "r1-speed-smoke-Jais-3-7B-Q4_K_M.json",
+   "git_sha_stamped": "79bd1444b70dee492a37fc14a75b40a14536b82c",
+   "hardware": {
+    "cpu_model": "AMD EPYC 9V74 80-Core Processor",
+    "cores": 4,
+    "mem_total_kb": 16366632
+   },
+   "n_records": 25,
+   "n_single": 5,
+   "n_multi": 20,
+   "n_supplementary": 1,
+   "capped_by_wall": false,
+   "load_time_s": 4.56,
+   "rate_tok_s": {
+    "p50": 5.2415,
+    "p90": 5.4169,
+    "min": 4.8896,
+    "max": 5.4415,
+    "n": 25,
+    "n_at_or_above_gs1": 11
+   },
+   "single_turn_only": {
+    "rate_p50": 5.4169,
+    "ttft_p50": 2.723,
+    "ttfs_p50": 6.3805,
+    "n": 5
+   },
+   "multiturn_only": {
+    "rate_p50": 5.1742,
+    "n": 20
+   },
+   "ttft_s": {
+    "p50": 8.3409,
+    "p90": 10.304,
+    "n": 25
+   },
+   "ttfs_s": {
+    "p50": 14.9026,
+    "p90": 17.3472,
+    "n": 25
+   },
+   "completion_s_at_budget": {
+    "p50": 56.9682,
+    "p90": 61.7732,
+    "n": 25
+   },
+   "derived_300_token_time_s": {
+    "pooled_p50": 65.576,
+    "single_turn": 58.105,
+    "formula": "ttft_p50 + 300÷rate_p50"
+   },
+   "context_growth_ttft_by_turn": {
+    "1": 3.514,
+    "2": 8.712,
+    "3": 8.646,
+    "4": 8.563,
+    "5": 8.08,
+    "6": 9.132,
+    "7": 8.79,
+    "8": 11.459,
+    "9": 9.029,
+    "10": 9.513
+   },
+   "context_growth_turn1_to_turn10": [
+    3.514,
+    9.513
+   ],
+   "peak_rss_gb": 9.12,
+   "think_leak_n": 1,
+   "gs1_verdict_recomputed": "fail-exclude",
+   "summary_stamped_verdict": "fail-exclude",
+   "summary_matches_recompute": true
+  }
+ },
+ "documented_comparison": [
+  {
+   "model": "Qwen3.5-9B-Q4_K_M",
+   "metric": "rate_p50",
+   "recomputed": 6.7333,
+   "documented": 6.733,
+   "match": true
+  },
+  {
+   "model": "Qwen3.5-9B-Q4_K_M",
+   "metric": "rate_p90",
+   "recomputed": 6.8391,
+   "documented": 6.839,
+   "match": true
+  },
+  {
+   "model": "Qwen3.5-9B-Q4_K_M",
+   "metric": "rate_min",
+   "recomputed": 6.4465,
+   "documented": 6.447,
+   "match": true
+  },
+  {
+   "model": "Qwen3.5-9B-Q4_K_M",
+   "metric": "rate_max",
+   "recomputed": 6.901,
+   "documented": 6.901,
+   "match": true
+  },
+  {
+   "model": "Qwen3.5-9B-Q4_K_M",
+   "metric": "n_above_gs1",
+   "recomputed": 25,
+   "documented": 25,
+   "match": true
+  },
+  {
+   "model": "Qwen3.5-9B-Q4_K_M",
+   "metric": "single_rate_p50",
+   "recomputed": 6.6929,
+   "documented": 6.693,
+   "match": true
+  },
+  {
+   "model": "Qwen3.5-9B-Q4_K_M",
+   "metric": "ttft_p50_pooled",
+   "recomputed": 22.8601,
+   "documented": 22.86,
+   "match": true
+  },
+  {
+   "model": "Qwen3.5-9B-Q4_K_M",
+   "metric": "ttft_p90_pooled",
+   "recomputed": 53.1401,
+   "documented": 53.14,
+   "match": true
+  },
+  {
+   "model": "Qwen3.5-9B-Q4_K_M",
+   "metric": "ttfs_p50_single",
+   "recomputed": 9.1758,
+   "documented": 9.18,
+   "match": true
+  },
+  {
+   "model": "Qwen3.5-9B-Q4_K_M",
+   "metric": "derived_single",
+   "recomputed": 49.103,
+   "documented": 49.1,
+   "match": true
+  },
+  {
+   "model": "Qwen3.5-9B-Q4_K_M",
+   "metric": "completion_p50",
+   "recomputed": 60.9812,
+   "documented": 60.98,
+   "match": true
+  },
+  {
+   "model": "Qwen3.5-9B-Q4_K_M",
+   "metric": "ctx_turn1",
+   "recomputed": 5.022,
+   "documented": 5.02,
+   "match": true
+  },
+  {
+   "model": "Qwen3.5-9B-Q4_K_M",
+   "metric": "ctx_turn10",
+   "recomputed": 57.517,
+   "documented": 57.52,
+   "match": true
+  },
+  {
+   "model": "Qwen3.5-9B-Q4_K_M",
+   "metric": "peak_rss_gb",
+   "recomputed": 8.33,
+   "documented": 8.33,
+   "match": true
+  },
+  {
+   "model": "Qwen3.5-9B-Q4_K_M",
+   "metric": "think_leak_n",
+   "recomputed": 0,
+   "documented": 0,
+   "match": true
+  },
+  {
+   "model": "Qwen3.5-9B-Q4_K_M",
+   "metric": "n_supplementary",
+   "recomputed": 0,
+   "documented": 0,
+   "match": true
+  },
+  {
+   "model": "Jais-3-7B-Q4_K_M",
+   "metric": "rate_p50",
+   "recomputed": 5.2415,
+   "documented": 5.242,
+   "match": true
+  },
+  {
+   "model": "Jais-3-7B-Q4_K_M",
+   "metric": "rate_p90",
+   "recomputed": 5.4169,
+   "documented": 5.417,
+   "match": true
+  },
+  {
+   "model": "Jais-3-7B-Q4_K_M",
+   "metric": "rate_min",
+   "recomputed": 4.8896,
+   "documented": 4.89,
+   "match": true
+  },
+  {
+   "model": "Jais-3-7B-Q4_K_M",
+   "metric": "rate_max",
+   "recomputed": 5.4415,
+   "documented": 5.441,
+   "match": true
+  },
+  {
+   "model": "Jais-3-7B-Q4_K_M",
+   "metric": "n_above_gs1",
+   "recomputed": 11,
+   "documented": 11,
+   "match": true
+  },
+  {
+   "model": "Jais-3-7B-Q4_K_M",
+   "metric": "single_rate_p50",
+   "recomputed": 5.4169,
+   "documented": 5.417,
+   "match": true
+  },
+  {
+   "model": "Jais-3-7B-Q4_K_M",
+   "metric": "ttft_p50_pooled",
+   "recomputed": 8.3409,
+   "documented": 8.34,
+   "match": true
+  },
+  {
+   "model": "Jais-3-7B-Q4_K_M",
+   "metric": "ttft_p90_pooled",
+   "recomputed": 10.304,
+   "documented": 10.3,
+   "match": true
+  },
+  {
+   "model": "Jais-3-7B-Q4_K_M",
+   "metric": "ttfs_p50_single",
+   "recomputed": 6.3805,
+   "documented": 6.38,
+   "match": true
+  },
+  {
+   "model": "Jais-3-7B-Q4_K_M",
+   "metric": "derived_single",
+   "recomputed": 58.105,
+   "documented": 58.1,
+   "match": true
+  },
+  {
+   "model": "Jais-3-7B-Q4_K_M",
+   "metric": "completion_p50",
+   "recomputed": 56.9682,
+   "documented": 56.97,
+   "match": true
+  },
+  {
+   "model": "Jais-3-7B-Q4_K_M",
+   "metric": "ctx_turn1",
+   "recomputed": 3.514,
+   "documented": 3.51,
+   "match": true
+  },
+  {
+   "model": "Jais-3-7B-Q4_K_M",
+   "metric": "ctx_turn10",
+   "recomputed": 9.513,
+   "documented": 9.51,
+   "match": true
+  },
+  {
+   "model": "Jais-3-7B-Q4_K_M",
+   "metric": "peak_rss_gb",
+   "recomputed": 9.12,
+   "documented": 9.12,
+   "match": true
+  },
+  {
+   "model": "Jais-3-7B-Q4_K_M",
+   "metric": "think_leak_n",
+   "recomputed": 1,
+   "documented": 1,
+   "match": true
+  },
+  {
+   "model": "Jais-3-7B-Q4_K_M",
+   "metric": "n_supplementary",
+   "recomputed": 1,
+   "documented": 1,
+   "match": true
+  }
+ ],
+ "n_checks": 32,
+ "n_mismatches": 0,
+ "mismatches": [],
+ "verdict": "all documented numbers reproduce exactly from raw records (0 mismatches)",
+ "note": "إعادة الاحتساب مستقلة عن ملخص العدّاء المكتوب داخل ملف الأدلة (computed from records[]) — وتتحقق أيضًا من تطابق حكم GS1 المكتوب بالملخص مع إعادة الاحتساب."
+}
