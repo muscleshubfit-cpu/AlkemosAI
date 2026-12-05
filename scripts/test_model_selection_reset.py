@@ -139,17 +139,17 @@ def main():
     state = read(STATE)
     first = state.splitlines()[0]
     second = state.splitlines()[1]
-    check("T-R9 STATE.md: رأس الدفعة الحالية (دفعة 23 قناة R3 — عائق موثق بتاريخ 2026-12-05) + سابقه (دفعة 22 إغلاق مراجعة R1 بتاريخ 2026-12-05 ودفعة 21 دخان R1 ودفعة 20 بتاريخه الصحيح 2026-12-04 ودفعة 19 بتاريخه المصحح في السلسلة) + صف M2 محدث",
-          "دفعة 23" in first and first.startswith("> **آخر تحديث:** 2026-12-05")
-          and second.startswith("> **سابقًا (1):** 2026-12-05") and "دفعة 22" in second
+    check("T-R9 STATE.md: رأس الدفعة الحالية (دفعة 24 — إعادة تقييم استراتيجية اختيار النموذج — ADR-0024) + سابقه (دفعة 23 قناة R3 بتاريخ 2026-12-05 ودفعة 22 إغلاق مراجعة R1 ودفعة 21 دخان R1 ودفعة 20 بتاريخه الصحيح 2026-12-04 ودفعة 19 بتاريخه المصحح في السلسلة) + صف M2 محدث",
+          "دفعة 24" in first and first.startswith("> **آخر تحديث:** 2026-12-05")
+          and second.startswith("> **سابقًا (1):** 2026-12-05") and "دفعة 23" in second
           and any(("**دفعة 20" in ln and "2026-12-04" in ln) for ln in state.splitlines()[:5])
           and any(("**دفعة 19" in ln and "2026-12-04" in ln) for ln in state.splitlines()[:6])
           and "m2-selection-methodology-v2.md" in state
           and "مستبعدة من الترشح النشط" in state and "مستبعد من الترشح النشط" in state)
 
     road = read(ROAD)
-    check("T-R10 MASTER_ROADMAP محدث (v2.12.0 + دفعة 23 قناة R3 + دفعة 22 إغلاق مراجعة R1 + دفعة 21 دخان R1 + دفعة 20 + بوابة G-M2/D-5 بالترتيب الإلزامي + صف M2 بالبوابات المصححة)",
-          "v2.12.0" in road and "دفعة 23" in road and "دفعة 22" in road and "دفعة 21" in road and "دفعة 20" in road and "دفعة 19" in road
+    check("T-R10 MASTER_ROADMAP محدث (v2.13.0 + دفعة 24 إعادة تقييم الاستراتيجية + دفعة 23 قناة R3 + دفعة 22 إغلاق مراجعة R1 + دفعة 21 دخان R1 + دفعة 20 + بوابة G-M2/D-5 بالترتيب الإلزامي + صف M2 بالبوابات المصححة)",
+          "v2.13.0" in road and "دفعة 24" in road and "دفعة 23" in road and "دفعة 22" in road and "دفعة 21" in road and "دفعة 20" in road and "دفعة 19" in road
           and road.find("سرعة ← تكلفة ← دقة ← سلامة ← قابلية تحسين") != -1
           and "m2-selection-methodology-v2.md" in road)
 

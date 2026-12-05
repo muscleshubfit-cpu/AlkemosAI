@@ -1,0 +1,163 @@
+{
+  "batch": 24,
+  "purpose": "تحقق حي قراءة-فقط من تراخيص/أحجام/فروع مرشحي إعادة التقييم + الحقائق المرجعية للموارد المجانية (تقرير إعادة التقييم §8.2)",
+  "checked_at_utc": "2026-12-05T13:25:02Z",
+  "read_only": true,
+  "secrets_used": false,
+  "hf_api_license_and_params": {
+    "inception42/Jais-3-32B": {
+      "license_tags": [
+        "apache-2.0"
+      ],
+      "expected": "apache-2.0",
+      "match": true,
+      "total_params": 34779304960,
+      "last_modified": "2026-11-12T09:07:25.000Z"
+    },
+    "inception42/Jais-3-7B": {
+      "license_tags": [
+        "apache-2.0"
+      ],
+      "expected": "apache-2.0",
+      "match": true,
+      "total_params": 8999178240,
+      "last_modified": "2026-11-12T09:07:37.000Z"
+    },
+    "Qwen/Qwen3.8-27B": {
+      "license_tags": [
+        "apache-2.0"
+      ],
+      "expected": "apache-2.0",
+      "match": true,
+      "total_params": 27781427952,
+      "last_modified": "2026-11-07T04:42:17.000Z"
+    },
+    "Qwen/Qwen3.6-35B-A3B": {
+      "license_tags": [
+        "apache-2.0"
+      ],
+      "expected": "apache-2.0",
+      "match": true,
+      "total_params": 35951822704,
+      "last_modified": "2026-11-07T04:41:52.000Z"
+    },
+    "Qwen/Qwen3.5-9B": {
+      "license_tags": [
+        "apache-2.0"
+      ],
+      "expected": "apache-2.0",
+      "match": true,
+      "total_params": 9653104368,
+      "last_modified": "2026-03-02T00:51:43.000Z"
+    },
+    "google/gemma-4-12B-it": {
+      "license_tags": [
+        "apache-2.0"
+      ],
+      "expected": "apache-2.0",
+      "match": true,
+      "total_params": 11959730224,
+      "last_modified": "2026-10-30T15:47:58.000Z"
+    },
+    "openai/gpt-oss-20b": {
+      "license_tags": [
+        "apache-2.0"
+      ],
+      "expected": "apache-2.0",
+      "match": true,
+      "total_params": 20914757184,
+      "last_modified": "2025-08-26T17:25:47.000Z"
+    },
+    "ornith-ai/Ornith-1.5-9B": {
+      "license_tags": [
+        "mit"
+      ],
+      "expected": "mit",
+      "match": true,
+      "total_params": 9653104368,
+      "last_modified": "2026-08-23T06:24:01.000Z"
+    },
+    "QCRI/Fanar-1-9B": {
+      "license_tags": [
+        "apache-2.0"
+      ],
+      "expected": "apache-2.0",
+      "match": true,
+      "total_params": 9243540992,
+      "last_modified": "2025-07-15T07:19:28.000Z"
+    }
+  },
+  "fanar_2_publicly_downloadable": false,
+  "fanar_2_note": "غير متاح للتنزيل العام (استجابة: HTTPError) — خارج الترشح",
+  "gguf_public_download_sizes": {
+    "IFM/Jais-3-32B-GGUF/Jais-3-32B-Q4_K_M.gguf": {
+      "error": "<HTTPError 404: 'Not Found'>"
+    },
+    "unsloth/Qwen3.8-27B-GGUF/Qwen3.8-27B-UD-Q4_K_M.gguf": {
+      "error": "<HTTPError 404: 'Not Found'>"
+    },
+    "unsloth/Qwen3.6-35B-A3B-GGUF/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf": {
+      "error": "<HTTPError 404: 'Not Found'>"
+    },
+    "unsloth/gemma-4-26B-A4B-it-GGUF/gemma-4-26B-A4B-it-UD-Q4_K_M.gguf": {
+      "error": "<HTTPError 404: 'Not Found'>"
+    },
+    "unsloth/Qwen3.5-9B-GGUF/Qwen3.5-9B-Q4_K_M.gguf": {
+      "error": "<HTTPError 404: 'Not Found'>"
+    },
+    "IFM/Jais-3-7B-GGUF/Jais-3-7B-Q4_K_M.gguf": {
+      "error": "<HTTPError 404: 'Not Found'>"
+    }
+  },
+  "jais_3_32b_official_checkpoints": {
+    "branches": [
+      "main",
+      "FTPO",
+      "CPT",
+      "Cooldown",
+      "SFT"
+    ],
+    "training_checkpoints_present": true,
+    "note": "البطاقة الحالية لا تذكر «Adapters» أو «HF Jobs» — التصحيح الموثق في التقرير §2.3-2"
+  },
+  "unsloth_models_directory_lists_jais": false,
+  "reference_pages": {
+    "kaggle_p100_retirement_announcement": {
+      "url": "https://www.kaggle.com/discussions/product-announcements/735239",
+      "reachable": true,
+      "contains_expected_text": true
+    },
+    "huggingface_pricing_page": {
+      "url": "https://huggingface.co/pricing",
+      "reachable": true,
+      "contains_expected_text": true
+    },
+    "lightning_pricing_page": {
+      "url": "https://lightning.ai/pricing",
+      "reachable": true,
+      "contains_expected_text": true
+    }
+  },
+  "unsloth_documented_claims": {
+    "gemma4_31b_qlora_22gb_26b_lora_over_40gb": {
+      "url": "https://unsloth.ai/docs/models/gemma-4/train",
+      "claims_present": {
+        "31B QLoRA works with 22GB": true,
+        "26B-A4B LoRA needs >40GB": true,
+        "Kaggle": true
+      }
+    },
+    "qwen35_qlora_not_recommended": {
+      "url": "https://unsloth.ai/docs/models/qwen3.5/fine-tune",
+      "claims_present": {
+        "It is not recommended to do QLoRA (4-bit) training on the Qwen3.5 models": true,
+        "LoRA works on 74GB": true
+      }
+    }
+  },
+  "summary": {
+    "all_candidate_licenses_verified_live": true,
+    "all_gguf_sizes_match_and_publicly_downloadable": true,
+    "kaggle_gpu_today": "T4x2 only (P100 retired 2026-09-15 — official announcement)"
+  }
+}

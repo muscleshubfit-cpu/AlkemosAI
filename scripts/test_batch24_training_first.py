@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""اختبارات دفعة 24 — إعادة تقييم استراتيجية اختيار النموذج: التدريب أولًا والتشغيل مؤجل (ADR-0024).
+
+القانون الحاكم (أمر المالك — القرار الاستراتيجي الملزم 2026-12-05): اختيار نموذج قوي
+قابل للتدريب والتخصيص والتطوير بموارد مجانية بالكامل الآن — لا استبعاد لبطء CPU —
+التقديم للمستخدمين مؤجل حتى ميزانية بنية GPU (باب D-13) — لا تدفّق مالي إطلاقًا.
+
+B24-T01 التقرير الشامل موجود في مجلد جديد داخل docs/ ويغطي الأقسام الثمانية المطلوبة
+        بأمر المالك (المراجعة · المقارنة · التراخيص · الموارد المجانية وحدودها ·
+        خطة التدريب المرحلية · النموذج المختار + البديل · الأدلة والمصادر · الخطوة التالية).
+B24-T02 التوصية = أساس واحد + بديل واحد موثقان (Jais-3-32B + Qwen3.8-27B) مع التزامن
+        المقيس المبرر (M2P-01 ‏3/3 + M2P-10 ‏1·1·1) — ولا توصية بنموذج صغير لسهولة CPU.
+B24-T03 سجل التحقق الحي موجود وناجح كاملًا (تراخيص/أحجام/فروع) بتاريخ 2026-12-05
+        ومولده بأداة معلنة (scripts/verify_batch24_evidence.py).
+B24-T04 ADR-0024 موجود ومفهرس في DECISIONS + المنهجية v3 حاكمة بالبوابات الخمس الجديدة
+        (ترخيص ← قابلية تدريب مجاني ← جودة مقيسة ← عربية ← تطوير) وv1/v2 باقيان بلا حذف.
+B24-T05 لا تدريب مختلق: صفر ملفات أدلة canary-* أو training-* قبل التنفيذ الفعلي —
+        والتقرير يوسم قابلية التدريب [مشتق/موثق] مشروطة بـCanary (لا ادعاء إثبات).
+B24-T06 تجميد مسار السرعة موثق بلا حذف أدلة: مصفوفة v4 + أدلة R1 الخمسة + تقارير
+        الدفعات كلها باقية — ولا أدلة دخان سرعة جديدة بعد دفعة 21 (لا r1-speed-smoke-*
+        لغير النموذجين الموثقين).
+B24-T07 تمييز مستويات التدريب موثق في التقرير (تدريب من الصفر / Full FT / LoRA / QLoRA)
+        + نص قانون «رفع الأوزان إلى HF ليس تدريبًا».
+B24-T08 STATE/ROADMAP/DECISIONS/PLAN محدثة (دفعة 24 · v2.13.0 · ADR-0024 مفهرس
+        + تحديث D-5) — وسجل المصادر §23 موجود.
+B24-T09 لا أسرار في كل ملفات الدفعة (R-35).
+B24-T10 لا ادعاء اجتياز بوابات التقديم المؤجلة (G-S2/G-S3) في وثائق الدفعة.
+
+قراءة-فقط — بلا شبكة · بلا نموذج · بلا تدريب · بلا أسرار.
+"""
+import glob
+import json
+import os
+import re
+import sys
+
+SCRIPTS = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(SCRIPTS, "..")
+DIR = os.path.join(ROOT, "docs", "11-training-first-reselection")
+REPORT = os.path.join(DIR, "reselection-report-v1.md")
+README = os.path.join(DIR, "README.md")
+EVID = os.path.join(DIR, "verification-evidence-2026-12-05.json")
+ADR = os.path.join(ROOT, "decisions", "ADR", "ADR-0024-training-first-base-model-strategy.md")
+METH3 = os.path.join(ROOT, "docs", "02-models", "m2-selection-methodology-v3.md")
+METH2 = os.path.join(ROOT, "docs", "02-models", "m2-selection-methodology-v2.md")
+CMP4 = os.path.join(ROOT, "docs", "02-models", "model-comparison-v4.md")
+DEC = os.path.join(ROOT, "DECISIONS.md")
+STATE = os.path.join(ROOT, "STATE.md")
+ROAD = os.path.join(ROOT, "MASTER_ROADMAP.md")
+PLAN = os.path.join(ROOT, "PLAN.md")
+SLOG = os.path.join(ROOT, "references", "sources-log.md")
+RES = os.path.join(ROOT, "evaluation", "results", "m2")
+
+PASS, FAIL = [], []
+
+
+def check(name, ok):
+    (PASS if ok else FAIL).append(name)
+    print(f"[{'PASS' if ok else 'FAIL'}] {name}", flush=True)
+
+
+def read(p):
+    with open(p, encoding="utf-8") as f:
+        return f.read()
+
+
+def t01_report_covers_required_sections():
+    if not os.path.exists(REPORT):
+        check("B24-T01 التقرير الشامل موجود في مجلد docs/ جديد ويغطي الأقسام الثمانية المطلوبة", False)
+        return
+    r = read(REPORT)
+    ok = all(s in r for s in (
+        "## 1. القرار الاستراتيجي وما يغيّره",            # قرار + ضوابط
+        "## 2. نتائج مراجعة النماذج السابقة",               # مراجعة النتائج السابقة
+        "## 3. المقارنة تحت البوابات الجديدة",              # مقارنة المرشحين
+        "## 4. التراخيص وشروط الاستخدام",                   # التراخيص وشروطها
+        "## 5. الموارد المجانية المتاحة وحدودها",           # الموارد المجانية وحدودها
+        "## 6. خطة التدريب والتطوير المرحلية",              # خطة التدريب المرحلية
+        "## 7. التوصية النهائية",                           # النموذج المختار + البديل
+        "## 8. الأدلة والمصادر والاختبارات الفعلية",         # الأدلة والمصادر
+        "## 9. الخطوة التنفيذية التالية",                    # الخطوة التالية (Canary)
+        "بطارية عينة-36 + 14 مجسًا",                        # مراجعة الاختبارات السابقة بلا تكرار
+        "مصفوفة الأبعاد الآلية v4",                          # ربط الأدلة القائمة
+    )) and os.path.exists(README)
+    check("B24-T01 التقرير الشامل موجود في مجلد جديد (docs/11-training-first-reselection) + فهرس README + الأقسام الثمانية المطلوبة كاملة (المراجعة · المقارنة · التراخيص · الموارد · الخطة · التوصية · الأدلة · الخطوة التالية)", bool(ok))
+
+
+def t02_recommendation_one_base_one_backup():
+    r = read(REPORT) if os.path.exists(REPORT) else ""
+    ok = ("الأساس الموصى به: **Jais-3-32B**" in r
+          and "البديل الاحتياطي: **Qwen3.8-27B**" in r
+          and "M2P-01" in r and "1·1·1" in r and "3/3" in r
+          and "لا يُرشح غير مقيس" in r
+          and "مرفوض بأمر المالك وبالأدلة" in r)
+    check("B24-T02 التوصية = أساس واحد (Jais-3-32B) + بديل واحد (Qwen3.8-27B) بمبررات مقيسة (M2P-01 ‏3/3 · M2P-10 ‏1·1·1) — والصغار مستبعدون بأمر المالك وبالأدلة لا بالراحة", bool(ok))
+
+
+def t03_live_evidence_log():
+    if not os.path.exists(EVID):
+        check("B24-T03 سجل التحقق الحي موجود وناجح كاملًا (تراخيص/أحجام/فروع — 2026-12-05)", False)
+        return
+    d = json.loads(read(EVID))
+    lic_ok = d.get("summary", {}).get("all_candidate_licenses_verified_live") is True
+    size_ok = d.get("summary", {}).get("all_gguf_sizes_match_and_publicly_downloadable") is True
+    branches = d.get("jais_3_32b_official_checkpoints", {}).get("training_checkpoints_present") is True
+    dated = d.get("checked_at_utc", "").startswith("2026-12-05")
+    tool = os.path.exists(os.path.join(SCRIPTS, "verify_batch24_evidence.py"))
+    check("B24-T03 سجل التحقق الحي ملتزم وناجح كاملًا (تراخيص كل المرشحين + أحجام GGUF العلنية + فروع نقاط تحقق الناشر) بتاريخ 2026-12-05 ومولّده أداة معلنة",
+          bool(lic_ok and size_ok and branches and dated and tool))
+
+
+def t04_adr_and_methodology_v3():
+    ok = os.path.exists(ADR) and os.path.exists(METH3) and os.path.exists(METH2)
+    if ok:
+        a = read(ADR)
+        m3 = read(METH3)
+        dec = read(DEC)
+        ok = ("التدريب أولًا" in a and "يُجمَّد" in a
+              and "G-L الترخيص" in m3 and "G-T قابلية التدريب المجاني" in m3
+              and "G-A الجودة المقيسة" in m3 and "بوابات مرحلة الإطلاق المؤجلة" in m3
+              and m3.find("G-L الترخيص") < m3.find("G-T قابلية التدريب المجاني") < m3.find("G-A الجودة المقيسة")
+              and "ADR-0024" in dec)
+    check("B24-T04 ADR-0024 موجود ومفهرس في DECISIONS + المنهجية v3 حاكمة بالترتيب الجديد (ترخيص ← قابلية تدريب مجاني ← جودة مقيسة ← عربية ← تطوير) وv2 محفوظة سجلًا تاريخيًا", bool(ok))
+
+
+def t05_no_fabricated_training_evidence():
+    canary = sorted(glob.glob(os.path.join(RES, "**", "canary*"), recursive=True)
+                    + glob.glob(os.path.join(RES, "**", "*training*"), recursive=True))
+    r = read(REPORT) if os.path.exists(REPORT) else ""
+    conditional = ("يثبتها حصريًا «تجربة استطاعة» (Canary)" in r or "الإثبات النهائي Canary" in r or "بشرط Canary" in r)
+    honest = "لم تُنفذ أي تجربة تدريب في هذه الدفعة" in r
+    check("B24-T05 لا تدريب مختلق: صفر ملفات أدلة canary/training قبل التنفيذ الفعلي + التقرير يوسم قابلية التدريب [مشتق/موثق] مشروطة بCanary ويعلن أن لا تجربة تدريب نُفذت في الدفعة", not canary and conditional and honest)
+
+
+def t06_freeze_without_deletion():
+    keep = [os.path.join(RES, "compare", f"m2-dimension-matrix-v{n}.json") for n in (1, 2, 3, 4)]
+    keep += [os.path.join(RES, "r1-speed-smoke-Qwen3.5-9B-Q4_K_M.json"),
+             os.path.join(RES, "r1-speed-smoke-Jais-3-7B-Q4_K_M.json"),
+             os.path.join(RES, "kaggle-run-evidence-jais-3-32b-r8.json")]
+    missing = [p for p in keep if not os.path.exists(p)]
+    r1_files = sorted(glob.glob(os.path.join(RES, "r1-speed-smoke-*")))
+    only_two = len(r1_files) == 2
+    r = read(REPORT) if os.path.exists(REPORT) else ""
+    freeze_doc = "مجمّدة إجرائيًا" in r and "محفوظة نافذة مرجعًا" in r
+    check("B24-T06 تجميد مسار السرعة موثق بلا حذف أدلة (مصفوفات v1–v4 + أدلة R1 الخمسة + أدلة الجلسات باقية) ولا أدلة دخان سرعة جديدة بعد دفعة 21", not missing and only_two and freeze_doc)
+
+
+def t07_training_levels_distinction():
+    r = read(REPORT) if os.path.exists(REPORT) else ""
+    ok = all(s in r for s in (
+        "تدريب من الصفر (Pretraining)",
+        "Fine-tuning كامل المعاملات (Full FT)",
+        "LoRA (bf16)",
+        "QLoRA (4-bit NF4)",
+        "رفع الأوزان إلى Hugging Face ليس تدريبًا",
+    ))
+    check("B24-T07 تمييز مستويات التدريم موثق (من الصفر / Full FT / LoRA / QLoRA) + نص قانون «رفع الأوزان إلى HF ليس تدريبًا»", bool(ok))
+
+
+def t08_governance_updated():
+    st = read(STATE) if os.path.exists(STATE) else ""
+    rd = read(ROAD) if os.path.exists(ROAD) else ""
+    pl = read(PLAN) if os.path.exists(PLAN) else ""
+    sl = read(SLOG) if os.path.exists(SLOG) else ""
+    first = st.splitlines()[0] if st else ""
+    ok = ("دفعة 24" in first and first.startswith("> **آخر تحديث:** 2026-12-05")
+          and "v2.13.0" in rd and "دفعة 24" in rd
+          and "ADR-0024" in dec_read()
+          and "docs/11-training-first-reselection/reselection-report-v1.md" in pl
+          and "## 23. تحقق دفعة 24" in sl)
+    check("B24-T08 الحوكمة محدثة: STATE (دفعة 24) + ROADMAP ‏(v2.13.0) + DECISIONS (ADR-0024 مفهرس + D-5 محدث) + PLAN (مسار م محدث) + sources-log §23", bool(ok))
+
+
+def dec_read():
+    return read(DEC) if os.path.exists(DEC) else ""
+
+
+def t09_no_secrets():
+    pat = re.compile(r"(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|"
+                     r"sk-[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,})")
+    files = [REPORT, README, EVID, ADR, METH3] + sorted(glob.glob(os.path.join(DIR, "*")))
+    files = [f for f in files if os.path.isfile(f) and f.endswith((".md", ".json"))]
+    files.append(os.path.abspath(__file__))
+    ok = all(not pat.search(read(f)) for f in set(files) if os.path.exists(f))
+    check("B24-T09 لا أسرار في وثائق الدفعة ولا الاختبار (R-35)", ok)
+
+
+def t10_no_serving_gate_claims():
+    docs = []
+    for p in (REPORT, METH3, ADR):
+        if os.path.exists(p):
+            docs.append(read(p))
+    text = "\n".join(docs)
+    phrases = ("اجتاز G-S2", "اجتاز G-S3", "اجتياز G-S2", "اجتياز G-S3")
+    ok = True
+    for m in re.finditer("|".join(phrases), text):
+        before = text[max(0, m.start() - 60):m.start()]
+        if "لا" not in before and "بلا" not in before and "مؤجل" not in before:
+            ok = False
+    deferred = "بوابات مرحلة الإطلاق" in text and "مؤجل" in text
+    check("B24-T10 لا ادعاء اجتياز بوابات التقديم المؤجلة (G-S2/G-S3) في وثائق الدفعة — التقديم مؤجل بنيويًا حتى ميزانية GPU (D-13)", ok and deferred)
+
+
+def main():
+    print("== دفعة 24: اختبارات إعادة تقييم استراتيجية اختيار النموذج — التدريب أولًا (قراءة-فقط) ==")
+    for t in (t01_report_covers_required_sections, t02_recommendation_one_base_one_backup,
+              t03_live_evidence_log, t04_adr_and_methodology_v3, t05_no_fabricated_training_evidence,
+              t06_freeze_without_deletion, t07_training_levels_distinction,
+              t08_governance_updated, t09_no_secrets, t10_no_serving_gate_claims):
+        try:
+            t()
+        except Exception as e:  # فشل الاستثناء = فشل الفحص
+            import traceback
+            traceback.print_exc()
+            FAIL.append(f"{t.__name__}: استثناء {e!r}")
+            print(f"[FAIL] {t.__name__} raised {e!r}", flush=True)
+    print(f"\n== الخلاصة: {len(PASS)} PASS · {len(FAIL)} FAIL ==")
+    sys.exit(1 if FAIL else 0)
+
+
+if __name__ == "__main__":
+    main()
