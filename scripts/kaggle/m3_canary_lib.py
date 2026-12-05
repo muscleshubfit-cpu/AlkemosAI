@@ -169,3 +169,45 @@ def evaluate_criteria(vram_peak_per_gpu_gb=None, vram_cap_gb=14.0,
 def utc_now():
     import time
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+# ------------------------------------- قالب المحادثة مع حقن حقل التفكير عند الرفض
+# (دفعة 26 — إصلاح علّة التشغيل الفعلي 47533207225: جلسة Kaggle فشلت بعد تنزيل
+# ~69.6GB لأن معالج الرفض كان يلتقط ValueError حصرًا، بينما transformers 5.x
+# يرفع رفض قالب التفكير الإلزامي بصنف jinja2.exceptions.TemplateError — فلم
+# يشتغل الحقن أصلًا. العلة كانت كامنة لأن الميكانيكا المحلية جرت على Qwen2.5
+# الذي لا يرفض رسائل assistant بلا حقل تفكير فلم يمشي مسار الالتقاط أبدًا.)
+
+MISSING_THINKING_MARKER = "missing a thinking field"
+
+
+def apply_chat_template_pair(tok, msgs_full, msgs_prompt,
+                             ensure_thinking_fields_fn, normalize_fn,
+                             add_generation_prompt=True,
+                             missing_marker=MISSING_THINKING_MARKER):
+    """ترجمة زوج (كامل/موجِّه) لسجل تدريب عبر قالب المحادثة مع حقن حقل التفكير عند الرفض.
+
+    قوالب التفكير الإلزامي (Jais-3 وأمثالها) ترفض رسائل assistant التاريخية بلا
+    حقل تفكير، والرفض يصل بأصناف استثناء مختلفة باختلاف الإطار: llama.cpp يرفع
+    ValueError، وtransformers 5.x يرفع jinja2.exceptions.TemplateError من داخل
+    raise_exception في القالب ذاته. لذلك العلامة النصية هي العقد المستقر
+    (فحص v2.1 رقم 8 — دفعة 15): أي استثناء تحمل رسالته العلامة يعالَج بحقن
+    think="" في رسائل assistant التاريخية وإعادة محاولة واحدة، وكل خطأ آخر
+    يُعاد رفعه فاشلًا مغلقًا (لا ابتلاع أخطاء ولا نجاح زائف — قانون المستودع).
+
+    tok: كائن يملك apply_chat_template · ensure_thinking_fields_fn/normalize_fn:
+    دوال مصدر الحقيقة الواحد من m2_run_battery (تُمرر وسيطًا لتبقى هذه المكتبة
+    صرفة بلا اعتماديات ثقيلة) · يعيد (ids_كامل, ids_موجِّه) بعد التوحيد."""
+    try:
+        full = normalize_fn(tok.apply_chat_template(msgs_full, tokenize=True))
+        prompt = normalize_fn(tok.apply_chat_template(
+            msgs_prompt, tokenize=True, add_generation_prompt=add_generation_prompt))
+    except Exception as e:
+        if missing_marker not in str(e):
+            raise
+        full = normalize_fn(tok.apply_chat_template(
+            ensure_thinking_fields_fn(msgs_full), tokenize=True))
+        prompt = normalize_fn(tok.apply_chat_template(
+            ensure_thinking_fields_fn(msgs_prompt), tokenize=True,
+            add_generation_prompt=add_generation_prompt))
+    return full, prompt

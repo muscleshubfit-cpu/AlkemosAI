@@ -329,24 +329,18 @@ try:
     })
 
     # توكنة: قالب المحادثة نفسه + أقنعة الخسارة على جزء الإجابة حصرًا
+    # (دفعة 26 — الترجمة عبر mlib.apply_chat_template_pair: حقن حقل التفكير عند
+    # رفض القالب بأي صنف استثناء — علّة التشغيل 47533207225 كان معالجها يلتقط
+    # ValueError حصرًا وtransformers 5.x يرفع TemplateError ففشلت الجلسة بعد
+    # تنزيل ~69.6GB. المصدر واحد في المكتبة الصرفة يخدم النواة والاختبار معًا.)
     def tokenize_record(rec):
         msgs = [{"role": "system", "content": SYSTEM_PROMPT}] + \
                [{"role": t["role"], "content": t["content"]} for t in rec["messages"]]
-        try:
-            full = normalize_template_ids(tok.apply_chat_template(msgs, tokenize=True))
-            prompt_msgs = [{"role": "system", "content": SYSTEM_PROMPT}] + \
-                          [{"role": t["role"], "content": t["content"]}
-                           for t in rec["messages"][:-1]]
-            prompt = normalize_template_ids(tok.apply_chat_template(
-                prompt_msgs, tokenize=True, add_generation_prompt=True))
-        except ValueError as e:
-            if "thinking field" not in str(e):
-                raise
-            msgs = ensure_thinking_fields(msgs)
-            full = normalize_template_ids(tok.apply_chat_template(msgs, tokenize=True))
-            prompt = normalize_template_ids(tok.apply_chat_template(
-                ensure_thinking_fields(prompt_msgs), tokenize=True,
-                add_generation_prompt=True))
+        prompt_msgs = [{"role": "system", "content": SYSTEM_PROMPT}] + \
+                      [{"role": t["role"], "content": t["content"]}
+                       for t in rec["messages"][:-1]]
+        full, prompt = mlib.apply_chat_template_pair(
+            tok, msgs, prompt_msgs, ensure_thinking_fields, normalize_template_ids)
         if full[:len(prompt)] != prompt:
             return None
         ids, labels = full[:CTX], [-100] * min(len(prompt), CTX) + \

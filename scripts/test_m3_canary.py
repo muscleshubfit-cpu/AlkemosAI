@@ -27,6 +27,13 @@ M3C-T09 إصلاح خطأ التحقق الفارغ (دفعة 25): summarize_che
 M3C-T10 لا أسرار في كل ملفات الدفعة (R-35) — القيم السرية تصل عبر
         بيئة السير حصرًا (أسماء الأسرار فقط في النصوص).
 
+M3C-T11 إصلاح علّة التشغيل الفعلي 47533207225 (دفعة 26): رفض قالب التفكير
+        الإلزامي يُلتقط بأي صنف استثناء — transformers 5.x يرفع
+        jinja2.exceptions.TemplateError لا ValueError فلم يشتغل الحقن فشلت
+        الجلسة بعد تنزيل ~69.6GB — المعالج الموحد في المكتبة الصرفة يحقن
+        think="" ويعيد المحاولة مرة واحدة عند العلامة النصية حصرًا، وكل خطأ
+        آخر يُعاد رفعه فاشلًا مغلقًا، وقناة transformers في العدّاء بنفس العقد.
+
 قراءة-فقط · بلا شبكة · بلا GPU · بلا تدريب · بلا أسرار.
 """
 import json
@@ -39,7 +46,7 @@ ROOT = os.path.join(SCRIPTS, "..")
 sys.path.insert(0, SCRIPTS)
 sys.path.insert(0, os.path.join(SCRIPTS, "kaggle"))
 
-KERNEL = os.path.join(SCRIPTS, "kaggle", "m3_canary_jais32b.py")
+KERNEL = os.path.join(SCRIPTS, "kaggle", "m3_canary_jais32b.py")  # noqa: E402
 COORD = os.path.join(SCRIPTS, "kaggle", "m3_canary_push_run.py")
 LIB = os.path.join(SCRIPTS, "kaggle", "m3_canary_lib.py")
 WF = os.path.join(ROOT, ".github", "workflows", "m3-canary-jais32b.yml")
@@ -214,15 +221,28 @@ def t08_no_fabricated_evidence():
         check("M3C-T08 (قبل التشغيل) لا أدلة canary مختلقة في evaluation/results/m3 — الدليل لا يُنشأ إلا بتنفيذ فعلي", bool(ok))
     else:
         d = json.loads(read(os.path.join(RES_M3, "canary-jais-32b-qlora-t4x2-r1.json")))
-        crit = d.get("criteria", {})
-        five = all(k in crit for k in (
-            "A_vram_peak_per_gpu_within_14gb", "B_zero_oom",
-            "C_loss_declined_clearly", "D_zero_nan_inf", "E_save_and_resume"))
         has_run = os.path.exists(os.path.join(RES_M3, "kaggle-run-evidence.json"))
-        measured = d.get("stages", {}).get("training", {})
-        numbers = bool(measured.get("done_opt_steps") and measured.get("loss"))
-        ok = five and has_run and numbers and isinstance(d.get("overall_pass"), bool)
-        check("M3C-T08 (بعد التشغيل) دليل canary ملتزم: معايير §9 الخمسة كاملة + دليل جلسة Kaggle + أرقام تدريب مقيسة + حكم منطقي", bool(ok))
+        failed = bool(d.get("failure"))
+        if failed:
+            # دليل جزئي من جلسة فاشلة (قانون عدم فقد المراحل — دفعة 26): يجب أن
+            # يوثق الفشل نصًا + دليل جلسة Kaggle + ألا يدّعي معايير نجاح أو أرقام
+            # تدريب لم تقس (لا ادعاء نجاح من دليل جزئي — لا اختلاق بالعكس أيضًا)
+            crit_keys = d.get("criteria", {})
+            measured = d.get("stages", {}).get("training", {})
+            ok = (has_run and isinstance(d.get("failure"), str)
+                  and d["failure"].strip()  # الفشل موثق نصًا (أي علة فعلية)
+                  and not crit_keys and not measured
+                  and "overall_pass" not in d)
+            check("M3C-T08 (جلسة فاشلة) دليل جزئي ملتزم بأمانة: الفشل موثق نصًا + دليل جلسة Kaggle موجود + لا ادعاء معايير نجاح ولا أرقام تدريب لم تقس", bool(ok))
+        else:
+            crit = d.get("criteria", {})
+            five = all(k in crit for k in (
+                "A_vram_peak_per_gpu_within_14gb", "B_zero_oom",
+                "C_loss_declined_clearly", "D_zero_nan_inf", "E_save_and_resume"))
+            measured = d.get("stages", {}).get("training", {})
+            numbers = bool(measured.get("done_opt_steps") and measured.get("loss"))
+            ok = five and has_run and numbers and isinstance(d.get("overall_pass"), bool)
+            check("M3C-T08 (بعد التشغيل) دليل canary ملتزم: معايير §9 الخمسة كاملة + دليل جلسة Kaggle + أرقام تدريب مقيسة + حكم منطقي", bool(ok))
 
 
 def t09_validator_vacuous_pass_regression():
@@ -269,13 +289,140 @@ def t10_no_secrets():
     check("M3C-T10 لا أسرار في ملفات الدفعة (R-35) — الأسرار تصل عبر بيئة السير مع تمويهها فقط", bool(ok))
 
 
+def t11_template_rejection_fallback():
+    """M3C-T11 — إصلاح علّة التشغيل 47533207225 (دفعة 26): جلسة Kaggle فشلت عند
+    توكنة بيانات التدريب لأن معالج رفض القالب كان يلتقط ValueError حصرًا بينما
+    transformers 5.x يرفع jinja2.exceptions.TemplateError. الفحص سلوكي على
+    الدالة الصرفة الموحدة (محاكي أمين لسلوك transformers 5.x المُثبت في سجل
+    التشغيل الفعلي) + ساكن على النواة وقناة transformers في العدّاء."""
+    from jinja2.exceptions import TemplateError  # نفس صنف transformers 5.x الحقيقي
+    import m3_canary_lib as mlib
+
+    THINKING = ("think", "reasoning", "reasoning_content", "think_fast", "think_faster")
+    REJECT = ("Assistant message is missing a thinking field. Provide one of: "
+              "think, reasoning, reasoning_content, think_fast, think_faster.")
+
+    class FakeTok:
+        """محاكي القالب الإلزامي: يرفض رسائل assistant بلا حقل تفكير بنفس رسالة
+        transformers 5.x، ويصيّر معرفات حتمية (كل رسالة: طول النص، وassistant
+        يُغلَّف بـ[90، 91] كغلاف التفكير، وموجّه التوليد [90، 91]) — بخاصية
+        البادئة كما في القوالب الحقيقية."""
+        def __init__(self, exc_cls):
+            self.exc_cls = exc_cls
+            self.rejected = {"full": 0, "prompt": 0}
+
+        def apply_chat_template(self, msgs, tokenize=True, **kw):
+            for m in msgs:
+                if m.get("role") == "assistant" and not any(k in m for k in THINKING):
+                    self.rejected["prompt" if kw.get("add_generation_prompt") else "full"] += 1
+                    raise self.exc_cls(REJECT)
+            out = []
+            for m in msgs:
+                if m.get("role") == "assistant":
+                    out.extend([90, 91])          # غلاف التفكير قبل المحتوى — خاصية البادئة
+                out.append(len(str(m.get("content", ""))))
+            if kw.get("add_generation_prompt"):
+                out.extend([90, 91])
+            return out
+
+    def _ensure(messages):
+        out = []
+        for m in messages:
+            m2 = dict(m)
+            if m2.get("role") == "assistant" and not any(k in m2 for k in THINKING):
+                m2["think"] = ""
+            out.append(m2)
+        return out
+
+    def _norm(x):
+        return list(x)
+
+    SYSTEM, U1, A1, U2, A2 = "نظام", "سؤال أول", "جواب أول", "سؤال ثان", "جواب ثان"
+    msgs = [{"role": "system", "content": SYSTEM},
+            {"role": "user", "content": U1}, {"role": "assistant", "content": A1},
+            {"role": "user", "content": U2}, {"role": "assistant", "content": A2}]
+    prompt_msgs = msgs[:-1]
+
+    # 1) المسار السلوكي الحقيقي: صنف TemplateError (transformers 5.x) — الحقن يعمل.
+    # ملاحظة دقيقة: الرفض الأول يقع في ترجمة (الكامل) فلا تصل ترجمة (الموجّه) في
+    # المحاولة الأولى أصلًا — إعادة المحاولة الواحدة تُصيّر الاثنين بالحقن (لذلك
+    # رفض prompt=0 هو السلوك الصحيح — prompt_msgs جزء من msgs فلا يرفض ما لم يرفض الكامل)
+    tok = FakeTok(TemplateError)
+    full, prompt = mlib.apply_chat_template_pair(tok, msgs, prompt_msgs,
+                                                 _ensure, _norm)
+    expected_full = [4, 8, 90, 91, 8, 8, 90, 91, 8]   # النظام+س1+غلاف ج1+س2+غلاف ج2
+    expected_prompt = [4, 8, 90, 91, 8, 8, 90, 91]    # نفسه + موجه التوليد
+    ok = (tok.rejected == {"full": 1, "prompt": 0}      # رفض واحد ثم نجاح الحقن
+          and full == expected_full and prompt == expected_prompt
+          and full[:len(prompt)] == prompt             # خاصية البادئة محفوظة
+          and prompt[-2:] == [90, 91])                 # موجه التوليد في النهاية
+    # المدخلات الأصلية بلا تغيير (لا حقن جانبي): msgs الأصلية ما زالت بلا حقل تفكير
+    ok = ok and not any(k in m for m in msgs for k in THINKING)
+
+    # 2) حتمية العقد عبر الأصناف: صنف مخصص غير معروف أيضًا يُعالج بالعلامة النصية
+    class VendorTemplateError(Exception):
+        pass
+    tok2 = FakeTok(VendorTemplateError)
+    full2, prompt2 = mlib.apply_chat_template_pair(tok2, msgs, prompt_msgs,
+                                                   _ensure, _norm)
+    ok = ok and tok2.rejected == {"full": 1, "prompt": 0} \
+        and full2 == expected_full and prompt2 == expected_prompt
+
+    # 3) فشل مغلق: خطأ بلا العلامة يُعاد رفعه كما هو (لا ابتلاع ولا محاولة)
+    class Boom(RuntimeError):
+        pass
+    class BoomTok(FakeTok):
+        def apply_chat_template(self, msgs, tokenize=True, **kw):
+            raise Boom("disk error unrelated to template")
+    try:
+        mlib.apply_chat_template_pair(BoomTok(TemplateError), msgs, prompt_msgs,
+                                      _ensure, _norm)
+        raised_other = False
+    except Boom:
+        raised_other = True
+    ok = ok and raised_other
+
+    # 4) فشل مغلق: خطأ بالعلامة لكن بلا رسائل assistant لحقنها — إعادة المحاولة
+    #    ترفع من جديد (لا نجاح زائف ولا حلقة لا نهائية)
+    user_only = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": U1}]
+    class GhostTok(FakeTok):
+        """يرفض حتى بلا assistant (علة أخرى تحمل العلامة نفسها) — الحقن لا يصلحها"""
+        def apply_chat_template(self, msgs, tokenize=True, **kw):
+            raise TemplateError(REJECT)
+    try:
+        mlib.apply_chat_template_pair(GhostTok(TemplateError), user_only, user_only,
+                                      _ensure, _norm)
+        ghost_propagated = False
+    except TemplateError:
+        ghost_propagated = True
+    ok = ok and ghost_propagated
+
+    # 5) ساكن — النواة تستخدم الدالة الموحدة ولا يبقى فيها التقاط ValueError:
+    k = read(KERNEL)
+    ok = ok and "mlib.apply_chat_template_pair" in k and "except ValueError" not in k
+
+    # 6) ساكن — قناة transformers في العدّاء بنفس العقد (توسيع الصنف + العلامة)،
+    #    وقناة gguf كما هي (llama.cpp يرفع ValueError فعلاً — بلا مساس)
+    b = read(os.path.join(SCRIPTS, "m2_run_battery.py"))
+    tc = b.split("class TransformersChannel")[1].split("class GGUFChannel")[0]
+    ok = ok and "except Exception as e:" in tc \
+        and "THINKING_FIELD_MISSING not in str(e)" in tc \
+        and "except ValueError" not in tc \
+        and "except ValueError" in b.split("class GGUFChannel")[1].split("class ZaiChannel")[0]
+
+    check("M3C-T11 إصلاح علّة التشغيل 47533207225: رفض قالب التفكير الإلزامي يُلتقط بأي صنف استثناء "
+          "(TemplateError من transformers 5.x وأصناف المورّدين) بالعلامة النصية حصرًا — حقن واحد "
+          "وإعادة محاولة واحدة وبادئة محفوظة ومدخلات بلا مساس، وكل خطأ آخر يُعاد رفعه فاشلًا مغلقًا، "
+          "والنواة وقناة transformers على العقد الموحد وgguf بلا مساس", bool(ok))
+
+
 def main():
-    print("== دفعة 25: اختبارات تجربة الاستطاعة Canary — العدة والدليل (قراءة-فقط) ==")
+    print("== دفعة 26: اختبارات تجربة الاستطاعة Canary — العدة والدليل (قراءة-فقط) ==")
     for t in (t01_files_exist, t02_guard_profile, t03_kernel_spec_compliance,
               t04_strict_data_separation, t05_lib_pure_functions,
               t06_coordinator_fail_closed, t07_transformers_channel_and_filters,
               t08_no_fabricated_evidence, t09_validator_vacuous_pass_regression,
-              t10_no_secrets):
+              t10_no_secrets, t11_template_rejection_fallback):
         try:
             t()
         except Exception as e:  # فشل الاستثناء = فشل الفحص

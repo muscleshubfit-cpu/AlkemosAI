@@ -465,9 +465,14 @@ class TransformersChannel:
         try:
             ids = tok.apply_chat_template(messages, add_generation_prompt=True,
                                           tokenize=True, return_tensors="pt")
-        except ValueError as e:
+        except Exception as e:
             # نفس معالجة قناة gguf: قوالب التفكير الإلزامي (Jais-3) ترفض رسائل
-            # assistant تاريخية بلا حقل تفكير — حقن think="" وإعادة محاولة واحدة
+            # assistant تاريخية بلا حقل تفكير — حقن think="" وإعادة محاولة واحدة.
+            # دفعة 26 — صنف الالتقاط توسّع عن ValueError: transformers 5.x يرفع
+            # رفض القالب بصنف jinja2.exceptions.TemplateError (أثبتته جلسة Kaggle
+            # الفعلية run 47533207225 — فشل بعد تنزيل ~69.6GB لأن الالتقاط كان
+            # ValueError حصرًا). العلامة النصية هي العقد المستقر (فحص v2.1 رقم 8)
+            # وكل خطأ آخر يُعاد رفعه فاشلًا مغلقًا — لا ابتلاع أخطاء.
             if THINKING_FIELD_MISSING not in str(e):
                 raise
             patched = ensure_thinking_fields(messages)
