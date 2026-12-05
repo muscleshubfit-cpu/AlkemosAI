@@ -1,0 +1,115 @@
+# سير المرحلة R1 — دخان سرعة فئة ≤12B (تشغيل يدوي — عدّاء CPU مجاني)
+##
+# القواعد (SECURITY §8.6 النمط المعتمد):
+#   - تشغيل يدوي فقط (workflow_dispatch) — لا جدولة ولا دفع/PR.
+#   - بلا أي أسرار إطلاقًا: نموذج عام من HF يُنزَّل قراءة-فقط بلا توكن (R-35).
+#   - عدّاء GHA CPU = مكان قياس مؤقت لا بيئة تقديم (المنهجية v2.1 §2/§4-R1 — U-15):
+#     أرقامه صالحة للفرز والاستبعاد أحادي الاتجاه والمقارنة النسبية على القناة نفسها
+#     حصرًا، ونجاح الدخان عليه ليس إثباتًا لسرعة تقديم إنتاجية — الإثبات R3 على
+#     بيئة تقديم حية ببث تدفقي.
+#   - المستودع عام → عدّاء ubuntu-latest مجاني بلا بطاقة ائتمان (D-11: صفر GPU/صفر التزام).
+#   - الأدلة تُرفع artifact (90 يومًا) وتُطبع كاملة في السجل (قانون عدم فقد المراحل —
+#     دفعة 15) — والالتزام التوثيقي يجري بموجة واحدة لاحقة بعد جمع النتائج.
+#   - فشل التشغيل يخفق البناء (فشل مغلق لا صمت — بلا نتائج صامتة ناقصة).
+#
+# (دفعة 21 — R1) الأصلان الثابتان حصرًا:
+#   evaluation/m2/m2-speed-smoke-v1.jsonl          — 5 مطالبات أحادية الدور × 256 توكنًا
+#   evaluation/m2/m2-speed-smoke-multiturn-v1.jsonl — محادثتان × 10 أدوار (تاريخ حتمي ينمو)
+# حد الفرز الحاكم (لا يُعدل هنا): ≥ 5.27 توكن/ث (المنهجية v2.1 G-S1).
+
+name: "M2 — R1 دخان سرعة فئة ≤12B (يدوي)"
+
+on:
+  workflow_dispatch:
+    inputs:
+      model_alias:
+        description: "وسم النموذج في الأدلة (مثل Jais-3-7B-Q4_K_M)"
+        required: true
+      hf_file_url:
+        description: "رابط ملف GGUF الكامل من HF (عام — apache-2.0/MIT حصرًا)"
+        required: true
+      n_ctx:
+        description: "سياق (افتراضي 4096 — موحد مع بروتوكول البطارية)"
+        required: false
+        default: "4096"
+      wall_cap_min:
+        description: "سقف زمن القياس بالدقائق لكل نموذج (المنهجية §4-R1: ≤30)"
+        required: false
+        default: "30"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: m2-r1-${{ inputs.model_alias }}
+  cancel-in-progress: false
+
+jobs:
+  r1-speed-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: Checkout (قراءة-فقط للمستودع)
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install llama-cpp-python (CPU wheel — نفس مصدر سير البطارية)
+        run: |
+          pip install --quiet cmake
+          pip install --quiet --no-cache-dir --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu llama-cpp-python
+          python -c "import llama_cpp; print('llama-cpp-python', llama_cpp.__version__, 'OK')"
+
+      - name: Verify live license before download (فشل مغلق — لا روابط غير مقيسة)
+        run: |
+          set -euo pipefail
+          REPO_PATH="${{ inputs.hf_file_url }}"
+          REPO_PATH="${REPO_PATH#https://huggingface.co/}"
+          REPO_PATH="${REPO_PATH%%/resolve/*}"
+          echo "verifying license tag of HF repo: $REPO_PATH"
+          LIC=$(curl -sS --retry 3 --max-time 30 "https://huggingface.co/api/models/${REPO_PATH}" \
+                | python3 -c "import json,sys; d=json.load(sys.stdin); print(' '.join(t for t in d.get('tags',[]) if 'license' in t))")
+          echo "license tags: $LIC"
+          case "$LIC" in
+            *apache-2.0*|*mit*) echo "license OK (ADR-0011)" ;;
+            *) echo "::error::ترخيص غير معتمد ($LIC) — إيقاف فشلًا مغلقًا (ADR-0011/ADR-0022)"; exit 1 ;;
+          esac
+
+      - name: Download GGUF (عام، بلا توكن — استئناف عند الانقطاع)
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/m2models
+          curl -sS -L --retry 4 --retry-delay 5 -C - -o "/tmp/m2models/model.gguf" "${{ inputs.hf_file_url }}"
+          ls -lh /tmp/m2models/model.gguf
+
+      - name: Run R1 speed smoke (الأصلان الثابتان — سقف 30 دقيقة)
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/r1out
+          python3 scripts/m2_r1_speed_smoke.py \
+            --model /tmp/m2models/model.gguf \
+            --alias "${{ inputs.model_alias }}" \
+            --channel-label "gha-cpu-runner (ubuntu-latest — مكان قياس مؤقت لا بيئة تقديم — المنهجية §4-R1)" \
+            --n-ctx "${{ inputs.n_ctx }}" \
+            --wall-cap-min "${{ inputs.wall_cap_min }}" \
+            --out-dir /tmp/r1out
+
+      - name: Print evidence to log (قانون عدم فقد المراحل)
+        if: always()
+        run: |
+          if ls /tmp/r1out/r1-speed-smoke-*.json >/dev/null 2>&1; then
+            cat /tmp/r1out/r1-speed-smoke-*.json
+          else
+            echo "no evidence file produced (runner failed before writing)"
+          fi
+
+      - name: Upload evidence artifact (if:always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: r1-speed-smoke-${{ inputs.model_alias }}
+          path: /tmp/r1out/
+          retention-days: 90
