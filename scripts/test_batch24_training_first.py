@@ -164,12 +164,16 @@ def t08_governance_updated():
     pl = read(PLAN) if os.path.exists(PLAN) else ""
     sl = read(SLOG) if os.path.exists(SLOG) else ""
     first = st.splitlines()[0] if st else ""
-    ok = ("دفعة 24" in first and first.startswith("> **آخر تحديث:** 2026-12-05")
-          and "v2.13.0" in rd and "دفعة 24" in rd
-          and "ADR-0024" in dec_read()
+    second = st.splitlines()[1] if st else ""
+    # (دفعة 25) الرأس الحالي صار دفعة 25 (ADR-0025 + عدة Canary + ميكانيكا محلية)
+    # وترويسة دفعة 24 محفوظة سطر «سابقًا (1)» ثانيًا — السلسلة التاريخية قائمة
+    ok = ("دفعة 25" in first and first.startswith("> **آخر تحديث:** 2026-12-05")
+          and "دفعة 24" in second and second.startswith("> **سابقًا (1):** 2026-12-05")
+          and "v2.14.0" in rd and "دفعة 25" in rd and "دفعة 24" in rd
+          and "ADR-0024" in dec_read() and "ADR-0025" in dec_read()
           and "docs/11-training-first-reselection/reselection-report-v1.md" in pl
-          and "## 23. تحقق دفعة 24" in sl)
-    check("B24-T08 الحوكمة محدثة: STATE (دفعة 24) + ROADMAP ‏(v2.13.0) + DECISIONS (ADR-0024 مفهرس + D-5 محدث) + PLAN (مسار م محدث) + sources-log §23", bool(ok))
+          and "## 23. تحقق دفعة 24" in sl and "## 24. تحقق دفعة 25" in sl)
+    check("B24-T08 الحوكمة محدثة: STATE (الرأس دفعة 25 + سابقًا دفعة 24) + ROADMAP ‏(v2.14.0 بدفعتين 25/24) + DECISIONS (ADR-0024 + ADR-0025 مفهرسان + D-5 محدث) + PLAN (مسار م محدث) + sources-log §23 و‌24", bool(ok))
 
 
 def dec_read():

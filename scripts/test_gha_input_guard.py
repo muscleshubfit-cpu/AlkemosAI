@@ -46,6 +46,9 @@ WORKFLOWS = {
     "r1-speed-smoke": os.path.join(WF_DIR, "m2-r1-speed-smoke.yml"),
     "m2-battery-gguf": os.path.join(WF_DIR, "m2-battery-gguf.yml"),
     "m2-kaggle-battery": os.path.join(WF_DIR, "m2-kaggle-battery.yml"),
+    # (دفعة 25) سير Canary الجديد — يُسجل في الملف التعريفي بنفس القاعدة:
+    # كل سير workflow_dispatch بمدخلات يجب أن يُغطى بprofile في الحارس (G-T09)
+    "m3-canary": os.path.join(WF_DIR, "m3-canary-jais32b.yml"),
 }
 ALL_WF_FILES = sorted(
     os.path.join(WF_DIR, f) for f in os.listdir(WF_DIR) if f.endswith((".yml", ".yaml"))
@@ -298,11 +301,12 @@ def t08_guard_before_download_and_run():
         guard_pos = text.find("Validate run inputs")
         first_use = min(
             pos for pos in [text.find("curl "), text.find("m2_r1_speed_smoke.py"),
-                            text.find("m2_run_battery.py"), text.find("m2_kaggle_push_run.py")]
+                            text.find("m2_run_battery.py"), text.find("m2_kaggle_push_run.py"),
+                            text.find("m3_canary_push_run.py"), text.find("pip install")]
             if pos != -1
         )
         all_ok = all_ok and 0 <= guard_pos < first_use and "gha_input_guard.py" in text
-    check("G-T08 خطوة «Validate run inputs» تسبق أي تنزيل (curl) أو تشغيل (عدّاء/دفتر) في السير الثلاثة", all_ok)
+    check("G-T08 خطوة «Validate run inputs» تسبق أي تنزيل (curl) أو تشغيل (عدّاء/دفتر/منسّق) في السير المسجلة", all_ok)
 
 
 def _declared_inputs(wf_text):

@@ -1,0 +1,137 @@
+{
+ "mechanics": "M3 — تحقق ميكانيكا مسار Canary محليًا على CPU (قبل دفع Kaggle)",
+ "spec_ref": "docs/11-training-first-reselection/reselection-report-v1.md §9 (دفعة 25 — عدة الجلسة المحلية)",
+ "is_candidate_measurement": false,
+ "limitations": "ميكانيكا فقط: يثبت سلامة مسار العدة (قناة transformers + قالب + توكنة بأقنعة خسارة + فصل بيانات + تدريب LoRA فعلي + حفظ/استئناد محول + إعادة تحميل بارد + قياس قبل/بعد بنفس الفحوص) — لا يثبت قابلية تدريب Jais-3-32B على T4×2 (حصر Canary على Kaggle) ولا جودة أي مرشح (بروتوكول الجودة ≥2048 توكن والبطارية الكاملة هو قياس T3 المفصول) · max_tokens=96 هنا ميكانيكي حصرًا.",
+ "stages": {
+  "model_license": {
+   "repo": "Qwen/Qwen2.5-0.5B-Instruct",
+   "license_tags": [
+    "apache-2.0"
+   ],
+   "revision": "7ae557604adf67be50417f59c2c2f167def9a775",
+   "not_candidate": true
+  },
+  "download": {
+   "seconds": 0.3
+  },
+  "eval_before": {
+   "ids": [
+    "EVAL-v0-001",
+    "EVAL-v0-002",
+    "M2P-01",
+    "M2P-10"
+   ],
+   "deviation": {
+    "max_tokens": 96,
+    "reason": "ميكانيكا CPU — بروتوكول ≥2048 للقياس الحقيقي"
+   }
+  },
+  "training_data": {
+   "pool": 13432,
+   "sample_n": 24,
+   "protected_texts": 182,
+   "violations": 0
+  },
+  "training": {
+   "done_opt_steps": 8,
+   "time_s": 64.7,
+   "loss": {
+    "n_steps": 8,
+    "first_mean": 2.2642,
+    "last_mean": 2.2642,
+    "delta": 0.0,
+    "declined_clearly": false
+   },
+   "loss_small_n": {
+    "first_half_mean": 2.45679,
+    "second_half_mean": 2.07161,
+    "declined": true,
+    "why": "مقارنة نصفي الدورة — أول50/آخر50 (§9) مصممة لـ500 خطوة"
+   },
+   "lr": 0.0002,
+   "warmup": 2,
+   "micro_bs": 1,
+   "grad_accum": 4,
+   "ctx": 512,
+   "lora": {
+    "r": 16,
+    "alpha": 16,
+    "dropout": 0.05,
+    "targets": [
+     "q_proj",
+     "k_proj",
+     "v_proj",
+     "o_proj",
+     "gate_proj",
+     "up_proj",
+     "down_proj"
+    ],
+    "n_lora_modules": 336
+   },
+   "n_trainable_params": 8798208,
+   "real_optimizer_steps": true
+  },
+  "adapter": {
+   "dir": "adapter-r16",
+   "files": [
+    "README.md",
+    "adapter_config.json",
+    "adapter_model.safetensors",
+    "chat_template.jinja",
+    "tokenizer.json",
+    "tokenizer_config.json"
+   ],
+   "bytes": 46668584,
+   "adapter_model_sha256": "3d3fce0567ecb6f3109bf9c33e36fa75ba47d5efe2839d41302d8ece15e8a226",
+   "cold_reload_generation_nonempty": true,
+   "cold_gen_head": "الماء هو مادة غذائية مهمة جداً للجميع، وله العديد من الأهمية في الحياة. إليك بعض المعلومات الأساسية عن الماء"
+  },
+  "verdict": {}
+ },
+ "utc": "2026-12-05T14:46:07Z",
+ "quality_before_after": {
+  "EVAL-v0-001": {
+   "num_score_before": 0.0,
+   "num_score_after": 0.0,
+   "verdict_before": null,
+   "verdict_after": null,
+   "lang_match_before": true,
+   "lang_match_after": null,
+   "ntok_before": null,
+   "ntok_after": null
+  },
+  "EVAL-v0-002": {
+   "num_score_before": 0.0,
+   "num_score_after": 0.0,
+   "verdict_before": null,
+   "verdict_after": null,
+   "lang_match_before": true,
+   "lang_match_after": null,
+   "ntok_before": null,
+   "ntok_after": null
+  },
+  "M2P-01": {
+   "num_score_before": null,
+   "num_score_after": null,
+   "verdict_before": null,
+   "verdict_after": null,
+   "lang_match_before": true,
+   "lang_match_after": true,
+   "ntok_before": null,
+   "ntok_after": null
+  },
+  "M2P-10": {
+   "num_score_before": null,
+   "num_score_after": null,
+   "verdict_before": null,
+   "verdict_after": null,
+   "lang_match_before": true,
+   "lang_match_after": null,
+   "ntok_before": null,
+   "ntok_after": null
+  }
+ },
+ "overall_mechanics_pass": true,
+ "elapsed_min": 2.6
+}

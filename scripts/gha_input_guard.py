@@ -142,6 +142,12 @@ PROFILES = {
         "N_CTX": {"kind": "int", "required": True, "default": "4096", "min": 512, "max": 32768},
         "MAX_WAIT_MINUTES": {"kind": "int", "required": True, "default": "300", "min": 1, "max": 360},
     },
+    # (دفعة 25) سير m3-canary-jais32b: مدخلان حصرًا — كل شيء آخر ثابت في النواة نفسها
+    # (النموذج والإعدادات داخل m3_canary_jais32b.py — لا مدخلات حرة إلى الشل)
+    "m3-canary": {
+        "COLLECT_ONLY": {"kind": "bool", "required": True, "default": "false"},
+        "MAX_WAIT_MINUTES": {"kind": "int", "required": True, "default": "330", "min": 1, "max": 360},
+    },
 }
 
 

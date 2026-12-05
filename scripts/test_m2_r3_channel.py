@@ -109,9 +109,12 @@ def t05_state_and_roadmap_document_batch23():
     st = read(STATE)
     rd = read(ROAD)
     first = st.splitlines()[0] if st else ""
-    ok = ("دفعة 24" in first and "2026-12-05" in first
-          and "v2.13.0" in rd and "دفعة 24" in rd and "دفعة 23" in rd)
-    check("R3C-T05 STATE والخريطة (v2.13.0) توثقان دفعة 24 (إعادة تقييم الاستراتيجية — R3 مجمّد بADR-0024) ودفعة 23 (عائق قناة R3 الأصلي) — التوثيق الصادق محفوظ", bool(ok))
+    second = st.splitlines()[1] if st else ""
+    # (دفعة 25) الرأس الحالي دفعة 25 وترويسة دفعة 24 محفوظة سطر «سابقًا» ثانيًا — السلسلة قائمة
+    ok = ("دفعة 25" in first and "2026-12-05" in first
+          and "دفعة 24" in second
+          and "v2.14.0" in rd and "دفعة 25" in rd and "دفعة 24" in rd and "دفعة 23" in rd)
+    check("R3C-T05 STATE والخريطة (v2.14.0) توثقان دفعة 25 (اعتماد D-5 — ADR-0025) وسابقتها دفعة 24 (إعادة تقييم الاستراتيجية — R3 مجمّد بADR-0024) ودفعة 23 (عائق قناة R3 الأصلي) — التوثيق الصادق محفوظ", bool(ok))
 
 
 def t06_model_live_verification_matches_r1():

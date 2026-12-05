@@ -1,7 +1,7 @@
 {
   "batch": 24,
   "purpose": "تحقق حي قراءة-فقط من تراخيص/أحجام/فروع مرشحي إعادة التقييم + الحقائق المرجعية للموارد المجانية (تقرير إعادة التقييم §8.2)",
-  "checked_at_utc": "2026-12-05T13:25:02Z",
+  "checked_at_utc": "2026-12-05T14:23:19Z",
   "read_only": true,
   "secrets_used": false,
   "hf_api_license_and_params": {
@@ -91,22 +91,46 @@
   "fanar_2_note": "غير متاح للتنزيل العام (استجابة: HTTPError) — خارج الترشح",
   "gguf_public_download_sizes": {
     "IFM/Jais-3-32B-GGUF/Jais-3-32B-Q4_K_M.gguf": {
-      "error": "<HTTPError 404: 'Not Found'>"
+      "http_status": 302,
+      "publicly_downloadable": true,
+      "x_linked_size": 21075786688,
+      "expected_bytes": 21075786688,
+      "match": true
     },
     "unsloth/Qwen3.8-27B-GGUF/Qwen3.8-27B-UD-Q4_K_M.gguf": {
-      "error": "<HTTPError 404: 'Not Found'>"
+      "http_status": 302,
+      "publicly_downloadable": true,
+      "x_linked_size": 16564259744,
+      "expected_bytes": 16564259744,
+      "match": true
     },
     "unsloth/Qwen3.6-35B-A3B-GGUF/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf": {
-      "error": "<HTTPError 404: 'Not Found'>"
+      "http_status": 302,
+      "publicly_downloadable": true,
+      "x_linked_size": 22134528992,
+      "expected_bytes": 22134528992,
+      "match": true
     },
     "unsloth/gemma-4-26B-A4B-it-GGUF/gemma-4-26B-A4B-it-UD-Q4_K_M.gguf": {
-      "error": "<HTTPError 404: 'Not Found'>"
+      "http_status": 302,
+      "publicly_downloadable": true,
+      "x_linked_size": 16947541728,
+      "expected_bytes": 16947541728,
+      "match": true
     },
     "unsloth/Qwen3.5-9B-GGUF/Qwen3.5-9B-Q4_K_M.gguf": {
-      "error": "<HTTPError 404: 'Not Found'>"
+      "http_status": 302,
+      "publicly_downloadable": true,
+      "x_linked_size": 5680522464,
+      "expected_bytes": 5680522464,
+      "match": true
     },
     "IFM/Jais-3-7B-GGUF/Jais-3-7B-Q4_K_M.gguf": {
-      "error": "<HTTPError 404: 'Not Found'>"
+      "http_status": 302,
+      "publicly_downloadable": true,
+      "x_linked_size": 5592226016,
+      "expected_bytes": 5592226016,
+      "match": true
     }
   },
   "jais_3_32b_official_checkpoints": {
@@ -157,7 +181,14 @@
   },
   "summary": {
     "all_candidate_licenses_verified_live": true,
+    "license_checks_expected": 9,
+    "license_checks_received": 9,
+    "license_check_failures": [],
+    "gguf_checks_expected": 6,
+    "gguf_checks_received": 6,
+    "gguf_check_failures": [],
     "all_gguf_sizes_match_and_publicly_downloadable": true,
-    "kaggle_gpu_today": "T4x2 only (P100 retired 2026-09-15 — official announcement)"
+    "kaggle_gpu_today": "T4x2 only (P100 retired 2026-09-15 — official announcement)",
+    "fail_closed_note": "عدم استلام أي فحص = فشل صريح (لا نجاح زائف بنتائج فارغة — إصلاح دفعة 25)"
   }
 }

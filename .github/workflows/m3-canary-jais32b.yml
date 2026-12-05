@@ -1,0 +1,200 @@
+# سير M3 — تجربة الاستطاعة (Canary) لJais-3-32B على Kaggle T4×2 — تشغيل يدوي (دفعة 25)
+##
+# القواعد (نمط SECURITY §8.6 المعتمد — مطابق لقانون m2-kaggle-battery وinfra-connectivity-check):
+#   - تشغيل يدوي فقط (workflow_dispatch) — لا جدولة ولا مشغلات دفع/PR.
+#   - نواة Canary نفسها بلا أسرار إطلاقًا (R-35): المستودع يُستنسخ عامًا بلا توكن
+#     والنموذج عام من HF بلا توكن — النواة تعمل على Kaggle كأي جلسة يدوية.
+#   - الاعتماد الوحيد: سر KAGGLE_KEY (KGAT) عبر متغير KAGGLE_API_TOKEN (مُموَّه في
+#     السجلات) لدفع/مراقبة/جمع النواة — وسر HF_TOKEN (مُموَّه) لرفع المحول المحفوظ
+#     إلى مستودع الأوزان Alkemos/alkemosai-weights (الساق الأولى — ADR-0009) بعد
+#     اكتمال النواة: رفع الأوزان تخزين وتوزيع لا تدريب (ADR-0024 — تمييز ملزم).
+#   - المدخلات تصل الشل حصرًا عبر env: ثم تُقتبس "$VAR" — ولا استبدال قالبي
+#     داخل نصوص run إطلاقًا (دفعة 22 — حقن أوامر الشل) — وخطوة تحقق إلزامية
+#     فاشلة-مغلقة (scripts/gha_input_guard.py --profile m3-canary) قبل أي دفع.
+#   - قانون عدم فقد المراحل: النواة تكتب دليلها تدريجيًا؛ السير يرفع المخرجات
+#     if:always ويلتزم الأدلة الصغيرة في المستودع حتى عند فشل النواة، والبوابة
+#     الختامية تُبقي البناء أحمر عند أي فشل (لا إخفاق مخفي).
+#   - أوزان المحول (كبيرة) لا تُلحق بالمستودع (لا ملفات ضخمة في git): تُرفع إلى
+#     مستودع الأوزان على HF حصرًا ويُوثق مرجعها — الأدلة النصية فقط تُلتزم في
+#     evaluation/results/m3/.
+#   - لا تدريب كامل من هذا السير (Canary فقط — ADR-0024 §9) ولا مساس بإنتاج
+#     Alkemos (D-11 · R-41 · R-35).
+
+name: "M3 — تجربة استطاعة Canary لJais-3-32B على Kaggle (يدوي)"
+
+on:
+  workflow_dispatch:
+    inputs:
+      collect_only:
+        description: "بلا دفع — مراقبة آخر نسخة وجمع مخرجاتها (لجمع نواة تجاوزت سقف الانتظار)"
+        required: false
+        default: false
+        type: boolean
+      max_wait_minutes:
+        description: "سقف مراقبة النواة بالدقائق (افتراضي 330 — الحد 360)"
+        required: false
+        default: "330"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: m3-canary-jais32b
+  cancel-in-progress: false
+
+jobs:
+  canary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 375
+    steps:
+      - name: Checkout (قراءة-فقط للمستودع)
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate run inputs (فشل مغلق — قبل أي دفع أو استهلاك)
+        env:
+          COLLECT_ONLY: ${{ inputs.collect_only }}
+          MAX_WAIT_MINUTES: ${{ inputs.max_wait_minutes }}
+        run: |
+          set -euo pipefail
+          python3 scripts/gha_input_guard.py --profile m3-canary
+
+      - name: Install kaggle CLI (+six) وhuggingface_hub (لرفع المحول لاحقًا)
+        run: |
+          pip install --quiet kaggle six huggingface_hub
+          python -c "import kaggle, six; print('kaggle CLI OK')"
+
+      - name: Pre-flight tests (فحص العدة قبل استهلاك أي حصة GPU)
+        run: |
+          python3 scripts/test_m3_canary.py
+          python3 scripts/test_batch24_training_first.py 2>&1 | tail -3
+
+      - name: Run canary kernel on Kaggle (دفع/مراقبة/جمع)
+        id: kernel
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_KEY }}
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          COLLECT_ONLY: ${{ inputs.collect_only }}
+          MAX_WAIT_MINUTES: ${{ inputs.max_wait_minutes }}
+        continue-on-error: true
+        run: |
+          # القاعدة: القيم السرية لا تُطبع أبدًا — تُستخدم عبر عملاء رسميين فقط
+          # وأي ظهور عرضي يظهر مموهًا (add-mask أدناه — نفس دفاع السير القائم).
+          echo "::add-mask::${KAGGLE_API_TOKEN}"
+          echo "::add-mask::${KAGGLE_USERNAME}"
+          set -euo pipefail
+          COLLECT_FLAG=""
+          if [ "$COLLECT_ONLY" = "true" ]; then COLLECT_FLAG="--collect-only"; fi
+          python3 scripts/kaggle/m3_canary_push_run.py \
+            --kaggle-user "${KAGGLE_USERNAME}" \
+            --download-dir /tmp/kernel-out \
+            $COLLECT_FLAG \
+            --max-wait-minutes "$MAX_WAIT_MINUTES"
+
+      - name: Upload adapter to HF weights repo (الساق الأولى — ADR-0009)
+        if: always() && steps.kernel.outcome != 'skipped'
+        id: hfupload
+        continue-on-error: true
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          echo "::add-mask::${HF_TOKEN}"
+          set -euo pipefail
+          ADAPTER_DIR="/tmp/kernel-out/canary-out/adapter-r16"
+          if [ ! -f "$ADAPTER_DIR/adapter_model.safetensors" ]; then
+            echo "::warning::لا محول محفوظ في مخرجات النواة (انظر خطوة kernel) — لا رفع"
+            exit 0
+          fi
+          python3 - <<'PY'
+          import json, os
+          from huggingface_hub import HfApi
+          token = os.environ["HF_TOKEN"]
+          api = HfApi(token=token)
+          api.upload_folder(
+              repo_id="Alkemos/alkemosai-weights",
+              repo_type="model",
+              folder_path="/tmp/kernel-out/canary-out/adapter-r16",
+              path_in_repo="canary-jais-3-32b-qlora-r16-r1",
+              commit_message="canary r1: LoRA adapter for Jais-3-32B (QLoRA NF4, r=16) — training evidence: evaluation/results/m3/canary-jais-32b-qlora-t4x2-r1.json",
+          )
+          info = {"hf_repo": "Alkemos/alkemosai-weights",
+                  "path_in_repo": "canary-jais-3-32b-qlora-r16-r1",
+                  "adapter_files": sorted(os.listdir("/tmp/kernel-out/canary-out/adapter-r16")),
+                  "utc_utc": __import__("time").strftime("%Y-%m-%dT%H:%M:%SZ", __import__("time").gmtime())}
+          with open("/tmp/kernel-out/hf-upload.json", "w", encoding="utf-8") as f:
+              json.dump(info, f, ensure_ascii=False, indent=1)
+          print("رفع المحول: ", json.dumps(info, ensure_ascii=False))
+          PY
+
+      - name: Commit canary evidence (if:always — المنجز يُحفظ حتى عند فشل النواة)
+        if: always() && steps.kernel.outcome != 'skipped'
+        env:
+          KERNEL_OUTCOME: ${{ steps.kernel.outcome }}
+          HF_OUTCOME: ${{ steps.hfupload.outcome }}
+        run: |
+          set -euo pipefail
+          # اجمع الأدلة النصية من مخرجات النواة (الأوزان لا تُلحق بgit — مرجع HF فقط)
+          OUT=evaluation/results/m3
+          mkdir -p "$OUT/before" "$OUT/after"
+          if [ -d /tmp/kernel-out ]; then
+            find /tmp/kernel-out/canary-out -maxdepth 1 -type f \( -name 'canary-*.json' -o -name 'canary-training-log.jsonl' \) -print0 | while IFS= read -r -d '' f; do cp "$f" "$OUT/"; done
+            for side in before after; do
+              if [ -d "/tmp/kernel-out/canary-out/$side" ]; then
+                cp /tmp/kernel-out/canary-out/$side/*.jsonl "$OUT/$side/" 2>/dev/null || true
+                cp /tmp/kernel-out/canary-out/$side/*-summary.json "$OUT/$side/" 2>/dev/null || true
+              fi
+            done
+            for f in /tmp/kernel-out/kaggle-run-evidence.json /tmp/kernel-out/hf-upload.json /tmp/kernel-out/canary-out/adapter-r16/adapter_config.json; do
+              [ -f "$f" ] && cp "$f" "$OUT/" || true
+            done
+          fi
+          files=("$OUT"/canary-jais-32b-qlora-t4x2-r1.json)
+          if [ ! -f "${files[0]}" ]; then
+            echo "::warning::لا دليل canary نُزّل (انظر خطوة kernel) — لا التزام"
+            exit 0
+          fi
+          git config user.name "alkemosai-m3-canary-runner"
+          git config user.email "runner@alkemosai.local"
+          git add "$OUT"
+          if ! git diff --cached --quiet; then
+            git commit -m "train(M3 آلي — قناة Kaggle): أدلة تجربة الاستطاعة Canary لJais-3-32B — QLoRA NF4 r=16 على T4×2 (معايير §9 الخمسة + قياس قبل/بعد على EVAL-v0-001/002 + M2P-01/M2P-10 + محول محفوظ بمستودع الأوزان — سير m3-canary-jais32b، بلا أسرار)"
+          fi
+          for i in 1 2 3 4 5; do
+            git pull --rebase origin main && git push && break
+            echo "push conflict — retry $i"; sleep 20
+          done
+
+      - name: Upload artifacts (if:always — الأدلة النصية تُرفع مهما كان المآل)
+        if: always() && steps.kernel.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: m3-canary-jais32b-${{ github.run_number }}
+          path: |
+            /tmp/kernel-out
+            !/tmp/kernel-out/_kernel
+            !/tmp/kernel-out/canary-out/adapter-r16
+            !/tmp/kernel-out/canary-out/ckpt-mid-step150
+            !/tmp/kernel-out/canary-out.zip
+          retention-days: 90
+          if-no-files-found: warn
+
+      - name: Outcome gate (فشل النواة يُبقي البناء أحمر — لا إخفاق مخفي)
+        if: always()
+        env:
+          KERNEL_OUTCOME: ${{ steps.kernel.outcome }}
+          HF_OUTCOME: ${{ steps.hfupload.outcome }}
+        run: |
+          set -euo pipefail
+          echo "kernel_outcome=${KERNEL_OUTCOME} · hf_upload_outcome=${HF_OUTCOME}"
+          if [ "$KERNEL_OUTCOME" = "failure" ]; then
+            echo "::error::فشلت خطوة نواة Canary على Kaggle (خطأ نواة أو سقف انتظار) — الأدلة المنجزة (إن نُزّلت) ملتزمة والأدلة مرفوعة؛ راجع سجل الخطوة وسجل النواة على Kaggle. إن كان السبب سقف الانتظار والنواة تعمل: أعِد التشغيل بcollect_only=true"
+            exit 1
+          fi
+          if [ "$HF_OUTCOME" = "failure" ]; then
+            echo "::error::فشل رفع المحول إلى مستودع الأوزان (HF_TOKEN) — المحول موجود في مخرجات النواة/artifact؛ أعد تشغيل رفعه يدويًا أو أعِد تشغيل collect_only"
+            exit 1
+          fi

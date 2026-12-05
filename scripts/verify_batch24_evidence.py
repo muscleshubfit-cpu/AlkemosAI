@@ -36,10 +36,63 @@ def head(url, timeout=25):
         return dict(r.headers)
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """لا تتبع تحويل CDN — رأس x-linked-size يظهر في استجابة HF الأولى (302/307)
+    ويضيع بعد التحويل (دفعة 25: urllib كان يتبع التحويل فيقرأ رؤوس CDN النهائية
+    حيث لا x-linked-size — فشل الفحص الصامت الذي كشفه الإصلاح الفاشل-المغلق)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def head_nofollow(url, timeout=25):
+    """HEAD بلا تتبع التحويل: يعيد (رؤوس HTTPMessage، رمز الحالة) — 302/307 هي
+    استجابة HF الأصلية وعليها x-linked-size، و200 تعني وصولًا مباشرًا.
+    (البقاء على HTTPMessage نفسه — دالة get() فيه غير حساسة لحالة الأحرف، خلاف
+    dict() الذي ضيّع X-Linked-Size بأحرف مختلفة عن x-linked-size — دفعة 25)."""
+    opener = urllib.request.build_opener(_NoRedirect)
+    req = urllib.request.Request(url, headers=UA, method="HEAD")
+    try:
+        with opener.open(req, timeout=timeout) as r:
+            return r.headers, r.status
+    except urllib.error.HTTPError as e:
+        return (e.headers or {}), e.code
+
+
 def fetch_text(url, timeout=30):
     req = urllib.request.Request(url, headers=UA)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read().decode("utf-8", errors="ignore")
+
+
+def summarize_checks(api_results, gguf_results,
+                     expected_models_n, expected_ggufs_n):
+    """حسم فاشل-مغلق (إصلاح دفعة 25): كل فحص متوقع يجب أن يكون موجودًا وأن يطابق.
+
+    العيب المُصلَح: كان الحسم القديم
+        ``all(v.get("match") for v in api_results.values() if "match" in v)``
+    يستثني بنود الأخطاء من التعميم، فإذا فشلت **كل** الفحوص (شبكة مقطوعة مثلًا)
+    صارت المجموعة فارغة و``all()`` على الفارغ = True — أي **نجاح زائف بنتائج
+    فارغة**. القاعدة بعد الإصلاح: العدد المستقبَل يجب أن يساوي العدد المتوقع،
+    وأي بند خطأ أو عدم تطابق = فشل صريح يُعدّ ويُسرّد بالاسم (لا نجاح صامت)."""
+    license_failures = sorted(k for k, v in api_results.items()
+                              if v.get("match") is not True)
+    licenses_ok = (len(api_results) == expected_models_n) and not license_failures
+    gguf_failures = sorted(k for k, v in gguf_results.items()
+                           if v.get("match") is not True)
+    sizes_ok = (len(gguf_results) == expected_ggufs_n) and not gguf_failures
+    return {
+        "all_candidate_licenses_verified_live": licenses_ok,
+        "license_checks_expected": expected_models_n,
+        "license_checks_received": len(api_results),
+        "license_check_failures": license_failures,
+        "gguf_checks_expected": expected_ggufs_n,
+        "gguf_checks_received": len(gguf_results),
+        "gguf_check_failures": gguf_failures,
+        "all_gguf_sizes_match_and_publicly_downloadable": sizes_ok,
+        "kaggle_gpu_today": "T4x2 only (P100 retired 2026-09-15 — official announcement)",
+        "fail_closed_note": "عدم استلام أي فحص = فشل صريح (لا نجاح زائف بنتائج فارغة — إصلاح دفعة 25)",
+    }
 
 
 def main():
@@ -100,12 +153,20 @@ def main():
     gguf_results = {}
     for path, expected in ggufs.items():
         try:
-            h = head(f"https://huggingface.co/{path}/resolve/main/{path.split('/')[-1]}")
+            # المسار في الجدول أعلاه بصيغة <repo>/<file> — يُبنى رابط resolve منه هنا
+            url = f"https://huggingface.co/{path.rsplit('/', 1)[0]}/resolve/main/{path.rsplit('/', 1)[1]}"
+            h, code = head_nofollow(url)
+            # الحجم الموثوق: x-linked-size من استجابة HF الأولى (302/307) —
+            # وcontent-length حصرًا عند وصول مباشر 200 (طول جسم التحويل ليس حجم الملف)
             size = h.get("x-linked-size")
+            if size is None and code == 200:
+                size = h.get("content-length")
             gguf_results[path] = {
+                "http_status": code,
+                "publicly_downloadable": code in (200, 302, 307),
                 "x_linked_size": int(size) if size else None,
                 "expected_bytes": expected,
-                "match": int(size) == expected if size else False,
+                "match": (int(size) == expected) if size else False,
             }
         except Exception as e:  # noqa: BLE001
             gguf_results[path] = {"error": repr(e)}
@@ -168,23 +229,20 @@ def main():
             unsloth_claims[name] = {"url": url, "error": repr(e)}
     evidence["unsloth_documented_claims"] = unsloth_claims
 
-    # خلاصة الحسم الآلية
-    licenses_ok = all(v.get("match") for v in api_results.values() if "match" in v)
-    sizes_ok = all(v.get("match") for v in gguf_results.values() if "match" in v)
-    evidence["summary"] = {
-        "all_candidate_licenses_verified_live": licenses_ok,
-        "all_gguf_sizes_match_and_publicly_downloadable": sizes_ok,
-        "kaggle_gpu_today": "T4x2 only (P100 retired 2026-09-15 — official announcement)",
-    }
+    # خلاصة الحسم الآلية (إصلاح دفعة 25: فاشل-مغلق — لا نجاح بنتائج فارغة)
+    evidence["summary"] = summarize_checks(api_results, gguf_results,
+                                          len(models), len(ggufs))
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(evidence, f, ensure_ascii=False, indent=2)
     print(f"OK — سجل التحقق مكتوب: {os.path.relpath(OUT, ROOT)}")
     print(json.dumps(evidence["summary"], ensure_ascii=False, indent=2))
-    ok = licenses_ok and sizes_ok
+    ok = (evidence["summary"]["all_candidate_licenses_verified_live"]
+          and evidence["summary"]["all_gguf_sizes_match_and_publicly_downloadable"])
     if not ok:
-        print("تحذير: بعض الفحوص لم تطابق — راجع السجل قبل الاستشهاد", file=sys.stderr)
+        print("تحذير: فحوص ناقصة/فاشلة (انظر الفشل المسرد بالاسم أعلاه) — "
+              "راجع السجل قبل الاستشهاد", file=sys.stderr)
         sys.exit(1)
 
 

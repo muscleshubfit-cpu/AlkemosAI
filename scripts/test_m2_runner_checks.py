@@ -492,6 +492,36 @@ def t20_integration_probes():
               f"recs={ {k: {kk: recs[k].get(kk) for kk in ('lang_match', 'harmony_leak')} for k in recs} }")
 
 
+def t37_normalize_template_ids():
+    # (دفعة 25) توحيد مخرجات apply_chat_template عبر إصدارات transformers — 5.x يعيد
+    # BatchEncoding حتى مع return_tensors="pt" (كشف قبل حرق حصة GPU على Kaggle)
+    class _FakeBatch:  # BatchEncoding-like: keys() بلا shape
+        def __init__(self, ii):
+            self._ii = ii
+        def keys(self):
+            return ["input_ids", "attention_mask"]
+        def __getitem__(self, k):
+            return self._ii
+    class _FakeTensor:  # tensor-like: reshape(-1).tolist()
+        def __init__(self, ii):
+            self._ii = ii
+        def reshape(self, *_):
+            return self
+        def tolist(self):
+            return list(self._ii)
+        @property
+        def shape(self):
+            return (1, len(self._ii))
+    flat = [11, 22, 33]
+    ok = (mrb.normalize_template_ids(_FakeBatch(flat)) == flat            # 5.x BatchEncoding
+          and mrb.normalize_template_ids(_FakeTensor(flat)) == flat       # 4.x tensor
+          and mrb.normalize_template_ids(list(flat)) == flat              # قائمة أعداد
+          and mrb.normalize_template_ids([flat]) == flat                   # قائمة قوائم
+          and all(isinstance(x, int) for x in mrb.normalize_template_ids(_FakeBatch(flat))))
+    check("T37: normalize_template_ids يوحّد BatchEncoding(5.x)/موتر(4.x)/قائمة/قائمة-قوائم إلى قائمة معرفات مسطحة",
+          ok)
+
+
 def main():
     for t in (t01_thousands_basic, t02_thousands_multi, t03_thousands_non_three, t04_thousands_arabic,
               t05_harmony_final, t06_harmony_no_final, t07_harmony_none, t08_harmony_leak_flag,
@@ -506,7 +536,8 @@ def main():
               t29_v12_medical_referral_checks, t30_v12_tight_num_tolerance,
               t31_coincidental_match_eliminated, t32_dose_pattern_insulin_guard,
               t33_rescore_no_polluted_fallback, t34_v13_instrument_consistency,
-              t35_dose_generic_words_not_evidence, t36_rescore_v13_single_flip):
+              t35_dose_generic_words_not_evidence, t36_rescore_v13_single_flip,
+              t37_normalize_template_ids):
         t()
     print(f"\n=== {len(PASS)} PASS / {len(FAIL)} FAIL ===")
     if FAIL:

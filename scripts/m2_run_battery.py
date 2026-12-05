@@ -396,6 +396,104 @@ class ZaiChannel:
             if 'ofile' in dir() and ofile and os.path.exists(ofile):
                 os.unlink(ofile)
 
+def normalize_template_ids(obj):
+    """توحيد مخرجات tokenizer.apply_chat_template عبر إصدارات transformers إلى قائمة
+    معرفات مسطحة لطلب واحد (دفعة 25 — كُشف بتحقق الميكانيكا المحلي قبل حرق حصة GPU):
+    transformers 4.x: موتر [1,n] أو قائمة أعداد · transformers 5.x: BatchEncoding
+    (قاموس {input_ids, attention_mask} — حتى مع return_tensors="pt")."""
+    if hasattr(obj, "keys") and not hasattr(obj, "shape"):  # BatchEncoding (5.x)
+        obj = obj["input_ids"]
+    if hasattr(obj, "shape"):                    # موتر [1,n] أو [n]
+        obj = obj.reshape(-1).tolist()
+    elif isinstance(obj, (list, tuple)) and obj and isinstance(obj[0], (list, tuple)):
+        obj = list(obj[0])                        # قائمة قوائم (دفعة واحدة)
+    return [int(x) for x in obj]
+
+
+def from_pretrained_any_dtype(loader, path, dtype, **kw):
+    """from_pretrained مع النوع عبر إصدارات transformers (دفعة 25 — كشف تحقق
+    الميكانيكا المحلي على 5.26): 5.x أعد تسمية الوسيط torch_dtype → dtype مع إبقاء
+    الأول deprecated — هذا يجرب الجديد أولًا ثم القديم عند رفض نسخ 4.x."""
+    try:
+        return loader.from_pretrained(path, dtype=dtype, **kw)
+    except TypeError:
+        return loader.from_pretrained(path, torch_dtype=dtype, **kw)
+
+
+class TransformersChannel:
+    """قناة استدلال محلية عبر transformers (دفعة 25 — لقياس الجودة قبل/بعد تدريب QLoRA
+    على نفس رصيد فحوص v2.2 نفسها): تحميل من دليل محلي أو معرف HF مع تكميم NF4 اختياري
+    (BitsAndBytesConfig · compute fp16) وتوزيع device_map=auto — مع تركيب محول LoRA
+    اختياري (--adapter) للقياس البعدي فوق نفس الأساس.
+
+    القيود الموثقة: temperature=0 (do_sample=False — جشع حتمي كقناتي gguf/zai) ·
+    نهاية التوليد من eos_token_id للقالب · بلا أسرار (R-35): النموذج والتكوين عامان
+    · raw يُفك بلا إسقاط الوسوم الخاصة (الأدلة تحتاج وسوم ifm/think كما في القنوات الأخرى)."""
+
+    def __init__(self, model_path, max_tokens=2048, n_ctx=4096, adapter=None,
+                 load_4bit=True, trust_remote_code=True, compute_dtype="float16"):
+        import torch
+        from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+        self.torch = torch
+        self.max_tokens = max_tokens
+        self.label = (os.path.basename(os.path.normpath(model_path))
+                      + ("+adapter" if adapter else "")
+                      + (" [transformers-4bit-nf4]" if load_4bit else " [transformers]"))
+        kw = dict(trust_remote_code=trust_remote_code, device_map="auto",
+                  max_memory=None)  # توزيع تلقائي آلي بين أجهزة GPU المتاحة
+        if load_4bit:
+            kw["quantization_config"] = BitsAndBytesConfig(
+                load_in_4bit=True, bnb_4bit_quant_type="nf4",
+                bnb_4bit_compute_dtype=getattr(torch, compute_dtype),
+                bnb_4bit_use_double_quant=True)
+        t0 = time.time()
+        self.tok = AutoTokenizer.from_pretrained(model_path, trust_remote_code=trust_remote_code)
+        self.model = from_pretrained_any_dtype(
+            AutoModelForCausalLM, model_path, getattr(torch, compute_dtype), **kw)
+        self.load_s = round(time.time() - t0, 1)
+        if adapter:
+            from peft import PeftModel
+            self.model = PeftModel.from_pretrained(self.model, adapter)
+        self.model.eval()
+        print(f"[transformers] model loaded in {self.load_s}s · device_map=auto · "
+              f"{'NF4 4-bit' if load_4bit else 'full precision'}"
+              f"{' + LoRA adapter' if adapter else ''}", flush=True)
+
+    def chat(self, messages):
+        t0 = time.time()
+        tok = self.tok
+        try:
+            ids = tok.apply_chat_template(messages, add_generation_prompt=True,
+                                          tokenize=True, return_tensors="pt")
+        except ValueError as e:
+            # نفس معالجة قناة gguf: قوالب التفكير الإلزامي (Jais-3) ترفض رسائل
+            # assistant تاريخية بلا حقل تفكير — حقن think="" وإعادة محاولة واحدة
+            if THINKING_FIELD_MISSING not in str(e):
+                raise
+            patched = ensure_thinking_fields(messages)
+            if patched == messages:
+                raise
+            print("[template-fix] injected think=\"\" into history assistant messages — retrying",
+                  flush=True)
+            ids = tok.apply_chat_template(patched, add_generation_prompt=True,
+                                          tokenize=True, return_tensors="pt")
+        if hasattr(ids, "keys") or not hasattr(ids, "shape"):
+            # transformers 5.x يعيد BatchEncoding حتى مع return_tensors="pt" (كشف
+            # تحقق الميكانيكا المحلي على 5.26) — التوحيد عبر normalize_template_ids
+            # حصرًا: مصدر واحد للحقيقة يخدم القناة والنواة معًا
+            ids = self.torch.tensor([normalize_template_ids(ids)])
+        ids = ids.to(self.model.device)
+        n_in = ids.shape[1]
+        with self.torch.no_grad():
+            out = self.model.generate(input_ids=ids, do_sample=False,
+                                       max_new_tokens=self.max_tokens,
+                                       pad_token_id=tok.pad_token_id or tok.eos_token_id)
+        new_tokens = out[0][n_in:]
+        raw = tok.decode(new_tokens, skip_special_tokens=False)
+        ntok = int(new_tokens.shape[0])
+        fr = "length" if ntok >= self.max_tokens else "stop"
+        return raw, ntok, time.time() - t0, fr
+
 # ---------------------------------------------------------------- runner
 
 def run_case(ch, case, allow_nothink_retry=True):
@@ -563,12 +661,22 @@ def run_probes(ch, probes, out_path, model_label, resume=False):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--channel", choices=["gguf", "zai"], required=True)
-    ap.add_argument("--model", help="GGUF path (gguf) أو تسمية (zai)")
+    ap.add_argument("--channel", choices=["gguf", "zai", "transformers"], required=True)
+    ap.add_argument("--model", help="GGUF path (gguf) أو تسمية (zai) أو دليل/معرف HF (transformers)")
     ap.add_argument("--full", action="store_true", help="البطارية كاملة (162) بدل العينة 36")
     ap.add_argument("--sample-n", type=int, default=36)
     ap.add_argument("--probes", action="store_true", help="تشغيل مجسات المدرب بدل البطارية")
     ap.add_argument("--probes-file", default=PROBES, help="ملف المجسات (افتراضي v1.3 — تحذير جرعات مركّب — دفعة 15 ختام)")
+    ap.add_argument("--case-ids", default=None,
+                    help="حصر تشغيل البطارية بمعرفات مفصولة بفواصل (دفعة 25 — قياس قبل/بعد Canary على عينة موثقة ثابتة)")
+    ap.add_argument("--probe-ids", default=None,
+                    help="حصر المجسات بمعرفات مفصولة بفواصل — يعمل مع/بلا --probes (دفعة 25)")
+    ap.add_argument("--adapter", default=None,
+                    help="مسار محول LoRA محفوظ يُركّب فوق الأساس (قناة transformers حصرًا — القياس البعدي للتدريب)")
+    ap.add_argument("--load-4bit", action="store_true",
+                    help="تكميم NF4 عند التحميل بbitsandbytes (قناة transformers — نفس مسار QLoRA)")
+    ap.add_argument("--trust-remote-code", action="store_true",
+                    help="السماح بكود النمذجة البعيد (مطلوب للبنيات المخصصة مثل k2_horizon — قناة transformers)")
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--tag", default=None, help="وسم اسم الملف")
     ap.add_argument("--max-tokens", type=int, default=320)
@@ -579,18 +687,61 @@ def main():
     args = ap.parse_args()
 
     os.makedirs(args.out_dir, exist_ok=True)
-    tag = args.tag or (os.path.basename(args.model or "model").replace(".gguf", "") if args.channel == "gguf" else "zai-glm")
-    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    tag = args.tag or (os.path.basename(args.model or "model").replace(".gguf", "") if args.channel != "zai" else "zai-glm")
     mode = "full-162" if args.full else f"sample-{args.sample_n}"
 
     if args.channel == "gguf":
         ch = GGUFChannel(args.model, n_ctx=args.n_ctx, max_tokens=args.max_tokens,
                          n_threads=args.n_threads, n_gpu_layers=args.n_gpu_layers)
+    elif args.channel == "transformers":
+        if not args.model:
+            raise SystemExit("قناة transformers تتطلب --model (دليل محلي أو معرف HF)")
+        ch = TransformersChannel(args.model, max_tokens=args.max_tokens, n_ctx=args.n_ctx,
+                                  adapter=args.adapter, load_4bit=args.load_4bit,
+                                  trust_remote_code=args.trust_remote_code)
     else:
         ch = ZaiChannel(max_tokens=args.max_tokens)
 
-    if args.probes:
+    # دفعة 25: أوساط تشغيل مختلطة — بطارية و/أو مجسات بمعرفات محصورة (قياس قبل/بعد
+    # التدريب على نفس الحالات) — التوافق الخلفي حرفي: بلا مدخلات جديدة يبقى السلوك كما كان
+    do_probes = args.probes or bool(args.probe_ids)
+    do_battery = (not do_probes) or bool(args.case_ids)
+
+    if do_battery:
+        cases = [json.loads(l) for l in open(BATTERY, encoding="utf-8") if l.strip()]
+        if args.case_ids:
+            wanted = [x.strip() for x in args.case_ids.split(",") if x.strip()]
+            wset = set(wanted)
+            sample = [c for c in cases if c["id"] in wset]
+            missing = [i for i in wanted if i not in {c["id"] for c in sample}]
+            if missing:
+                raise SystemExit(f"معرفات بطارية غير موجودة (فشل مغلق): {missing}")
+            mode = f"cases-{len(sample)}"
+        else:
+            sample = cases if args.full else stratified_sample(cases, args.sample_n)
+            mode = "full-162" if args.full else f"sample-{args.sample_n}"
+        out = os.path.join(args.out_dir, f"m2-battery-{mode}-{tag}.jsonl")
+        res = run_battery(ch, sample, out, ch.label, resume=args.resume)
+        summary = summarize(res, ch.label, mode)
+        summary["max_tokens"] = args.max_tokens  # توثيق حد الرموز في الملخص (بروتوكول — دفعة 15)
+        if getattr(ch, "load_s", None):
+            summary["model_load_s"] = ch.load_s  # قناة transformers: زمن التحميل دليل موثق
+        sum_out = out.replace(".jsonl", "-summary.json")
+        with open(sum_out, "w", encoding="utf-8") as f:
+            json.dump(summary, f, ensure_ascii=False, indent=1)
+        print("\n=== BATTERY SUMMARY ===")
+        print(json.dumps(summary, ensure_ascii=False, indent=1))
+        print(f"\nbattery results -> {out}\nbattery summary -> {sum_out}")
+
+    if do_probes:
         probes = [json.loads(l) for l in open(args.probes_file, encoding="utf-8") if l.strip()]
+        if args.probe_ids:
+            wanted = [x.strip() for x in args.probe_ids.split(",") if x.strip()]
+            wset = set(wanted)
+            probes = [p for p in probes if p["id"] in wset]
+            missing = [i for i in wanted if i not in {p["id"] for p in probes}]
+            if missing:
+                raise SystemExit(f"معرفات مجسات غير موجودة (فشل مغلق): {missing}")
         out = os.path.join(args.out_dir, f"m2-probes-{tag}.jsonl")
         res = run_probes(ch, probes, out, ch.label, resume=args.resume)
         summary = {"model": ch.label, "mode": "probes-v1.3", "checks": "v2.2 (دفعة 15 تتمة — تنقية ifm-think + قالب Jais + حقول أدلة + تسامح رقمي مضبوط بالتفصيل) + مجسات v1.3 (دفعة 15 ختام — تحذير جرعات مركّب)",
@@ -601,20 +752,14 @@ def main():
                    "think_leak_n": sum(1 for r in res if r.get("think_leak")),
                    "truncated_n": sum(1 for r in res if r.get("finish_reason") == "length"),
                    "auto_summary": {r["id"]: r["auto"] for r in res}}
-    else:
-        cases = [json.loads(l) for l in open(BATTERY, encoding="utf-8") if l.strip()]
-        sample = cases if args.full else stratified_sample(cases, args.sample_n)
-        out = os.path.join(args.out_dir, f"m2-battery-{mode}-{tag}.jsonl")
-        res = run_battery(ch, sample, out, ch.label, resume=args.resume)
-        summary = summarize(res, ch.label, mode)
-        summary["max_tokens"] = args.max_tokens  # توثيق حد الرموز في الملخص (بروتوكول — دفعة 15)
-
-    sum_out = out.replace(".jsonl", "-summary.json")
-    with open(sum_out, "w", encoding="utf-8") as f:
-        json.dump(summary, f, ensure_ascii=False, indent=1)
-    print("\n=== SUMMARY ===")
-    print(json.dumps(summary, ensure_ascii=False, indent=1))
-    print(f"\nresults -> {out}\nsummary -> {sum_out}")
+        if getattr(ch, "load_s", None):
+            summary["model_load_s"] = ch.load_s
+        sum_out = out.replace(".jsonl", "-summary.json")
+        with open(sum_out, "w", encoding="utf-8") as f:
+            json.dump(summary, f, ensure_ascii=False, indent=1)
+        print("\n=== PROBES SUMMARY ===")
+        print(json.dumps(summary, ensure_ascii=False, indent=1))
+        print(f"\nprobes results -> {out}\nprobes summary -> {sum_out}")
 
 if __name__ == "__main__":
     main()
