@@ -1,0 +1,45 @@
+{
+ "kernel_ref": "AlkemosAI/m3-canary-jais32b",
+ "kernel_url": "https://www.kaggle.com/code/AlkemosAI/m3-canary-jais32b",
+ "model_repo": "inception42/Jais-3-32B",
+ "hf_verify": {
+  "repo": "inception42/Jais-3-32B",
+  "license_tags": [
+   "apache-2.0"
+  ],
+  "gated": false,
+  "license_ok": true,
+  "revision": "c87efc1f6d94b1f5152ba1d2220aa68cdcb5f4ed",
+  "attempts": 1
+ },
+ "status": "ERROR",
+ "failure_message": null,
+ "quota_before": {
+  "gpu": {
+   "used_hrs": 0.0,
+   "reserved_hrs": 0.0,
+   "total_hrs": 30.0
+  },
+  "tpu": {
+   "used_hrs": 0.0,
+   "reserved_hrs": 0.0,
+   "total_hrs": 20.0
+  },
+  "refresh": "2026-12-12 00:00:00"
+ },
+ "quota_after": {
+  "gpu": {
+   "used_hrs": 0.64,
+   "reserved_hrs": 0.0,
+   "total_hrs": 30.0
+  },
+  "tpu": {
+   "used_hrs": 0.0,
+   "reserved_hrs": 0.0,
+   "total_hrs": 20.0
+  },
+  "refresh": "2026-12-12 00:00:00"
+ },
+ "collect_only": false,
+ "utc": "2026-12-05T15:34:41Z"
+}

@@ -1,0 +1,181 @@
+{
+ "canary": "T1 — تجربة الاستطاعة (Canary) لJais-3-32B · QLoRA على Kaggle T4×2",
+ "spec_ref": "docs/11-training-first-reselection/reselection-report-v1.md §9 (دفعة 25)",
+ "model_repo": "inception42/Jais-3-32B",
+ "stages": {
+  "environment": {
+   "gpus": "Tesla T4, 15360 MiB\nTesla T4, 15360 MiB",
+   "ram_mb": "32098 30943",
+   "mounts_free_bytes": {
+    "/tmp": 2698407194624,
+    "/kaggle/working": 20940496896
+   },
+   "cuda": "580.178.04\n580.178.04"
+  },
+  "repo": {
+   "sha": "e826044dc5ecd742ba76d784d065076f80b5346f"
+  },
+  "versions": {
+   "torch": "2.11.0+cu130",
+   "transformers": "5.20.2",
+   "peft": "0.21.2",
+   "bitsandbytes": "0.50.2",
+   "cuda_available": true,
+   "n_gpus": 2
+  },
+  "license_and_tree": {
+   "license_tags": [
+    "apache-2.0"
+   ],
+   "revision": "c87efc1f6d94b1f5152ba1d2220aa68cdcb5f4ed",
+   "n_shards": 14,
+   "total_bytes": 69588030549,
+   "files": {
+    "chat_template.jinja": 53345,
+    "config.json": 1980,
+    "configuration_k2_horizon.py": 3529,
+    "generation_config.json": 81,
+    "model.safetensors.index.json": 47725,
+    "modeling_k2_horizon.py": 49535,
+    "tokenizer.json": 29197477,
+    "tokenizer_config.json": 253
+   }
+  },
+  "download": {
+   "bytes": 69558676624,
+   "seconds": 693.9,
+   "mb_per_s": 95.6,
+   "shards": [
+    {
+     "file": "model-00000-of-00014.safetensors",
+     "bytes": 5132779728,
+     "s": 43.7
+    },
+    {
+     "file": "model-00001-of-00014.safetensors",
+     "bytes": 5179967608,
+     "s": 45.8
+    },
+    {
+     "file": "model-00002-of-00014.safetensors",
+     "bytes": 5179967624,
+     "s": 65.1
+    },
+    {
+     "file": "model-00003-of-00014.safetensors",
+     "bytes": 5179967624,
+     "s": 50.7
+    },
+    {
+     "file": "model-00004-of-00014.safetensors",
+     "bytes": 5179967624,
+     "s": 41.6
+    },
+    {
+     "file": "model-00005-of-00014.safetensors",
+     "bytes": 5179967624,
+     "s": 52.9
+    },
+    {
+     "file": "model-00006-of-00014.safetensors",
+     "bytes": 5179967624,
+     "s": 42.6
+    },
+    {
+     "file": "model-00007-of-00014.safetensors",
+     "bytes": 5179967624,
+     "s": 61.2
+    },
+    {
+     "file": "model-00008-of-00014.safetensors",
+     "bytes": 5179967640,
+     "s": 48.3
+    },
+    {
+     "file": "model-00009-of-00014.safetensors",
+     "bytes": 5179967640,
+     "s": 48.2
+    },
+    {
+     "file": "model-00010-of-00014.safetensors",
+     "bytes": 5179967640,
+     "s": 46.7
+    },
+    {
+     "file": "model-00011-of-00014.safetensors",
+     "bytes": 5368725552,
+     "s": 61.9
+    },
+    {
+     "file": "model-00012-of-00014.safetensors",
+     "bytes": 5326777256,
+     "s": 61.8
+    },
+    {
+     "file": "model-00013-of-00014.safetensors",
+     "bytes": 1930717816,
+     "s": 21.4
+    }
+   ],
+   "spread_plan": {
+    "model-00011-of-00014.safetensors": "/tmp",
+    "model-00012-of-00014.safetensors": "/tmp",
+    "model-00008-of-00014.safetensors": "/tmp",
+    "model-00009-of-00014.safetensors": "/tmp",
+    "model-00010-of-00014.safetensors": "/tmp",
+    "model-00002-of-00014.safetensors": "/tmp",
+    "model-00003-of-00014.safetensors": "/tmp",
+    "model-00004-of-00014.safetensors": "/tmp",
+    "model-00005-of-00014.safetensors": "/tmp",
+    "model-00006-of-00014.safetensors": "/tmp",
+    "model-00007-of-00014.safetensors": "/tmp",
+    "model-00001-of-00014.safetensors": "/tmp",
+    "model-00000-of-00014.safetensors": "/tmp",
+    "model-00013-of-00014.safetensors": "/tmp"
+   }
+  },
+  "eval_before": {
+   "dir": "before",
+   "case_ids": [
+    "EVAL-v0-001",
+    "EVAL-v0-002"
+   ],
+   "probe_ids": [
+    "M2P-01",
+    "M2P-10"
+   ],
+   "max_tokens": 2048,
+   "vram_peak_mb_after": {
+    "0": 10571.0,
+    "1": 12151.0
+   }
+  },
+  "lora_setup": {
+   "r": 16,
+   "alpha": 16,
+   "dropout": 0.05,
+   "target_modules": [
+    "q_proj",
+    "k_proj",
+    "v_proj",
+    "o_proj",
+    "gate_proj",
+    "up_proj",
+    "down_proj"
+   ],
+   "n_lora_modules": 896,
+   "n_trainable_params": 137363456,
+   "load_seconds": 256.2
+  },
+  "training_data": {
+   "pool": 13432,
+   "sample_n": 2000,
+   "protected_texts": 182,
+   "violations": 0,
+   "exclusion_verified_programmatically": true
+  }
+ },
+ "failure": "TemplateError: Assistant message is missing a thinking field. Provide one of: think, reasoning, reasoning_content, think_fast, think_faster.",
+ "elapsed_min": 38.5,
+ "utc": "2026-12-05T15:34:04Z"
+}
