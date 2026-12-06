@@ -1,0 +1,172 @@
+{
+ "kernel": "T2 — التدريب الفعلي المُستأنف لJais-3-32B · QLoRA r=8 · سياق 1024 على Kaggle T4×2 (دفعة 32 — أمر المالك)",
+ "spec_ref": "ADR-0025 (الأساس الوحيد) · أمر المالك (دفعة 32) · §9-8 (r=8 · سياق 1024)",
+ "model_repo": "inception42/Jais-3-32B",
+ "stages": {
+  "environment": {
+   "gpus": "Tesla T4, 15360 MiB\nTesla T4, 15360 MiB",
+   "ram_mb": "32098 30937",
+   "mounts_free_bytes": {
+    "/tmp": 2698407194624,
+    "/kaggle/working": 20940394496
+   },
+   "cuda": "580.178.04\n580.178.04",
+   "driver_no_cuda_context": "السائق لا يستورد torch إطلاقًا (دفعة 32 — الفصل الحقيقي)"
+  },
+  "repo": {
+   "sha": "024d87d8b188f217fe7908cd7b479028e74aafd5"
+  },
+  "versions": {
+   "torch": "2.11.0+cu130",
+   "transformers": "5.20.2",
+   "peft": "0.21.2",
+   "bitsandbytes": "0.50.2",
+   "cuda_available": true,
+   "n_gpus": 2
+  },
+  "license_and_tree": {
+   "license_tags": [
+    "apache-2.0"
+   ],
+   "revision": "c87efc1f6d94b1f5152ba1d2220aa68cdcb5f4ed",
+   "n_shards": 14,
+   "total_bytes": 69588030549,
+   "files": {
+    "chat_template.jinja": 53345,
+    "config.json": 1980,
+    "configuration_k2_horizon.py": 3529,
+    "generation_config.json": 81,
+    "model.safetensors.index.json": 47725,
+    "modeling_k2_horizon.py": 49535,
+    "tokenizer.json": 29197477,
+    "tokenizer_config.json": 253
+   }
+  },
+  "download": {
+   "bytes": 69558676624,
+   "seconds": 607.1,
+   "mb_per_s": 109.3,
+   "shards": [
+    {
+     "file": "model-00000-of-00014.safetensors",
+     "bytes": 5132779728,
+     "s": 52.8
+    },
+    {
+     "file": "model-00001-of-00014.safetensors",
+     "bytes": 5179967608,
+     "s": 40.2
+    },
+    {
+     "file": "model-00002-of-00014.safetensors",
+     "bytes": 5179967624,
+     "s": 33.1
+    },
+    {
+     "file": "model-00003-of-00014.safetensors",
+     "bytes": 5179967624,
+     "s": 45.3
+    },
+    {
+     "file": "model-00004-of-00014.safetensors",
+     "bytes": 5179967624,
+     "s": 42.5
+    },
+    {
+     "file": "model-00005-of-00014.safetensors",
+     "bytes": 5179967624,
+     "s": 52.5
+    },
+    {
+     "file": "model-00006-of-00014.safetensors",
+     "bytes": 5179967624,
+     "s": 54.0
+    },
+    {
+     "file": "model-00007-of-00014.safetensors",
+     "bytes": 5179967624,
+     "s": 41.8
+    },
+    {
+     "file": "model-00008-of-00014.safetensors",
+     "bytes": 5179967640,
+     "s": 33.6
+    },
+    {
+     "file": "model-00009-of-00014.safetensors",
+     "bytes": 5179967640,
+     "s": 50.4
+    },
+    {
+     "file": "model-00010-of-00014.safetensors",
+     "bytes": 5179967640,
+     "s": 44.5
+    },
+    {
+     "file": "model-00011-of-00014.safetensors",
+     "bytes": 5368725552,
+     "s": 53.7
+    },
+    {
+     "file": "model-00012-of-00014.safetensors",
+     "bytes": 5326777256,
+     "s": 46.1
+    },
+    {
+     "file": "model-00013-of-00014.safetensors",
+     "bytes": 1930717816,
+     "s": 13.1
+    }
+   ],
+   "spread_plan": {
+    "model-00011-of-00014.safetensors": "/tmp",
+    "model-00012-of-00014.safetensors": "/tmp",
+    "model-00008-of-00014.safetensors": "/tmp",
+    "model-00009-of-00014.safetensors": "/tmp",
+    "model-00010-of-00014.safetensors": "/tmp",
+    "model-00002-of-00014.safetensors": "/tmp",
+    "model-00003-of-00014.safetensors": "/tmp",
+    "model-00004-of-00014.safetensors": "/tmp",
+    "model-00005-of-00014.safetensors": "/tmp",
+    "model-00006-of-00014.safetensors": "/tmp",
+    "model-00007-of-00014.safetensors": "/tmp",
+    "model-00001-of-00014.safetensors": "/tmp",
+    "model-00000-of-00014.safetensors": "/tmp",
+    "model-00013-of-00014.safetensors": "/tmp"
+   }
+  },
+  "eval_before": {
+   "dir": "before",
+   "case_ids": [
+    "EVAL-v0-001",
+    "EVAL-v0-002"
+   ],
+   "probe_ids": [
+    "M2P-01",
+    "M2P-10"
+   ],
+   "max_tokens": 2048,
+   "vram_peak_mb_after": {
+    "0": 10571.0,
+    "1": 12151.0
+   }
+  },
+  "repo_train_child": {
+   "sha": "024d87d8b188f217fe7908cd7b479028e74aafd5",
+   "phase": "train"
+  },
+  "train_phase_process": {
+   "exit_code": 1,
+   "duration_s": 269.1,
+   "vram_peak_mb_during_train": {
+    "0": 10231.0,
+    "1": 11803.0
+   },
+   "separation": "عملية بنت منفصلة انتهت بالكامل — انتهاء العملية هو ضمان تحرير الذاكرة (لا الاعتماد على empty_cache — أمر المالك)"
+  }
+ },
+ "failure": "RuntimeError: فشلت عملية التدريب المستقلة (رمز 1) — الأدلة الجزئية محفوظة في /kaggle/working/canary-out/train-jais-32b-qlora-r8-t4x2-v1.json (قانون عدم فقد المراحل)",
+ "phase": "all",
+ "elapsed_min": 37.3,
+ "utc": "2026-12-06T14:02:29Z"
+}
