@@ -1213,9 +1213,13 @@ def driver():
                        "تحرير الذاكرة (لا الاعتماد على empty_cache — أمر المالك)"),
     })
     if r_train.returncode != 0:
+        # (دفعة 32 — علّة التشغيل الأول: رسالة السائق كانت تستبدل نص فشل الابن
+        # المفصل في الدليل — الآن يُحفظ نص فشل الابن داخل رسالة السائق نفسها
+        # فلا يضيع التشخيص الحرفي عند الفشل المغلق.)
+        child_failure = load_evidence().get("failure") or "لا نص فشل من الابن (موت مبكر قبل كتابة الدليل)"
         raise RuntimeError(
-            f"فشلت عملية التدريب المستقلة (رمز {r_train.returncode}) — "
-            f"الأدلة الجزئية محفوظة في {EVID} (قانون عدم فقد المراحل)")
+            f"فشلت عملية التدريب المستقلة (رمز {r_train.returncode}) — فشل الابن: "
+            f"{child_failure} — الأدلة الجزئية محفوظة في {EVID} (قانون عدم فقد المراحل)")
     vram.reset()
     free_gb = nvidia_free_gib()
     save_evidence("memory_freed_for_after_eval", {

@@ -1299,6 +1299,41 @@ def t19_lora_targets_extraction():
     ok = t1 == sorted(["q_proj", "k_proj", "v_proj", "o_proj",
                        "gate_proj", "up_proj", "down_proj"]) \
         and r1["n_decoder_layers"] == 2 and "intersection" in r1["basis"]
+    # (1-ب — علّة التشغيل الفعلي الأول بدفعة 32: بعد تكميم NF4 تصبح طبقات
+    # الأساس Linear4bit لا Linear — التطابق بعائلة الصنف بالبادئة إلزامي،
+    # والدليل المقيس للتشغيل الأول: الوحيد الخطي كان lm_head فقط)
+    class Linear4bit:
+        pass
+
+    class K2QuantizedDecoderLayer:
+        def __init__(self, leaf_specs):
+            self._m = [(n, Linear4bit()) for n in leaf_specs]
+
+        def named_modules(self):
+            yield "", self
+            for n, m in self._m:
+                yield n, m
+
+    class QuantizedModel:
+        def __init__(self, leaf_specs, n_layers=2):
+            self._layers = [K2QuantizedDecoderLayer(leaf_specs)
+                            for _ in range(n_layers)]
+
+        def named_modules(self):
+            yield "", self
+            for i, layer in enumerate(self._layers):
+                yield f"model.layers.{i}", layer
+                for n, m in layer.named_modules():
+                    if n:
+                        yield f"model.layers.{i}.{n}", m
+
+    t1q, r1q = mlib.extract_lora_targets(QuantizedModel(
+        ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj",
+         "self_attn.o_proj", "mlp.gate_proj", "mlp.up_proj", "mlp.down_proj"]))
+    ok = ok and t1q == sorted(["q_proj", "k_proj", "v_proj", "o_proj",
+                               "gate_proj", "up_proj", "down_proj"]) \
+        and r1q["linear_class_names_seen"] == {"Linear4bit": 14} \
+        and "Linear4bit" in r1q["linear_match_rule"]
     # (2) أسماء غير قياسية تُستخرج أيضًا (لا قائمة مفترضة)
     t2, _ = mlib.extract_lora_targets(Model(["attn.query", "attn.key", "attn.value"]))
     ok = ok and t2 == ["key", "query", "value"]

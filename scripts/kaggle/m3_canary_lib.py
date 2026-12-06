@@ -533,12 +533,19 @@ def extract_lora_targets(model, decoder_layer_hints=("DecoderLayer", "Decoder"),
     المنطق: لكل وحدة اسم صنفها يحوي تلميح طبقة فك التشفير (K2HorizonDecoderLayer
     مثلًا) تُجمَع أسماء أوراق وحداتها الخطية (آخر مكوّن من الاسم) — والهدف هو
     الأسماء الحاضرة في «كل» طبقات فك التشفير (بنية موحدة) — لا lm_head ولا
-    التضمينات (خارج الطبقات أصلًا) ولا أغلفة lora السابقة. يعيد (targets, report):
-    report يوثق عدد الطبقات وعينة أوراق الطبقة الأولى وعدّادات كل الأوراق الخطية
-    والأساس (تقاطع/عدم وجود طبقات) — النواة تفشل مغلقًا عند فراغ targets وتوثق
-    التقرير كاملًا (أسماء مقيسة من التعريف الفعلي لا مفترضة)."""
+    التضمينات (خارج الطبقات أصلًا) ولا أغلفة lora السابقة. **(إصلاح التشغيل
+    الفعلي دفعة 32 — علّة الاستخراج الأولى):** طبقات الأساس بعد تكميم NF4
+    ليست صنف Linear بل Linear4bit (bitsandbytes يستبدلها — الدليل المقيس
+    للتشغيل الأول: global_linear_leaf_counts = {'lm_head': 1} وحده) — لذلك
+    تطابق الوحدات الخطية صار «بعائلة الصنف بالبادئة» (Linear* تشمل Linear4bit
+    وLinear8bitLt — PEFT يدعمها أهدافًا) لا بالاسم الحرفي. يعيد (targets,
+    report): report يوثق عدد الطبقات وعينة أوراق الطبقة الأولى وعدّادات كل
+    الأوراق الخطية وأصنافها الفعلية والأساس (تقاطع/عدم وجود طبقات) — النواة
+    تفشل مغلقًا عند فراغ targets وتوثق التقرير كاملًا (أسماء مقيسة من
+    التعريف الفعلي لا مفترضة)."""
     per_layer_sets = []
     global_linear_leaves = {}
+    linear_class_names_seen = {}
     hint_used = None
     for hint in decoder_layer_hints:
         per_layer_sets = []
@@ -548,16 +555,22 @@ def extract_lora_targets(model, decoder_layer_hints=("DecoderLayer", "Decoder"),
                 for sub_name, sub in mod.named_modules():
                     if sub is mod:
                         continue
-                    if type(sub).__name__ == linear_class_name and \
+                    sub_cls = type(sub).__name__
+                    if (sub_cls == linear_class_name
+                            or sub_cls.startswith(linear_class_name)) and \
                             "lora" not in sub_name.lower():
                         leaves.add(sub_name.split(".")[-1])
+                        linear_class_names_seen[sub_cls] = \
+                            linear_class_names_seen.get(sub_cls, 0) + 1
                 if leaves:
                     per_layer_sets.append(leaves)
         if per_layer_sets:
             hint_used = hint
             break
     for name, mod in model.named_modules():
-        if type(mod).__name__ == linear_class_name and "lora" not in name.lower():
+        mod_cls = type(mod).__name__
+        if (mod_cls == linear_class_name
+                or mod_cls.startswith(linear_class_name)) and "lora" not in name.lower():
             leaf = name.split(".")[-1]
             global_linear_leaves[leaf] = global_linear_leaves.get(leaf, 0) + 1
     if per_layer_sets:
@@ -571,6 +584,8 @@ def extract_lora_targets(model, decoder_layer_hints=("DecoderLayer", "Decoder"),
         "decoder_layer_hint_used": hint_used,
         "per_layer_leaves_example": sorted(per_layer_sets[0]) if per_layer_sets else [],
         "global_linear_leaf_counts": dict(sorted(global_linear_leaves.items())),
+        "linear_class_names_seen": dict(sorted(linear_class_names_seen.items())),
+        "linear_match_rule": f"class name == '{linear_class_name}' or startswith('{linear_class_name}') — عائلة Linear (NF4: Linear4bit)",
         "targets": targets,
         "basis": basis,
     }
