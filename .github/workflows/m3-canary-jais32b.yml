@@ -191,7 +191,12 @@ jobs:
           print("رفع المحول ونقطة التحقق: ", json.dumps(info, ensure_ascii=False))
           PY
 
-      - name: Commit canary evidence (if:always — فاشل-مغلق: فشل الدفع ليس نجاحًا)
+      # (دفعة 32 — إصلاح علة كامنة من دفعة 31: اسم الخطوة حمل «فاشل-مغلق: فشل»
+      # بنقطتين تليهما مسافة داخل سلم YAML غير مقتبس فكسر تحليل الملف كله على
+      # GitHub منذ 43a31bb (دفع دفعة 31 أنشأ تشغيل push فاشلًا بملف غير صالح
+      # والتوزيع 422 «Workflow does not have workflow_dispatch trigger» — لم
+      # يُكتشف لأن دفعة 31 لم تطلق تشغيلًا عمدًا). الحل: اقتباس الاسم.)
+      - name: "Commit canary evidence (if:always — فاشل-مغلق: فشل الدفع ليس نجاحًا)"
         if: always() && steps.kernel.outcome != 'skipped'
         env:
           KERNEL_OUTCOME: ${{ steps.kernel.outcome }}
