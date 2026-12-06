@@ -515,3 +515,129 @@ def fix_adapter_card_base_model(card, repo_id):
             j += 1
     out += lines[j:]
     return "".join(out), True
+
+
+# ---------------- استخراج أهداف LoRA من تعريف النموذج الفعلي (دفعة 32) ----------------
+# (أمر المالك: «استخراج أسماء طبقات LoRA من تعريف النموذج الفعلي، وعدم افتراض
+# أسماء غير مثبتة» — القائمة المفترضة (q/k/v/o/gate/up/down_proj) كانت تُكتب
+# يدويًا رغم توثيقها؛ الاستخراج الديناميكي وقت التحميل يجعل الأسماء مقيسة من
+# النموذج الفعلي نفسه: تقاطع أسماء الوحدات الخطية الموحدة عبر كل طبقات فك
+# التشفير — أي بنية تتغير أو تسمية غير متوقعة تكتشف نفسها في الدليل فشلًا
+# مغلقًا أو أسماء صحيحة جديدة. الدالة صرفة (بلا torch — بطة النوع: named_modules)
+# فتُختبر محليًا بنماذج وهمية بنفس العقد.)
+
+def extract_lora_targets(model, decoder_layer_hints=("DecoderLayer", "Decoder"),
+                         linear_class_name="Linear"):
+    """استخراج أسماء أهداف LoRA من تعريف النموذج الفعلي (تقاطع كل-الطبقات).
+
+    المنطق: لكل وحدة اسم صنفها يحوي تلميح طبقة فك التشفير (K2HorizonDecoderLayer
+    مثلًا) تُجمَع أسماء أوراق وحداتها الخطية (آخر مكوّن من الاسم) — والهدف هو
+    الأسماء الحاضرة في «كل» طبقات فك التشفير (بنية موحدة) — لا lm_head ولا
+    التضمينات (خارج الطبقات أصلًا) ولا أغلفة lora السابقة. يعيد (targets, report):
+    report يوثق عدد الطبقات وعينة أوراق الطبقة الأولى وعدّادات كل الأوراق الخطية
+    والأساس (تقاطع/عدم وجود طبقات) — النواة تفشل مغلقًا عند فراغ targets وتوثق
+    التقرير كاملًا (أسماء مقيسة من التعريف الفعلي لا مفترضة)."""
+    per_layer_sets = []
+    global_linear_leaves = {}
+    hint_used = None
+    for hint in decoder_layer_hints:
+        per_layer_sets = []
+        for name, mod in model.named_modules():
+            if hint in type(mod).__name__:
+                leaves = set()
+                for sub_name, sub in mod.named_modules():
+                    if sub is mod:
+                        continue
+                    if type(sub).__name__ == linear_class_name and \
+                            "lora" not in sub_name.lower():
+                        leaves.add(sub_name.split(".")[-1])
+                if leaves:
+                    per_layer_sets.append(leaves)
+        if per_layer_sets:
+            hint_used = hint
+            break
+    for name, mod in model.named_modules():
+        if type(mod).__name__ == linear_class_name and "lora" not in name.lower():
+            leaf = name.split(".")[-1]
+            global_linear_leaves[leaf] = global_linear_leaves.get(leaf, 0) + 1
+    if per_layer_sets:
+        targets = sorted(set.intersection(*per_layer_sets))
+        basis = f"decoder_layers_intersection ({hint_used})"
+    else:
+        targets = []
+        basis = "no_decoder_layers_found (فشل مغلق — لا افتراض)"
+    report = {
+        "n_decoder_layers": len(per_layer_sets),
+        "decoder_layer_hint_used": hint_used,
+        "per_layer_leaves_example": sorted(per_layer_sets[0]) if per_layer_sets else [],
+        "global_linear_leaf_counts": dict(sorted(global_linear_leaves.items())),
+        "targets": targets,
+        "basis": basis,
+    }
+    return targets, report
+
+
+# ---------------- نقاط التحقق: المؤشر المتناوب والاكتمال (دفعة 32) ----------------
+# (الاستئناف عبر الجلسات: نقطة التحقق يجب أن تحمل كل حالة الاستئناف — المحول +
+# حالة المحسّن + حالة المجدول + trainer_state (الخطوة/التوكنات/ترتيب البيانات/
+# حالة RNG/بصمة الإعدادات) — الدليلان متناوبان بمؤشر latest.json ولا يُحذف أبدًا
+# فلا نافذة فساد بين كتابة وحذف. هذه الدوال صرفة (ملفات JSON فقط) فتُختبر محليًا.)
+
+CKPT_POINTER_NAME = "ckpt-latest.json"
+CKPT_REQUIRED_FILES = ("adapter_model.safetensors", "adapter_config.json",
+                       "optimizer.pt", "scheduler.pt", "trainer_state.json")
+TRAINER_STATE_REQUIRED_KEYS = ("step", "tokens_seen", "order", "rng_state", "settings")
+
+
+def ckpt_pointer_write(out_dir, ckpt_rel_dir, step):
+    """كتابة مؤشر نقطة التحقق الأحدث (دليلان متناوبان — لا حذف أبدًا)."""
+    import json as _json
+    os.makedirs(out_dir, exist_ok=True)
+    ptr = {"dir": ckpt_rel_dir, "step": int(step),
+           "utc": __import__("time").strftime("%Y-%m-%dT%H:%M:%SZ",
+                                              __import__("time").gmtime())}
+    with open(os.path.join(out_dir, CKPT_POINTER_NAME), "w", encoding="utf-8") as f:
+        _json.dump(ptr, f, ensure_ascii=False)
+    return ptr
+
+
+def ckpt_pointer_read(base_dir):
+    """قراءة المؤشر إن وُجد وسليم (dict) — وإلا None (لا افتراضات)."""
+    import json as _json
+    p = os.path.join(base_dir, CKPT_POINTER_NAME)
+    if not os.path.isfile(p):
+        return None
+    try:
+        with open(p, encoding="utf-8") as f:
+            ptr = _json.load(f)
+    except ValueError:
+        return None
+    if isinstance(ptr, dict) and ptr.get("dir") and isinstance(ptr.get("step"), int):
+        return ptr
+    return None
+
+
+def validate_ckpt_dir(path):
+    """اكتمال نقطة التحقق للاستئناف: الملفات الخمسة + مفاتيح trainer_state
+    الإلزامية — يعيد تقريرًا (valid/missing_files/missing_keys/step) تستخدمه
+    النواة فاشلًا مغلقًا قبل أي استئناف أو إثبات."""
+    import json as _json
+    missing_files = [f for f in CKPT_REQUIRED_FILES
+                     if not os.path.isfile(os.path.join(path, f))]
+    missing_keys, step = [], None
+    if not missing_files:
+        try:
+            with open(os.path.join(path, "trainer_state.json"), encoding="utf-8") as f:
+                state = _json.load(f)
+            missing_keys = [k for k in TRAINER_STATE_REQUIRED_KEYS if k not in state]
+            step = state.get("step")
+        except ValueError:
+            missing_keys = ["trainer_state.json غير قابل للتحليل"]
+    return {
+        "valid": not missing_files and not missing_keys,
+        "path": path,
+        "missing_files": missing_files,
+        "missing_keys": missing_keys,
+        "step": step,
+        "required_files": list(CKPT_REQUIRED_FILES),
+    }

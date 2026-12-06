@@ -35,12 +35,15 @@ import subprocess
 import sys
 import time
 
-EVIDENCE_JSON = "canary-jais-32b-qlora-t4x2-r1.json"
-TRAINING_LOG = "canary-training-log.jsonl"
+EVIDENCE_JSON = "train-jais-32b-qlora-r8-t4x2-v1.json"
+TRAINING_LOG = "train-jais-32b-r8-v1-training-log.jsonl"
+CKPT_POINTER = "ckpt-latest.json"
 COMMIT_MESSAGE = (
-    "train(M3 آلي — قناة Kaggle): أدلة تجربة الاستطاعة Canary لJais-3-32B — "
-    "QLoRA NF4 r=16 على T4×2 (معايير §9 الخمسة + قياس قبل/بعد على EVAL-v0-001/002 "
-    "+ M2P-01/M2P-10 + محول محفوظ بمستودع الأوزان — سير m3-canary-jais32b، بلا أسرار)")
+    "train(M3 آلي — قناة Kaggle، دفعة 32): أدلة التدريب الفعلي المُستأنف لJais-3-32B — "
+    "QLoRA NF4 r=8 · سياق 1024 على T4×2 بفصل عمليات مستقلة (تدريب ينتهي بالكامل "
+    "ثم استئناف-إثبات ثم تقييم مستقل) + نقاط تحقق دورية للاستئناف عبر الجلسات + "
+    "قياس قبل/بعد على EVAL-v0-001/002 + M2P-01/M2P-10 + محول ونقاط تحقق بمستودع "
+    "الأوزان — سير m3-canary-jais32b، بلا أسرار)")
 
 
 def sh(cmd, cwd=None, check=True, capture=False):
@@ -69,10 +72,13 @@ def collect_evidence(out_dir, kernel_out):
     if not os.path.isdir(kernel_out or ""):
         return copied
     if os.path.isdir(canary_out):
+        # (دفعة 32 — أسماء أدلة الجولة الجديدة train-*: لا تلمس أدلة التشغيلات
+        # السابقة (canary-jais-32b-qlora-t4x2-r1.json ورفقاؤها تبقى في الشجرة)
+        # — أمر المالك: لا حذف ولا استبدال للأدلة السابقة.)
         for name in sorted(os.listdir(canary_out)):
             if (os.path.isfile(os.path.join(canary_out, name))
-                    and (name.startswith("canary-") and name.endswith(".json")
-                         or name == TRAINING_LOG)):
+                    and ((name.startswith("train-") and name.endswith(".json"))
+                         or name == TRAINING_LOG or name == CKPT_POINTER)):
                 shutil.copyfile(os.path.join(canary_out, name),
                                 os.path.join(out_dir, name))
                 copied.append(name)
@@ -85,12 +91,15 @@ def collect_evidence(out_dir, kernel_out):
                         shutil.copyfile(os.path.join(src, name),
                                         os.path.join(dst_dir, name))
                         copied.append(f"{side}/{name}")
-    for f in ("kaggle-run-evidence.json", "hf-upload.json",
-              "canary-out/adapter-r16/adapter_config.json"):
-        src = os.path.join(kernel_out, f)
+    for src_name, dst_name in (
+            ("kaggle-run-evidence.json", "kaggle-run-evidence-train-v1.json"),
+            ("hf-upload.json", "hf-upload-train-v1.json"),
+            ("canary-out/adapter-r8/adapter_config.json",
+             "adapter-r8-adapter-config.json")):
+        src = os.path.join(kernel_out, src_name)
         if os.path.isfile(src):
-            shutil.copyfile(src, os.path.join(out_dir, os.path.basename(f)))
-            copied.append(os.path.basename(f))
+            shutil.copyfile(src, os.path.join(out_dir, dst_name))
+            copied.append(dst_name)
     return copied
 
 

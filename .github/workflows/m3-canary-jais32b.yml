@@ -20,8 +20,16 @@
 #   - أوزان المحول (كبيرة) لا تُلحق بالمستودع (لا ملفات ضخمة في git): تُرفع إلى
 #     مستودع الأوزان على HF حصرًا ويُوثق مرجعها — الأدلة النصية فقط تُلتزم في
 #     evaluation/results/m3/.
-#   - لا تدريب كامل من هذا السير (Canary فقط — ADR-0024 §9) ولا مساس بإنتاج
+#   - لا تدريب كامل من هذا السير (Canary/التدريب الفعلي وفق أمر المالك — ADR-0024/0025) ولا مساس بإنتاج
 #     Alkemos (D-11 · R-41 · R-35).
+#
+# (دفعة 32 — استئناف التدريب الفعلي: إعدادات §9-8 المخففة r=8/سياق 1024 + فصل
+#   عمليات مستقلة داخل النواة (تدريب ينتهي بالكامل ثم استئناف-إثبات ثم تقييم
+#   مستقل — السائق بلا سياق CUDA) + نقاط تحقق دورية: السير يرفع المحول
+#   adapter-r8 «و» نقطة التحقق الأحدث (ckpt حسب المؤشر ckpt-latest.json) إلى
+#   مستودع الأوزان تحت المسار train-jais-3-32b-qlora-r8-v1 — الاستئناف عبر
+#   الجلسات يتم بربط مخرجات النواة السابقة كمدخل (--resume-kernel في المنسّق)
+#   لا بتنزيل من مستودع الأوزان الخاص بلا توكن.)
 
 name: "M3 — تجربة استطاعة Canary لJais-3-32B على Kaggle (يدوي)"
 
@@ -98,7 +106,7 @@ jobs:
             $COLLECT_FLAG \
             --max-wait-minutes "$MAX_WAIT_MINUTES"
 
-      - name: Upload adapter to HF weights repo (الساق الأولى — ADR-0009)
+      - name: Upload adapter + latest checkpoint to HF weights repo (الساق الأولى — ADR-0009)
         if: always() && steps.kernel.outcome != 'skipped'
         id: hfupload
         continue-on-error: true
@@ -107,7 +115,7 @@ jobs:
         run: |
           echo "::add-mask::${HF_TOKEN}"
           set -euo pipefail
-          ADAPTER_DIR="/tmp/kernel-out/canary-out/adapter-r16"
+          ADAPTER_DIR="/tmp/kernel-out/canary-out/adapter-r8"
           if [ ! -f "$ADAPTER_DIR/adapter_model.safetensors" ]; then
             echo "::warning::لا محول محفوظ في مخرجات النواة (انظر خطوة kernel) — لا رفع"
             exit 0
@@ -124,7 +132,8 @@ jobs:
           # قراءة القيمة من الملف بعد الكتابة — أي عدم تطابق = خروج 1 لا رفع)
           sys.path.insert(0, "scripts/kaggle")
           import m3_canary_lib as mlib
-          readme = os.path.join("/tmp/kernel-out/canary-out/adapter-r16", "README.md")
+          adapter_dir = "/tmp/kernel-out/canary-out/adapter-r8"
+          readme = os.path.join(adapter_dir, "README.md")
           if os.path.exists(readme):
               with open(readme, encoding="utf-8") as f:
                   card = f.read()
@@ -140,20 +149,46 @@ jobs:
                   raise SystemExit(1)
           token = os.environ["HF_TOKEN"]
           api = HfApi(token=token)
+          base_path = "train-jais-3-32b-qlora-r8-v1"
           api.upload_folder(
               repo_id="Alkemos/alkemosai-weights",
               repo_type="model",
-              folder_path="/tmp/kernel-out/canary-out/adapter-r16",
-              path_in_repo="canary-jais-3-32b-qlora-r16-r1",
-              commit_message="canary r1: LoRA adapter for Jais-3-32B (QLoRA NF4, r=16) — training evidence: evaluation/results/m3/canary-jais-32b-qlora-t4x2-r1.json",
+              folder_path=adapter_dir,
+              path_in_repo=f"{base_path}/adapter",
+              commit_message="train v1 (دفعة 32): LoRA adapter r=8 ctx=1024 for Jais-3-32B (QLoRA NF4, process separation) — training evidence: evaluation/results/m3/train-jais-32b-qlora-r8-t4x2-v1.json",
           )
+          # (دفعة 32 — رفع نقطة التحقق الأحدث (محول + محسّن + مجدول + حالة) بعد
+          # المؤشر ckpt-latest.json: يتيح استئناف التدريب عبر الجلسات اللاحقة —
+          # الرفع تخزين لا تدريب (ADR-0024). غياب المؤشر = تحذير لا فشل.)
+          ckpt_uploaded = None
+          pointer = "/tmp/kernel-out/canary-out/ckpt-latest.json"
+          if os.path.isfile(pointer):
+              with open(pointer, encoding="utf-8") as f:
+                  ptr = json.load(f)
+              ckpt_dir = os.path.join("/tmp/kernel-out/canary-out", ptr.get("dir", ""))
+              if ptr.get("dir") and os.path.isfile(os.path.join(ckpt_dir, "trainer_state.json")):
+                  api.upload_folder(
+                      repo_id="Alkemos/alkemosai-weights",
+                      repo_type="model",
+                      folder_path=ckpt_dir,
+                      path_in_repo=f"{base_path}/ckpt-latest",
+                      commit_message="train v1 (دفعة 32): latest resumable checkpoint (adapter+optimizer+scheduler+state) — step " + str(ptr.get("step")),
+                  )
+                  ckpt_uploaded = {"dir": ptr.get("dir"), "step": ptr.get("step"),
+                                   "path_in_repo": f"{base_path}/ckpt-latest"}
+              else:
+                  print("::warning::مؤشر نقطة تحقق بلا دليل صالح — لا رفع لنقطة التحقق")
+          else:
+              print("::warning::لا مؤشر نقطة تحقق في مخرجات النواة — لا رفع لنقطة التحقق (التدريب لم يبلغ أول نقطة؟)")
+          import time as _time
           info = {"hf_repo": "Alkemos/alkemosai-weights",
-                  "path_in_repo": "canary-jais-3-32b-qlora-r16-r1",
-                  "adapter_files": sorted(os.listdir("/tmp/kernel-out/canary-out/adapter-r16")),
-                  "utc_utc": __import__("time").strftime("%Y-%m-%dT%H:%M:%SZ", __import__("time").gmtime())}
+                  "adapter_path_in_repo": f"{base_path}/adapter",
+                  "checkpoint": ckpt_uploaded,
+                  "adapter_files": sorted(os.listdir(adapter_dir)),
+                  "utc_utc": _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime())}
           with open("/tmp/kernel-out/hf-upload.json", "w", encoding="utf-8") as f:
               json.dump(info, f, ensure_ascii=False, indent=1)
-          print("رفع المحول: ", json.dumps(info, ensure_ascii=False))
+          print("رفع المحول ونقطة التحقق: ", json.dumps(info, ensure_ascii=False))
           PY
 
       - name: Commit canary evidence (if:always — فاشل-مغلق: فشل الدفع ليس نجاحًا)
@@ -187,9 +222,9 @@ jobs:
           path: |
             /tmp/kernel-out
             !/tmp/kernel-out/_kernel
-            !/tmp/kernel-out/canary-out/adapter-r16
-            !/tmp/kernel-out/canary-out/ckpt-mid-step150
-            !/tmp/kernel-out/canary-out.zip
+            !/tmp/kernel-out/canary-out/adapter-r8
+            !/tmp/kernel-out/canary-out/ckpt-a
+            !/tmp/kernel-out/canary-out/ckpt-b
           retention-days: 90
           if-no-files-found: warn
 

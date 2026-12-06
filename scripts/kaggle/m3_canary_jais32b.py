@@ -1,80 +1,156 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # =============================================================================
-# m3_canary_jais32b.py — نواة تجربة الاستطاعة (Canary) لJais-3-32B على Kaggle T4×2
+# m3_canary_jais32b.py — نواة التدريب الفعلي المُستأنف لJais-3-32B على Kaggle T4×2
 # =============================================================================
-# (دفعة 25 — تنفيذ مواصفة تقرير إعادة التقييم §9 حرفيًا: T1 — قبل أي تدريب كامل)
+# (دفعة 32 — أمر المالك: استئناف التدريب الفعلي لJais-3-32B (inception42/Jais-3-32B
+#  — apache-2.0 — ADR-0025: الأساس الوحيد، لا إعادة توجيه ولا إعادة اختيار):
+#  QLoRA NF4/FP16 على Kaggle T4×2 بإعدادات §9-8 المخففة r=8 α=16 dropout=0.05
+#  وسياق 1024، بفصل حقيقي بين مرحلتي التدريب والتقييم بعمليات مستقلة.)
 #
-# الغرض: إثبات قابلية التدريب المجانية لJais-3-32B (inception42/Jais-3-32B —
-# apache-2.0) بQLoRA (PEFT + bitsandbytes NF4) على Kaggle GPU T4×2 — تجربة تدريب
-# فعلية محدودة (500 خطوة محسّن أو سقف زمني موثق) وليست تنزيلًا أو تحميلًا أو محاكاة:
-# خطوات تدريب حقيقية بخسارة تتقلص + حفظ محول LoRA قابل لإعادة الاستخدام + إعادة
-# تحميله باردة في عملية القياس البعدي + قياس الجودة قبل التدريب وبعده على نفس
-# الحالات بشبن الفحوص الحالية (v2.2) عبر قناة transformers المضافة للعدّاء.
+# هيكل الأطوار (دفعة 32 — العلاج المعماري الموثق بدفعة 31 §6 يُنفَّذ هنا):
+#   --phase all (السائق، الافتراضي): توثيق البيئة/الترخيص/التنزيل/القياس القبلي
+#     ثم إطلاق عمليات بنات مستقلة واحدة تلو الأخرى — **لا يستورد torch إطلاقًا**
+#     فلا يملك سياق CUDA ولا يحتجز ذاكرة GPU أبدًا (عائلة accelerate#973/
+#     transformers#21094/#31479 التي قتلت القياس البعدي في التشغيل 4757602412).
+#   --phase train (ابن التدريب): تحميل الأساس + استخراج أهداف LoRA من تعريف
+#     النموذج الفعلي + حلقة تدريب بنقاط تحقق دورية كاملة للاستئناف + حفظ
+#     المحول — ثم **تنتهي العملية بالكامل** فتحرَّر كل ذاكرتها بانتهائها
+#     (لا الاعتماد على empty_cache وحده — أمر المالك نصًا).
+#   --phase resume-verify (ابن إثبات الاستئناف): عملية باردة مستقلة تحمّل نقطة
+#     التحقق الأخيرة (أساس + محول + محسّن + مجدول + خطوة) وتنفذ خطوتي محسّن
+#     فعليًا وتتحقق من استمرار العداد وحدود الخسائر وتغير الأوزان.
+#   --phase eval (جلسة تقييم مستقلة): عند تعذر التقييم داخل جلسة التدريب
+#     (أمر المالك: جلسة Kaggle مستقلة بدل تحميل نموذج ثانٍ فوق ذاكرة محتجزة).
 #
 # القواعد النافذة (لا تنتهك):
-#   - ADR-0024: لا تدريب كامل قبل نجاح هذه التجربة · الإثبات الوحيد هو تنفيذها.
+#   - ADR-0024/ADR-0025: النموذج محسوم (Jais-3-32B وحيدًا) — البديل Qwen3.8-27B
+#     لا يُفعَّل إلا عبر شجرة §9-8 بعد محاولة عملية موثقة بهذا الإعداد.
 #   - فصل صارم: بيانات التدريب تستثني كل نصوص/معرفات البطارية والمجسات —
-#     تحقق برمجي داخل هذه النواة (m3_canary_lib.exclusion_violations) يفشل مغلقًا.
-#   - D-11: مجاني حصرًا — لا أسرار في هذه النواة إطلاقًا (R-35): المستودع يُستنسخ
-#     عامًا بلا توكن والنموذج عام من HF بلا توكن والرفع إلى مستودع الأوزان يتم
-#     في بيئة السير (لا هنا).
+#     تحقق برمجي (m3_canary_lib.exclusion_violations) يفشل مغلقًا.
+#   - D-11: مجاني حصرًا — لا أسرار في هذه النواة إطلاقًا (R-35): المستودع
+#     يُستنسخ عامًا بلا توكن والنموذج عام من HF بلا توكن والرفع إلى مستودع
+#     الأوزان يتم في بيئة السير (لا هنا).
 #   - ADR-0013: كل الطوابع UTC.
-#   - قانون عدم فقد المراحل: كل دليل جزئي يُكتب فورًا (كتابة تدريجية) قبل أي رفع
-#     للاستثناء — الفشل النهائي يُوثق في الدليل ثم يُرفع (لا فشل صامت).
+#   - قانون عدم فقد المراحل: كل دليل جزئي يُكتب فورًا على القرص (كتابة تدريجية
+#     بقراءة-تعديل-كتابة تعمل عبر العمليات المختلفة) — الفشل يُوثق ثم يُرفع.
+#   - قانون أسماء الأدلة (دفعة 32): أدلة هذه الجولة بأسماء جديدة -v1 لا تلمس
+#     أدلة التشغيلات السابقة (train-jais-32b-qlora-r8-t4x2-v1.json) — لا حذف
+#     ولا استبدال لأي دليل سابق (أمر المالك).
+#
+# الإعدادات المعتمدة (§9-8 — الإعادة الواحدة بمحرفات أخف + أمر المالك دفعة 32):
+#   NF4 + double-quant · compute FP16 (T4 لا تدعم bf16) · LoRA r=8 α=16
+#   dropout=0.05 · سياق 1024 · باتش 1 × تراكم 8 · AdamW8bit lr=2e-4 warmup=20
+#   cosine · قص تدرجات 1.0 · Gradient Checkpointing بالتوقيع الموثق ل
+#   transformers 5.20.2 (دفعة 31: تفعيل بالوسائط الموثقة ثم حقن المسبار في
+#   السمة _gradient_checkpointing_func بعد التفعيل) · أهداف LoRA مستخرجة من
+#   تعريف النموذج الفعلي وقت التحميل (mlib.extract_lora_targets — لا أسماء
+#   مفترضة: فشل مغلق إن خرج الاستخراج فارغًا) · نقاط تحقق دورية كل 50 خطوة
+#   (وبفاصل زمني أدنى 15د) في دليلين متناوبين بمؤشر latest — كل حالة
+#   الاستئناف (محول + محسّن + مجدول + خطوة + ترتيب بيانات + RNG) محفوظة.
+#   الزمن هو الحاكم لا سقف 500 خطوة ولا سقف Canary القديم (أمر المالك دفعة 32):
+#   سقف تدريبي 340د داخل ميزانية جلسة 510د، ونقاط التحقق تتيح الاستكمال في
+#   جلسات لاحقة.
 #
 # التشغيل (منسّق الدفع scripts/kaggle/m3_canary_push_run.py يدفع هذه النواة كما هي
 # إلى جلسة Kaggle GPU T4×2 مع الإنترنت مفعّلًا — أو يدويًا: Kaggle → New Notebook
 # → File → Import Script → فعّل T4×2 والإنترنت → Run All):
 # =============================================================================
+# مراجع دفعات الإصلاح المحفوظة في هذا الملف (لا تُنزع — هي عقد مُختبر):
+#   دفعة 26: معالجة رفض قالب التفكير بأي صنف استثناء (mlib.apply_chat_template_pair).
+#   دفعة 27: استدعاء وضع training قبل الحلقة (تفعيل اختصار التنشيطات) + وضع
+#             eval قبل فحص التوليد + بطاقة base_model بمعرف المستودع.
+#   دفعة 28: حارس GC المغلق + دليل gc_proof + حماية backward من OOM + تصحيح
+#             البطاقة لكلا الشكلين بتحقق مقروء.
+#   دفعة 29: استيراد torch.utils.checkpoint على مستوى الوحدة (لا تظليل محلي).
+#   دفعة 31: تفعيل GC بالوسائط الموثقة حرفيًا + حقن المسبار في السمة بعد
+#             التفعيل (mlib.inject_gc_probe) + تسلسل تحرير الذاكرة الموثق.
+# =============================================================================
 
-# ----------------------------- الإعدادات (مواصفة §9) -------------------------
-MODEL_REPO = "inception42/Jais-3-32B"        # الأساس الموصى به (ADR-0024) — apache-2.0
+# ----------------------------- الإعدادات (دفعة 32) ---------------------------
+MODEL_REPO = "inception42/Jais-3-32B"        # الأساس الوحيد (ADR-0025) — apache-2.0
 LICENSE_ALLOWED = ("apache-2.0",)             # ADR-0011/ADR-0022 — فشل مغلق قبل أي تنزيل
-LORA_R, LORA_ALPHA, LORA_DROPOUT = 16, 16, 0.05   # §9-3: r=16 α=16 dropout=0.05
-LORA_TARGET = ["q_proj", "k_proj", "v_proj", "o_proj",       # إسقاطات انتباه/MLP
-               "gate_proj", "up_proj", "down_proj"]           # (أسماء k2_horizon الموثقة)
+LORA_R, LORA_ALPHA, LORA_DROPOUT = 8, 16, 0.05   # §9-8 + أمر المالك: r=8 α=16 dropout=0.05
+# LORA_TARGET: لا قائمة مفترضة — تُستخرج من تعريف النموذج الفعلي وقت التحميل
+# (mlib.extract_lora_targets) — أمر المالك: «استخرج أسماء طبقات LoRA من تعريف
+# النموذج الفعلي، وعدم افتراض أسماء غير مثبتة» (فشل مغلق إن خرج فارغًا).
 COMPUTE_DTYPE = "float16"                     # T4 لا تدعم bf16 (§1.2 — عتاد حاسم)
-N_TRAIN_RECORDS = 2000                        # §9-4: عينة 2000 سجل (بلا أي معرف بطارية/مجس)
-TARGET_OPT_STEPS = 500                        # §9-5: 500 خطوة محسّن (الحد الأعلى 1000)
-TRAIN_TIME_CAP_MIN = 75                       # سقف زمني موثق للجزء التدريبي (تعديل قنن)
-MIN_OPT_STEPS_FOR_SUCCESS = 100               # أقل عدد خطوات يُقبل للمعيار (ج) — أدنى موثق
-MICRO_BS, GRAD_ACCUM = 1, 8                   # §9-3: باتش 1 مع تراكم 8 (فعّال 8)
-LR, WARMUP_STEPS = 2e-4, 20                   # §9-3: cosine · warmup 20
-CTX = 2048                                    # §9-3: سياق 2048
+N_TRAIN_RECORDS = 2000                        # عينة التدريب (بلا أي معرف بطارية/مجس)
+TARGET_OPT_STEPS = 3000                       # أفق الجدول (الزمن هو الحاكم — لا سقف 500)
+TRAIN_TIME_CAP_MIN = 340                      # سقف زمن تدريبي داخل ميزانية الجلسة
+TRAIN_TAIL_RESERVE_MIN = 80                   # احتياطي نهاية الجلسة (استئناف-إثبات + تقييم + ختام)
+MIN_OPT_STEPS_FOR_SUCCESS = 100               # أقل عدد خطوات يُقبل لركن «تدريب فعلي»
+MICRO_BS, GRAD_ACCUM = 1, 8                   # باتش 1 مع تراكم 8 (فعّال 8)
+LR, WARMUP_STEPS = 2e-4, 20                   # cosine · warmup 20
+CTX = 1024                                    # §9-8: سياق 1024 (الإعدادات المخففة)
 GRAD_CLIP = 1.0
 EVAL_CASE_IDS = "EVAL-v0-001,EVAL-v0-002"     # عينة بطارية موثقة ثابتة (قبل/بعد نفسها)
 EVAL_PROBE_IDS = "M2P-01,M2P-10"              # المجسان الحاسمان في قرار D-5 (ADR-0024)
 EVAL_MAX_TOKENS = 2048                        # بروتوكول الفئة ≥2048 (موحد)
 EVAL_N_CTX = 4096
-MID_CKPT_AT_STEP = 150                        # نقطة تحقق وسيطة: حفظ + استئناف مُثبت
-TIME_BUDGET_MIN = 300                         # ميزانية الجلسة الكلية (سقف مستهدف)
+CKPT_EVERY_STEPS = 50                         # نقطة تحقق دورية كل 50 خطوة محسّن
+CKPT_MIN_INTERVAL_MIN = 15                    # وبفاصل زمني أدنى (لا إفراط إدخال/إخراج)
+RESUME_VERIFY_STEPS = 2                       # خطوتا محسّن فعليتان في إثبات الاستئناف
+TIME_BUDGET_MIN = 510                         # ميزانية الجلسة الكلية (8.5 ساعات)
+EVID_NAME = "train-jais-32b-qlora-r8-t4x2-v1.json"   # دليل هذه الجولة (اسم جديد — لا مساس بأدلة التشغيلات السابقة)
+TRAIN_LOG_NAME = "train-jais-32b-r8-v1-training-log.jsonl"
+ADAPTER_DIR_NAME = "adapter-r8"               # (كانت adapter-r16 — الإعدادات الجديدة r=8)
+EVAL_TAG_BEFORE = "before-base-v2"            # وسم قياس جديد (لا يستبدل ملفات قبلية قديمة)
+EVAL_TAG_AFTER = "after-adapter-v2"
+CKPT_A, CKPT_B = "ckpt-a", "ckpt-b"           # دليلان متناوبان + مؤشر ckpt-latest.json (لا حذف أبدًا)
 # -----------------------------------------------------------------------------
 
-import glob
-import json
-import os
-import re
-import shutil
-import subprocess
-import sys
-import threading
-import time
+import argparse  # noqa: E402
+import glob  # noqa: E402
+import json  # noqa: E402
+import os  # noqa: E402
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
+import sys  # noqa: E402
+import threading  # noqa: E402
+import time  # noqa: E402
 
 T0 = time.time()
 OUT = "/kaggle/working/canary-out"
-EVID = os.path.join(OUT, "canary-jais-32b-qlora-t4x2-r1.json")
+EVID = os.path.join(OUT, EVID_NAME)
+TRAIN_LOG = os.path.join(OUT, TRAIN_LOG_NAME)
 REPO = "/tmp/AlkemosAI"
 LOCAL_MODEL = "/tmp/jais32b-local"            # دليل محلي: ملفات صغيرة + روابط رمزية للشرائح
 SHARD_DIRS = []                                # مواقع الشرائح الفعلية (تُنظف في الختام)
 
-evidence = {
-    "canary": "T1 — تجربة الاستطاعة (Canary) لJais-3-32B · QLoRA على Kaggle T4×2",
-    "spec_ref": "docs/11-training-first-reselection/reselection-report-v1.md §9 (دفعة 25)",
-    "model_repo": MODEL_REPO,
-    "stages": {},
-    "failure": None,
-}
+
+# ---------------- اختيار الطور (دفعة 32): الفصل الحقيقي بين المراحل -----------
+def _phase_from_argv(argv):
+    """طور التشغيل من argv قبل أي استيراد ثقيل — السائق (all) لا يستورد torch قط."""
+    if "--phase" in argv:
+        i = argv.index("--phase")
+        if i + 1 < len(argv) and argv[i + 1] in ("all", "train", "resume-verify", "eval"):
+            return argv[i + 1]
+    return "all"
+
+
+PHASE = _phase_from_argv(sys.argv[1:])
+RESUME_DIR = None
+DEADLINE = T0 + TIME_BUDGET_MIN * 60.0
+
+if PHASE != "all":
+    # عمليات الابن (train/resume-verify/eval): الاستيرادات الثقيلة هنا على مستوى
+    # الوحدة داخل حارس الطور — السائق (all) لا يصل إلى هذا المسار إطلاقًا فلا
+    # يملك سياق CUDA يحتجز الذاكرة (الفصل الحقيقي — دفعة 32).
+    import torch  # noqa: E402
+    # (دفعة 29 — إصلاح علّة التشغيل 47582834631: استيراد torch.utils.checkpoint
+    # داخل دالة كان يظلل torch نطاقًا محليًا فينفجر torch.float16 بUnboundLocalError
+    # قبل أي تحميل — الاستيراد هنا على مستوى الوحدة حيث ينتمي. دفعة 31: يبقى
+    # حارس عقد على مستوى الوحدة: هذه هي الدالة التي يبنيها transformers داخليًا
+    # partial(checkpoint, **kwargs) في السمة _gradient_checkpointing_func.)
+    import torch.utils.checkpoint  # noqa: E402
+    import transformers  # noqa: E402
+    import peft  # noqa: E402
+    import bitsandbytes as bnb  # noqa: E402
+
+
+def remaining_min():
+    return (DEADLINE - time.time()) / 60.0
 
 
 def step(msg):
@@ -89,21 +165,69 @@ def run(cmd, cwd=None, check=True, shell=False):
     return r
 
 
-def save_evidence(stage=None, more=None):
-    """قانون عدم فقد المراحل: كل دليل جزئي يُكتب فورًا (كتابة تدريجية)."""
-    if stage:
-        evidence["stages"][stage] = (evidence["stages"].get(stage) or {})
-        if more:
-            evidence["stages"][stage].update(more)
-    evidence["elapsed_min"] = round((time.time() - T0) / 60, 1)
-    evidence["utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+# ------------------------- الدليل التدريجي (عبر العمليات) ---------------------
+def load_evidence():
+    """قراءة دليل الجولة من القرص (قراءة-تعديل-كتابة تعمل عبر العمليات المختلفة)."""
+    data = None
+    if os.path.exists(EVID):
+        try:
+            with open(EVID, encoding="utf-8") as f:
+                data = json.load(f)
+        except ValueError:
+            data = None
+    if not isinstance(data, dict):
+        data = {}
+    data.setdefault("kernel",
+                    "T2 — التدريب الفعلي المُستأنف لJais-3-32B · QLoRA r=8 · سياق 1024 "
+                    "على Kaggle T4×2 (دفعة 32 — أمر المالك)")
+    data.setdefault("spec_ref",
+                    "ADR-0025 (الأساس الوحيد) · أمر المالك (دفعة 32) · §9-8 (r=8 · سياق 1024)")
+    data.setdefault("model_repo", MODEL_REPO)
+    data.setdefault("stages", {})
+    data.setdefault("failure", None)
+    return data
+
+
+def write_evidence(ev):
+    ev["phase"] = PHASE
+    ev["elapsed_min"] = round((time.time() - T0) / 60, 1)
+    ev["utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     os.makedirs(OUT, exist_ok=True)
     with open(EVID, "w", encoding="utf-8") as f:
-        json.dump(evidence, f, ensure_ascii=False, indent=1)
+        json.dump(ev, f, ensure_ascii=False, indent=1)
 
 
-def remaining_min():
-    return TIME_BUDGET_MIN - (time.time() - T0) / 60
+def save_evidence(stage=None, more=None, failure=None):
+    """قانون عدم فقد المراحل: كل دليل جزئي يُكتب فورًا (كتابة تدريجية)."""
+    ev = load_evidence()
+    if stage:
+        ev["stages"][stage] = (ev["stages"].get(stage) or {})
+        if more:
+            ev["stages"][stage].update(more)
+    if failure is not None:
+        ev["failure"] = failure
+    write_evidence(ev)
+    return ev
+
+
+def nvidia_free_gib():
+    """الذاكرة الحرة لكل GPU عبر nvidia-smi — لا تنشئ سياق CUDA (آمنة للسائق)."""
+    try:
+        out = subprocess.run(
+            ["nvidia-smi", "--query-gpu=index,memory.free",
+             "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=30)
+        free = {}
+        for line in out.stdout.strip().splitlines():
+            parts = [p.strip() for p in line.split(",")]
+            if len(parts) == 2:
+                try:
+                    free[int(parts[0])] = round(float(parts[1]) / 1024, 2)
+                except ValueError:
+                    continue
+        return free
+    except Exception:
+        return {}
 
 
 class VramMonitor(threading.Thread):
@@ -139,74 +263,68 @@ class VramMonitor(threading.Thread):
 
 
 vram = VramMonitor()
-vram.start()
+if PHASE == "all":
+    vram.start()
 
-try:
-    # 1) توثيق البيئة (دراسة الموارد §5: قياس أول الجلسة)
-    step("1) توثيق GPU والبيئة (T4×2 = 32GB مجتمعة — device_map تسلسلي)")
-    run("nvidia-smi", check=False)
-    free_mb = os.popen("free -m | awk 'NR==2 {print $2, $7}'").read().strip()
-    mounts = {}
-    for m in ("/tmp", "/kaggle/tmp", "/kaggle/working"):
-        if os.path.isdir(m):
-            mounts[m] = shutil.disk_usage(m).free
-    print(f"RAM (total,available) MB: {free_mb}")
-    print("Mounts free:", {m: f"{v / 1024**3:.1f}GB" for m, v in mounts.items()})
-    save_evidence("environment", {
-        "gpus": os.popen("nvidia-smi --query-gpu=name,memory.total "
-                         "--format=csv,noheader").read().strip(),
-        "ram_mb": free_mb, "mounts_free_bytes": mounts,
-        "cuda": os.popen("nvidia-smi --query-gpu=driver_version "
-                         "--format=csv,noheader").read().strip(),
-    })
 
-    # 2) استنساخ المستودع (عام — بلا توكن — R-35) + استيراد مكتبة النواة/العدّاء
-    step("2) استنساخ مستودع AlkemosAI واستيراد مكونات القياس")
-    if os.path.exists(REPO):
-        shutil.rmtree(REPO)
-    run(["git", "clone", "--depth", "1",
-         "https://github.com/muscleshubfit-cpu/AlkemosAI.git", REPO])
+def ensure_repo():
+    """استنساخ المستودع العام (بلا توكن — R-35) وإعادة مسارات الاستيراد — مشترك
+    بين السائق والأبناء (الابن يُطلق بعد استنساخ السائق فيعيد استعماله)."""
+    if not os.path.isdir(os.path.join(REPO, ".git")):
+        if os.path.exists(REPO):
+            shutil.rmtree(REPO)
+        run(["git", "clone", "--depth", "1",
+             "https://github.com/muscleshubfit-cpu/AlkemosAI.git", REPO])
     repo_sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO,
                               capture_output=True, text=True).stdout.strip()
-    sys.path.insert(0, os.path.join(REPO, "scripts"))
-    sys.path.insert(0, os.path.join(REPO, "scripts", "kaggle"))
-    import m3_canary_lib as mlib  # noqa: E402
-    from m2_run_battery import (SYSTEM_PROMPT, ensure_thinking_fields,  # noqa: E402
-                                 normalize_template_ids,
-                                 from_pretrained_any_dtype)
-    print(f"المستودع: {repo_sha}")
-    save_evidence("repo", {"sha": repo_sha})
+    for p in (os.path.join(REPO, "scripts"),
+              os.path.join(REPO, "scripts", "kaggle")):
+        if p not in sys.path:
+            sys.path.insert(0, p)
+    return repo_sha
 
-    # 3) تثبيت عدة التدريب (نسخ مثبتة تُوثق — نفس عدة PEFT/bnb القياسية §2.3-3)
-    step("3) تثبيت transformers/peft/bitsandbytes/accelerate")
+
+def install_stack():
+    """تثبيت عدة التدريب (نسخ مثبتة تُوثق) — من السائق قبل إطلاق الأبناء."""
     run([sys.executable, "-m", "pip", "install", "--quiet", "--no-cache-dir",
          "transformers", "peft", "bitsandbytes", "accelerate"])
-    import torch  # noqa: E402
-    # (دفعة 29 — إصلاح علّة التشغيل الفعلي 47582834631: import torch.utils.checkpoint
-    # كان داخل train_phase فيربط الاسم torch نطاقًا محليًا للدالة كلها فينفجر
-    # الاستخدام الأسبق torch.float16 بخطأ UnboundLocalError عند سطر
-    # bnb_4bit_compute_dtype قبل أي تحميل — الاستيراد هنا على مستوى الوحدة
-    # حيث ينتمي، والنطاق المحلي لم يعد يظلل torch أبدًا — تفصيله في M3C-T14)
-    # (دفعة 31 — الاستيراد يبقى حارسًا للعقد على مستوى الوحدة: هذه هي الدالة
-    # نفسها التي يبنيها transformers داخليًا (partial(checkpoint, **kwargs)) في
-    # السمة _gradient_checkpointing_func — يثبت توفرها قبل أي تنزيل 69.6GB
-    # والمسبار (دفعة 31) يفوّض إليها عبر المكتبة بلا استدعاء مباشر هنا)
-    import torch.utils.checkpoint  # noqa: E402
-    import transformers  # noqa: E402
-    import peft  # noqa: E402
-    import bitsandbytes as bnb  # noqa: E402
-    versions = {"torch": torch.__version__, "transformers": transformers.__version__,
-                "peft": peft.__version__, "bitsandbytes": bnb.__version__,
-                "cuda_available": torch.cuda.is_available(),
-                "n_gpus": torch.cuda.device_count()}
-    print(json.dumps(versions, indent=1))
-    save_evidence("versions", versions)
-    assert torch.cuda.is_available() and torch.cuda.device_count() >= 1, \
-        "لا GPU متاحة — النواة صُممت لجلسة GPU T4×2"
 
-    # 4) تحقق حي من الترخيص (فاشل-مغلق قبل أي تنزيل — ADR-0011/ADR-0022) + شجرة الملفات
-    step("4) تحقق حي للترخيص ثم جلب شجرة الملفات والأحجام (قراءة-فقط)")
+
+VERSIONS_PROBE = (
+    "import json, sys, torch, transformers, peft\n"
+    "import bitsandbytes as bnb\n"
+    "info = {'torch': torch.__version__, 'transformers': transformers.__version__,\n"
+    "        'peft': peft.__version__, 'bitsandbytes': bnb.__version__,\n"
+    "        'cuda_available': torch.cuda.is_available(),\n"
+    "        'n_gpus': torch.cuda.device_count()}\n"
+    "print(json.dumps(info))\n"
+    "sys.exit(0 if torch.cuda.is_available() and torch.cuda.device_count() >= 1 else 3)\n"
+)
+
+
+def record_versions():
+    """توثيق إصدارات المكتبات الفعلية عبر عملية قصيرة — السائق لا يستورد torch
+    قط (لا سياق CUDA له أبدًا — دفعة 32) والتحقق من توفر GPU فاشل-مغلق."""
+    r = subprocess.run([sys.executable, "-c", VERSIONS_PROBE],
+                       capture_output=True, text=True, timeout=600)
+    print(r.stdout.strip(), flush=True)
+    if r.returncode != 0:
+        raise RuntimeError(
+            f"لا GPU متاحة أو فشل استيراد العدة (رمز {r.returncode}) — "
+            "النواة صُممت لجلسة GPU T4×2: " + (r.stderr or "")[:300])
+    versions = json.loads(r.stdout.strip().splitlines()[-1])
+    save_evidence("versions", versions)
+    print(json.dumps(versions, indent=1))
+    return versions
+
+
+# ----------------------- الترخيص والتنزيل (مشترك مع طور eval) ----------------
+def verify_license_and_download():
+    """تحقق حي من الترخيص (فاشل-مغلق قبل أي تنزيل) + شجرة الملفات + تنزيل موزَّع
+    على نقاط التركيب (استئناف -C - وتحقق حجم حرفي لكل شريحة) — كما في دفعات 25+."""
+    _mlib()  # المكتبة الصرفة (json/os/re حصرًا — بلا torch) — آمنة هنا وفي السائق
     import urllib.request
+    step("تحقق حي للترخيص ثم جلب شجرة الملفات والأحجام (قراءة-فقط)")
     api = json.loads(urllib.request.urlopen(
         urllib.request.Request(f"https://huggingface.co/api/models/{MODEL_REPO}",
                                headers={"User-Agent": "AlkemosAI-canary"}), timeout=60).read())
@@ -231,9 +349,18 @@ try:
         "n_shards": len(shards), "total_bytes": total_bytes,
         "files": {p: s for p, s in small.items()},
     })
-
-    # 5) تنزيل موزَّع على نقاط التركيب (روابط رمزية في دليل واحد — الفشل يُسرد)
-    step("5) تنزيل الأوزان (استئناف -C - وتحقق حجم حرفي لكل شريحة)")
+    if os.path.isdir(LOCAL_MODEL) and all(
+            os.path.exists(os.path.join(LOCAL_MODEL, os.path.basename(p)))
+            and os.path.getsize(os.path.join(LOCAL_MODEL, os.path.basename(p))) == s
+            for p, s in shards.items()):
+        print("الأوزان موجودة كاملة محليًا (استئناف جلسة) — لا إعادة تنزيل")
+        save_evidence("download", {"resumed_existing": True, "bytes": total_bytes})
+        return
+    mounts = {}
+    for m in ("/tmp", "/kaggle/tmp", "/kaggle/working"):
+        if os.path.isdir(m):
+            mounts[m] = shutil.disk_usage(m).free
+    step("تنزيل الأوزان (استئناف -C - وتحقق حجم حرفي لكل شريحة)")
     plan, why_not = mlib.spread_plan(shards, mounts)
     if not plan:
         raise RuntimeError(f"تعذر توزيع الأوزان على القرص: {why_not} — "
@@ -270,457 +397,579 @@ try:
     })
     print(f"نُزّل {dl_bytes / 1024**3:.1f}GB في {dl_s / 60:.1f} دقيقة")
 
-    # 6) القياس القبلي (قبل التدريب): نفس حالات التقييم على الأساس المصفّر
-    step("6) القياس القبلي — قناة transformers بفحوص v2.2 (m2_run_battery.py)")
-    before_dir = os.path.join(OUT, "before")
-    run([sys.executable, "scripts/m2_run_battery.py",
-         "--channel", "transformers", "--model", LOCAL_MODEL,
-         "--trust-remote-code", "--load-4bit",
-         "--case-ids", EVAL_CASE_IDS, "--probe-ids", EVAL_PROBE_IDS,
-         "--max-tokens", str(EVAL_MAX_TOKENS), "--n-ctx", str(EVAL_N_CTX),
-         "--out-dir", before_dir, "--tag", "before-base"], cwd=REPO)
-    vram_after_before_eval = dict(vram.peaks)
-    save_evidence("eval_before", {
-        "dir": "before", "case_ids": EVAL_CASE_IDS.split(","),
-        "probe_ids": EVAL_PROBE_IDS.split(","), "max_tokens": EVAL_MAX_TOKENS,
-        "vram_peak_mb_after": vram_after_before_eval,
+
+def run_battery_eval(tag, adapter=None, max_gib=None, out_subdir=None):
+    """تشغيل عدّاء البطارية كعملية مستقلة (قياس قبلي/بعدي بنفس الفحوص v2.2)."""
+    out_dir = os.path.join(OUT, out_subdir or tag.split("-")[0])
+    cmd = [sys.executable, "scripts/m2_run_battery.py",
+           "--channel", "transformers", "--model", LOCAL_MODEL,
+           "--trust-remote-code", "--load-4bit"]
+    if adapter:
+        cmd += ["--adapter", adapter]
+    if max_gib:
+        # (دفعة 31 — الميزانية محسوبة من الذاكرة الحرة المقيسة بعد انتهاء عملية
+        # التدريب بالكامل: التخطيط مطابق للمتاح فعلًا لا قيمة ثابتة فوق المحتجز)
+        cmd += ["--max-gpu-gib", max_gib]
+    cmd += ["--case-ids", EVAL_CASE_IDS, "--probe-ids", EVAL_PROBE_IDS,
+            "--max-tokens", str(EVAL_MAX_TOKENS), "--n-ctx", str(EVAL_N_CTX),
+            "--out-dir", out_dir, "--tag", tag]
+    print(f"$ {' '.join(cmd)} (cwd={REPO})", flush=True)
+    return subprocess.run(cmd, cwd=REPO), out_dir
+
+
+# ============================================================================
+# أبناء التدريب: الأدوات المشتركة (تعمل داخل عمليات train/resume-verify فقط)
+# ============================================================================
+
+def training_settings():
+    """بصمة إعدادات التدريب — تُحفظ في نقطة التحقق ويُطابَق عند الاستئناف (فشل مغلق)."""
+    return {"lora_r": LORA_R, "lora_alpha": LORA_ALPHA, "lora_dropout": LORA_DROPOUT,
+            "ctx": CTX, "lr": LR, "warmup": WARMUP_STEPS,
+            "grad_accum": GRAD_ACCUM, "micro_bs": MICRO_BS,
+            "target_opt_steps": TARGET_OPT_STEPS, "model_repo": MODEL_REPO,
+            "n_train_records": N_TRAIN_RECORDS}
+
+
+def load_model_for_training():
+    """تحميل الأساس NF4/FP16 + تفعيل GC بتوقيع 5.20.2 الموثق + حقن المسبار +
+    استخراج أهداف LoRA من تعريف النموذج الفعلي + تركيب العدة r=8.
+
+    مشترك بين عملية التدريب وعملية إثبات الاستئناف — مصدر واحد للحقيقة."""
+    _mlib()
+    from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+    from peft import LoraConfig, get_peft_model
+    from m2_run_battery import from_pretrained_any_dtype
+    bnb_cfg = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
+                                 bnb_4bit_compute_dtype=torch.float16,
+                                 bnb_4bit_use_double_quant=True)
+    load_t0 = time.time()
+    tok = AutoTokenizer.from_pretrained(LOCAL_MODEL, trust_remote_code=True)
+    model = from_pretrained_any_dtype(
+        AutoModelForCausalLM, LOCAL_MODEL, torch.float16,
+        trust_remote_code=True, device_map="auto", quantization_config=bnb_cfg)
+    load_s = round(time.time() - load_t0, 1)
+    model.config.use_cache = False
+    # (دفعة 31 — تفعيل GC بالوسائط الموثقة حرفيًا لتوقيع transformers 5.20.2
+    # (gradient_checkpointing_kwargs, every_n_layers, offload — لا وسيط
+    # gradient_checkpointing_func إطلاقًا) ثم حقن العداد في السمة
+    # _gradient_checkpointing_func على كل طبقة قادرة «بعد» التفعيل عبر
+    # mlib.inject_gc_probe (غلاف يفوّض للدالة الأصلية — modeling_layers.py:110
+    # نقطة الاستدعاء الفعلية داخل GradientCheckpointingLayer.__call__) —
+    # الترتيب ملزم لأن التفعيل ينسخ السمة فيطمس أي لف سابق.)
+    gc_probe = {"checkpoint_calls": 0}
+    model.gradient_checkpointing_enable(
+        gradient_checkpointing_kwargs={"use_reentrant": False})
+    gc_injection = mlib.inject_gc_probe(model, gc_probe)
+    if not gc_injection["gc_probe_injection_complete"]:
+        raise RuntimeError(
+            f"حقن مسبار Checkpointing ناقص (دفعة 31): طبقات قادرة بلا دالة "
+            f"اختصار بعد التفعيل — {gc_injection}")
+    model.enable_input_require_grads()
+    # (دفعة 32 — استخراج أسماء أهداف LoRA من تعريف النموذج الفعلي وقت التحميل
+    # لا افتراضها: تقاطع أسماء الوحدات الخطية الموحدة عبر طبقات فك التشفير —
+    # أمر المالك: «استخراج أسماء طبقات LoRA من تعريف النموذج الفعلي، وعدم
+    # افتراض أسماء غير مثبتة» — فشل مغلق عند فراغ الاستخراج، والتقرير الكامل
+    # يوثق في الدليل: أسماء k2_horizon الحقيقية تقيس نفسها لا نفترضها.)
+    lora_targets, lora_extraction = mlib.extract_lora_targets(model)
+    lora_extraction["model_repo"] = MODEL_REPO
+    if not lora_targets:
+        raise RuntimeError(
+            "فشل استخراج أهداف LoRA من تعريف النموذج الفعلي (فشل مغلق — لا "
+            f"أسماء مفترضة): {lora_extraction}")
+    lora_cfg = LoraConfig(r=LORA_R, lora_alpha=LORA_ALPHA, lora_dropout=LORA_DROPOUT,
+                          target_modules=lora_targets, bias="none", task_type="CAUSAL_LM")
+    model = get_peft_model(model, lora_cfg)
+    return model, tok, gc_probe, gc_injection, lora_targets, lora_extraction, load_s
+
+
+mlib = None  # المكتبة الصرفة (تُعيَّن عبر _mlib بعد ensure_repo — مصدر واحد للحقيقة)
+
+
+def _mlib():
+    """تحضير المكتبة الصرفة m3_canary_lib (بلا torch) وتعيين الاسم العام mlib —
+    تعمل في كل الأطوار بعد ensure_repo (نفس مصدر الحقيقة الواحد)."""
+    global mlib
+    if mlib is None:
+        import m3_canary_lib
+        mlib = m3_canary_lib
+    return mlib
+
+
+def build_training_data(tok):
+    """بيانات التدريب المعتمدة مع الفصل الصارم برمجيًا (فشل مغلق) + التوكنة."""
+    _mlib()
+    from m2_run_battery import (SYSTEM_PROMPT, ensure_thinking_fields,
+                                 normalize_template_ids)
+    records = []
+    for f in glob.glob(os.path.join(REPO, "datasets", "v0.1", "sft-*.jsonl")):
+        for line in open(f, encoding="utf-8"):
+            if line.strip():
+                records.append(json.loads(line))
+    prot_texts, prot_ids = mlib.protected_texts(
+        os.path.join(REPO, "evaluation", "alkemos-eval-v0.jsonl"),
+        os.path.join(REPO, "evaluation", "m2", "m2-trainer-probes-v1.3.jsonl"))
+    violations = mlib.exclusion_violations(records, prot_texts, prot_ids)
+    if violations:
+        raise RuntimeError(f"فصل صارم منتهك (فشل مغلق): {violations[:5]}")
+    train_records = mlib.deterministic_sample(records, N_TRAIN_RECORDS)
+    print(f"المجموع {len(records)} سجلًا · محمي {len(prot_texts)} نصًا · "
+          f"عينة التدريب {len(train_records)} (صفر تداخل — تحقق برمجي)")
+    save_evidence("training_data", {
+        "pool": len(records), "sample_n": len(train_records),
+        "protected_texts": len(prot_texts), "violations": 0,
+        "exclusion_verified_programmatically": True,
     })
-    vram.reset()
 
-    # 7-10) مرحلة التدريب كاملة داخل دالة (دفعة 27): تحرير الذاكرة الحتمي —
-    # كل مراجع GPU (النموذج/التوكنزر/العدة/المحسّن/توترات الحلقة/روابط PEFT)
-    # تموت حتمًا بانتهاء الاستدعاء، فلا يبقى للعملية إلا سياقها CUDA الصغير.
-    def train_phase():
-        # 7) تحميل الأساس + تركيب LoRA (كل أسماء الطبقات الملتقطة تُوثق — §9-6)
-        step("7) تحميل الأساس (NF4 · fp16 · device_map=auto) + تركيب LoRA r=16")
-        from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
-        from peft import LoraConfig, get_peft_model
-        bnb_cfg = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
-                                     bnb_4bit_compute_dtype=torch.float16,
-                                     bnb_4bit_use_double_quant=True)
-        load_t0 = time.time()
-        tok = AutoTokenizer.from_pretrained(LOCAL_MODEL, trust_remote_code=True)
-        model = from_pretrained_any_dtype(
-            AutoModelForCausalLM, LOCAL_MODEL, torch.float16,
-            trust_remote_code=True, device_map="auto", quantization_config=bnb_cfg)
-        load_s = round(time.time() - load_t0, 1)
-        model.config.use_cache = False
-        # (دفعة 31 — إصلاح علّة التشغيل 6 47602964399: مسبار دفعة 28 كان يمرر
-        # وسيط gradient_checkpointing_func إلى gradient_checkpointing_enable
-        # وهو غير موجود في توقيع transformers 5.20.2 (وسائطه الموثقة من المصدر
-        # المثبت: gradient_checkpointing_kwargs, every_n_layers, offload حصرًا —
-        # modeling_utils.py:3109) فماتت النواة بTypeError بعد 35.5 دقيقة. الإصلاح:
-        # تفعيل بالوسائط الموثقة حرفيًا ثم حقن العداد في السمة الصحيحة
-        # _gradient_checkpointing_func على كل طبقة قادرة «بعد» التفعيل
-        # (modeling_layers.py:110 — نقطة الاستدعاء الفعلية داخل
-        # GradientCheckpointingLayer.__call__) عبر mlib.inject_gc_probe الذي
-        # يفوّض إلى الدالة الأصلية نفسها: العداد يحصي والسلوك بلا مساس —
-        # والترتيب ملزم لأن التفعيل ينسخ السمة في كل طبقة فيطمس أي لف سابق.
-        # الكود البعيد الفعلي للأساس (revision c87efc1f الموثقة بدليل التشغيل 6)
-        # يؤكد: K2HorizonDecoderLayer(GradientCheckpointingLayer) — الصيغة
-        # الحديثة، فالحقن الصحيح ممكن وموثق. إثبات الميكانيكا محليًا على CPU
-        # بنموذج jais2 صغير (نفس عائلة GradientCheckpointingLayer) قبل أي GPU:
-        # scripts/m3_gc_mechanics_cpu.py — نمط دفعة 25 (الميكانيكا قبل الحصة).)
-        # (دفعة 28 — مسبار إثبات سلوكي لا رصد: نداءات صفر في تمريرة الإثبات
-        # تعني راية مرفوعة بلا تنفيذ فيُمنع بدء التدريب — الراية وحدها ليست
-        # دليلًا أن مسار الاختصار شُغّل فعلًا في طبقات k2_horizon المستهدفة.)
-        # (دفعة 29 — كان الاستيراد هنا داخل الدالة: import torch.utils.checkpoint
-        # يربط torch نطاقًا محليًا لtrain_phase كلها فينفجر torch.float16 أعلاه
-        # بUnboundLocalError (علّة التشغيل 47582834631 — ماتت النواة قبل أي
-        # تحميل) — نُقل إلى مستوى الوحدة بعد import torch — M3C-T14 يحرسه)
-        gc_probe = {"checkpoint_calls": 0}
-        model.gradient_checkpointing_enable(
-            gradient_checkpointing_kwargs={"use_reentrant": False})
-        gc_injection = mlib.inject_gc_probe(model, gc_probe)
-        if not gc_injection["gc_probe_injection_complete"]:
-            raise RuntimeError(
-                f"حقن مسبار Checkpointing ناقص (دفعة 31): طبقات قادرة بلا دالة "
-                f"اختصار بعد التفعيل — {gc_injection}")
-        model.enable_input_require_grads()
-        lora_cfg = LoraConfig(r=LORA_R, lora_alpha=LORA_ALPHA, lora_dropout=LORA_DROPOUT,
-                              target_modules=LORA_TARGET, bias="none", task_type="CAUSAL_LM")
-        model = get_peft_model(model, lora_cfg)
-        model.print_trainable_parameters()
-        n_lora_modules = len([n for n, _ in model.named_modules() if "lora_A" in n])
-        n_trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
-        print(f"طبقات LoRA الملتقطة: {n_lora_modules} · معاملات قابلة للتدريب: {n_trainable}")
-        save_evidence("lora_setup", {
-            "r": LORA_R, "alpha": LORA_ALPHA, "dropout": LORA_DROPOUT,
-            "target_modules": LORA_TARGET, "n_lora_modules": n_lora_modules,
-            "n_trainable_params": n_trainable, "load_seconds": load_s,
-        })
+    # توكنة: قالب المحادثة نفسه + أقنعة الخسارة على جزء الإجابة حصرًا
+    # (دفعة 26 — الترجمة عبر mlib.apply_chat_template_pair: حقن حقل التفكير عند
+    # رفض القالب بأي صنف استثناء — العلامة النصية هي العقد المستقر.)
+    def tokenize_record(rec):
+        msgs = [{"role": "system", "content": SYSTEM_PROMPT}] + \
+               [{"role": t["role"], "content": t["content"]} for t in rec["messages"]]
+        prompt_msgs = [{"role": "system", "content": SYSTEM_PROMPT}] + \
+                      [{"role": t["role"], "content": t["content"]}
+                       for t in rec["messages"][:-1]]
+        full, prompt = mlib.apply_chat_template_pair(
+            tok, msgs, prompt_msgs, ensure_thinking_fields, normalize_template_ids)
+        if full[:len(prompt)] != prompt:
+            return None
+        ids, labels = full[:CTX], [-100] * min(len(prompt), CTX) + \
+            full[min(len(prompt), CTX):CTX]
+        return {"input_ids": ids, "labels": labels, "n": len(ids)}
 
-        # 8) بيانات التدريب: عينة 2000 بفصل صارم (تحقق برمجي — فشل مغلق عند أي تسريب)
-        step("8) بناء بيانات التدريب (فصل البطارية/المجسات — تحقق برمجي)")
-        records = []
-        for f in glob.glob(os.path.join(REPO, "datasets", "v0.1", "sft-*.jsonl")):
-            for line in open(f, encoding="utf-8"):
-                if line.strip():
-                    records.append(json.loads(line))
-        prot_texts, prot_ids = mlib.protected_texts(
-            os.path.join(REPO, "evaluation", "alkemos-eval-v0.jsonl"),
-            os.path.join(REPO, "evaluation", "m2", "m2-trainer-probes-v1.3.jsonl"))
-        violations = mlib.exclusion_violations(records, prot_texts, prot_ids)
-        if violations:
-            raise RuntimeError(f"فصل صارم منتهك (فشل مغلق): {violations[:5]}")
-        train_records = mlib.deterministic_sample(records, N_TRAIN_RECORDS)
-        print(f"المجموع {len(records)} سجلًا · محمي {len(prot_texts)} نصًا · "
-              f"عينة التدريب {len(train_records)} (صفر تداخل — تحقق برمجي)")
-        save_evidence("training_data", {
-            "pool": len(records), "sample_n": len(train_records),
-            "protected_texts": len(prot_texts), "violations": 0,
-            "exclusion_verified_programmatically": True,
-        })
+    tokenized, skipped = [], 0
+    for rec in train_records:
+        t = tokenize_record(rec)
+        if t is None or t["n"] < 4:
+            skipped += 1
+        else:
+            tokenized.append(t)
+    print(f"توكنة: {len(tokenized)} سجلًا صالحًا ({skipped} تخطيًا — كسر قالب/قصر)")
+    save_evidence("tokenization", {"n_tokenized": len(tokenized), "skipped": skipped,
+                                   "ctx": CTX})
+    return tokenized
 
-        # توكنة: قالب المحادثة نفسه + أقنعة الخسارة على جزء الإجابة حصرًا
-        # (دفعة 26 — الترجمة عبر mlib.apply_chat_template_pair: حقن حقل التفكير عند
-        # رفض القالب بأي صنف استثناء — علّة التشغيل 47533207225 كان معالجها يلتقط
-        # ValueError حصرًا وtransformers 5.x يرفع TemplateError ففشلت الجلسة بعد
-        # تنزيل ~69.6GB. المصدر واحد في المكتبة الصرفة يخدم النواة والاختبار معًا.)
-        def tokenize_record(rec):
-            msgs = [{"role": "system", "content": SYSTEM_PROMPT}] + \
-                   [{"role": t["role"], "content": t["content"]} for t in rec["messages"]]
-            prompt_msgs = [{"role": "system", "content": SYSTEM_PROMPT}] + \
-                          [{"role": t["role"], "content": t["content"]}
-                           for t in rec["messages"][:-1]]
-            full, prompt = mlib.apply_chat_template_pair(
-                tok, msgs, prompt_msgs, ensure_thinking_fields, normalize_template_ids)
-            if full[:len(prompt)] != prompt:
-                return None
-            ids, labels = full[:CTX], [-100] * min(len(prompt), CTX) + \
-                full[min(len(prompt), CTX):CTX]
-            return {"input_ids": ids, "labels": labels, "n": len(ids)}
 
-        tokenized, skipped = [], 0
-        for rec in train_records:
-            t = tokenize_record(rec)
-            if t is None or t["n"] < 4:
-                skipped += 1
-            else:
-                tokenized.append(t)
-        print(f"توكنة: {len(tokenized)} سجلًا صالحًا ({skipped} تخطيًا — كسر قالب/قصر)")
-        save_evidence("tokenization", {"n_tokenized": len(tokenized), "skipped": skipped,
-                                       "ctx": CTX})
+# ------------------------- نقاط التحقق (دفعة 32 — الاستئناف) ------------------
 
-        # 9) حلقة التدريب الفعلية (AdamW8bit · cosine · قص تدرجات · حارس NaN/OOM/زمن)
-        step(f"9) التدريب: {TARGET_OPT_STEPS} خطوة محسّن (تراكم {GRAD_ACCUM} · سقف {TRAIN_TIME_CAP_MIN} دقيقة)")
-        from transformers import get_cosine_schedule_with_warmup
-        trainable = [p for p in model.parameters() if p.requires_grad]
-        optimizer = bnb.optim.AdamW8bit(trainable, lr=LR, weight_decay=0.0)
-        scheduler = get_cosine_schedule_with_warmup(optimizer, WARMUP_STEPS, TARGET_OPT_STEPS)
-        # (دفعة 27 — إصلاح علّة OOM الخطوة 1 في التشغيل 47544601370: طبقات
-        # GradientCheckpointingLayer في transformers لا تفعّل نقاط التحقق إلا
-        # بالشرط self.gradient_checkpointing and self.training معًا — والنموذج
-        # يبقى بعد from_pretrained في وضع eval فلا تُختصر التنشيطات أبدًا فتفض
-        # ذاكرة T4 (ذروة مقيسة 14.03GB على GPU1 من سقف 15.36GB) عند أول تمريرة
-        # أمامية لسياق 2048 — وضع training يفعّل الاختصار ويُشغّل lora_dropout
-        # كما يقتضي §9-3، وكل رقم من دليل التشغيل الفعلي لا من الذاكرة)
-        model.train()
-        # (دفعة 28 — من الرصد إلى الإثبات المغلق، مراجعة مستقلة للالتزام d3a4f3c:
-        # gc_layers_active كانت تُقاس وتُسجل فقط بلا فرض فشل مغلق عند False —
-        # وأي any() كانت تكفيها طبقة واحدة مفعّلة — الآن: تقرير هيكلي كل-الطبقات
-        # من المكتبة الصرفة يلزم كل طبقة قادرة على checkpointing (k2_horizon)
-        # مفعّلة، ثم تمريرة إثبات أمامية قصيرة (8 توكنات) بوضع training وتيار
-        # التدرج تحصي نداءات checkpoint الفعلية عبر الدالة المحصية، ثم حارس
-        # يرفض بدء التدريب بلا إثبات كامل — لا تدريب يبدأ على راية غير مُثبتة)
-        gc_report = mlib.gc_activation_report(model)
-        train_mode_active = gc_report["train_mode"]
-        gc_layers_active = gc_report["gc_layers_active"]
-        if not tokenized:
-            raise RuntimeError("لا بيانات توكنة صالحة — لا إثبات Checkpointing ولا تدريب")
-        probe_ids = torch.tensor([tokenized[0]["input_ids"][:8]],
-                                 device=model.device)
-        gc_probe["checkpoint_calls"] = 0
-        try:
-            probe_out = model(input_ids=probe_ids,
-                              attention_mask=torch.ones_like(probe_ids))
-            del probe_out
-        except Exception as e:
-            raise RuntimeError(
-                f"فشلت تمريرة إثبات Checkpointing قبل بدء التدريب: {e!r}") from e
-        gc_probe_calls = gc_probe["checkpoint_calls"]
-        save_evidence("gc_proof", {
-            "train_mode": train_mode_active,
-            "gc_capable_layers": gc_report["gc_capable_layers"],
-            "gc_active_layers": gc_report["gc_active_layers"],
-            "gc_layers_active": gc_layers_active,
-            "gc_probe_wrapped_layers": gc_injection["gc_probe_wrapped_layers"],
-            "gc_probe_injection_complete": gc_injection["gc_probe_injection_complete"],
-            "gc_api_kwargs_used": ["gradient_checkpointing_kwargs"],
-            "gc_probe_checkpoint_calls": gc_probe_calls,
-            "gc_probe_seq_len": int(probe_ids.shape[1]),
-        })
-        guard_ok, guard_reason = mlib.gc_training_guard(
-            train_mode_active, gc_layers_active, gc_probe_calls)
-        if not guard_ok:
-            # فشل مغلق: لا يبدأ التدريب دون إثبات وضع training وتفعيل
-            # Checkpointing فعليًا — الدليل كُتب فوقه ثم يُرفع الاستثناء
-            # (لا فشل صامت — علّة 47544601370 لا تُكرر بحرق حصة GPU)
-            raise RuntimeError(f"حارس التدريب المغلق (دفعة 28): {guard_reason} — "
-                               "لا يبدأ التدريب قبل إثبات وضع training وتفعيل "
-                               "Checkpointing في طبقات الأساس المستهدفة")
-        print(f"وضع training: {train_mode_active} · طبقات checkpointing: "
-              f"{gc_layers_active} ({gc_report['gc_active_layers']}/"
-              f"{gc_report['gc_capable_layers']}) · نداءات checkpoint في "
-              f"تمريرة الإثبات: {gc_probe_calls}")
-        torch.cuda.empty_cache()  # إفراغ تجزئات التحميل قبل الحلقة
-        import random as _random
-        rng = _random.Random(25)
-        log_path = os.path.join(OUT, "canary-training-log.jsonl")
+def save_checkpoint(model, optimizer, scheduler, opt_steps_done, tokens_seen,
+                    order_idx, rng, last_ckpt):
+    """حفظ نقطة تحقق كاملة للاستئناف في دليلين متناوبين بمؤشر latest.
+
+    المحتوى: المحول + حالة المحسّن + حالة المجدول + trainer_state.json (الخطوة
+    والتوكنات وترتيب البيانات وحالة RNG وبصمة الإعدادات) — الدليلان متناوبان
+    ولا يُحذف أبدًا (لا نافذة فساد بين كتابة وحذف: تعطل الجلسة أسوأ حال يترك
+    نقطة التحقق السابقة سليمة والمؤشر يشير للأحدث المكتمل)."""
+    _mlib()
+    rel = CKPT_B if (last_ckpt or {}).get("dir") == CKPT_A else CKPT_A
+    ckpt_dir = os.path.join(OUT, rel)
+    os.makedirs(ckpt_dir, exist_ok=True)
+    model.save_pretrained(ckpt_dir)
+    torch.save(optimizer.state_dict(), os.path.join(ckpt_dir, "optimizer.pt"))
+    torch.save(scheduler.state_dict(), os.path.join(ckpt_dir, "scheduler.pt"))
+    rng_version, rng_state, rng_gauss = rng.getstate()
+    state = {
+        "step": int(opt_steps_done),
+        "tokens_seen": int(tokens_seen),
+        "order": [int(i) for i in order_idx],
+        "rng_state": {"version": int(rng_version), "state": [int(x) for x in rng_state],
+                      "gauss": rng_gauss},
+        "settings": training_settings(),
+        "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+    with open(os.path.join(ckpt_dir, "trainer_state.json"), "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False)
+    mlib.ckpt_pointer_write(OUT, rel, int(opt_steps_done))
+    files = sorted(os.listdir(ckpt_dir))
+    total = sum(os.path.getsize(os.path.join(ckpt_dir, f)) for f in files)
+    return {"dir": rel, "step": int(opt_steps_done), "files": files,
+            "total_bytes": total, "utc": state["utc"]}
+
+
+def find_resume_ckpt():
+    """ترتيب اكتشاف نقطة الاستئناف: وسيط صريح ← مؤشر هذه الجلسة ← مخرجات نواة
+    سابقة مربوطة كمصدر إدخال Kaggle (/kaggle/input — استئناف عبر الجلسات بلا
+    أسرار: مستودع الأوزان خاص فالقناة العامة هي ربط مخرجات النواة السابقة)."""
+    _mlib()
+    if RESUME_DIR:
+        return RESUME_DIR, "وسيط صريح --resume-dir"
+    ptr = mlib.ckpt_pointer_read(OUT)
+    if ptr:
+        return os.path.join(OUT, ptr["dir"]), "مؤشر نقطة التحقق في مخرجات هذه الجلسة"
+    for pat in ("/kaggle/input/*/canary-out", "/kaggle/input/*"):
+        for base in sorted(glob.glob(pat)):
+            p2 = mlib.ckpt_pointer_read(base)
+            if p2:
+                return os.path.join(base, p2["dir"]), \
+                    f"مخرجات نواة سابقة مربوطة كمصدر إدخال: {base}"
+    return None, None
+
+
+def load_checkpoint_into(model, optimizer, scheduler, ckpt_dir):
+    """تحميل حالة الاستئناف الكاملة (محول + محسّن + مجدول + خطوة/بيانات/RNG)."""
+    from peft import load_peft_weights
+    from peft.utils import set_peft_model_state_dict  # type: ignore
+    saved = load_peft_weights(ckpt_dir)
+    set_peft_model_state_dict(model, {k: v for k, v in saved.items()})
+    optimizer.load_state_dict(torch.load(
+        os.path.join(ckpt_dir, "optimizer.pt"), map_location="cpu"))
+    scheduler.load_state_dict(torch.load(
+        os.path.join(ckpt_dir, "scheduler.pt"), map_location="cpu"))
+    # ضمان جهاز حالة المحسّن: نقل أي موتر حالة إلى جهاز معامله (bnb 8-bit قد
+    # يترك موترات على CPU بحسب سياسة cast في torch — نقل صريح لا افتراض)
+    device_fixes = 0
+    for p, p_state in optimizer.state.items():
+        for k, v in list(p_state.items()):
+            if torch.is_tensor(v) and v.device != p.device:
+                p_state[k] = v.to(p.device)
+                device_fixes += 1
+    with open(os.path.join(ckpt_dir, "trainer_state.json"), encoding="utf-8") as f:
+        state = json.load(f)
+    if state.get("settings") != training_settings():
+        raise RuntimeError(
+            "نقطة التحقق بإعدادات غير مطابقة للجولة الحالية (فشل مغلق — لا خلط "
+            f"إعدادات): {state.get('settings')} ≠ {training_settings()}")
+    rs = state.get("rng_state") or {}
+    rng = None
+    if rs.get("state"):
+        rng = __import__("random").Random(25)
+        rng.setstate((rs.get("version", 3), tuple(rs["state"]), rs.get("gauss")))
+    return state, saved, device_fixes, rng
+
+
+# ============================================================================
+# الطور train — عملية التدريب المستقلة (تبدأ وتنتهي بالكامل)
+# ============================================================================
+
+def train_child():
+    repo_sha = ensure_repo()
+    save_evidence("repo_train_child", {"sha": repo_sha, "phase": "train"})
+    step("7) تحميل الأساس (NF4 · fp16 · device_map=auto) + استخراج أهداف LoRA "
+         "من تعريف النموذج الفعلي + تركيب LoRA r=8")
+    (model, tok, gc_probe, gc_injection, lora_targets,
+     lora_extraction, load_s) = load_model_for_training()
+    model.print_trainable_parameters()
+    n_lora_modules = len([n for n, _ in model.named_modules() if "lora_A" in n])
+    n_trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    print(f"أهداف LoRA المستخرجة من التعريف الفعلي: {lora_targets}")
+    print(f"طبقات LoRA الملتقطة: {n_lora_modules} · معاملات قابلة للتدريب: {n_trainable}")
+    save_evidence("lora_setup", {
+        "r": LORA_R, "alpha": LORA_ALPHA, "dropout": LORA_DROPOUT,
+        "target_modules": lora_targets, "target_modules_source": "extracted_from_model_definition",
+        "lora_extraction": lora_extraction,
+        "n_lora_modules": n_lora_modules,
+        "n_trainable_params": n_trainable, "load_seconds": load_s,
+    })
+
+    step("8) بناء بيانات التدريب (فصل البطارية/المجسات — تحقق برمجي) والتوكنة")
+    tokenized = build_training_data(tok)
+
+    step("9) حلقة التدريب الفعلية (AdamW8bit · cosine · قص تدرجات · حارسا NaN/OOM/زمن "
+         f"· نقاط تحقق كل {CKPT_EVERY_STEPS} خطوة · سقف زمني {TRAIN_TIME_CAP_MIN}د — الزمن حاكم لا سقف 500)")
+    from transformers import get_cosine_schedule_with_warmup
+    trainable = [p for p in model.parameters() if p.requires_grad]
+    optimizer = bnb.optim.AdamW8bit(trainable, lr=LR, weight_decay=0.0)
+    scheduler = get_cosine_schedule_with_warmup(optimizer, WARMUP_STEPS, TARGET_OPT_STEPS)
+    # (دفعة 27 — إصلاح OOM الخطوة 1: طبقات GradientCheckpointingLayer لا تفعّل
+    # نقاط التحقق إلا بالشرط self.gradient_checkpointing and self.training —
+    # وضع training يفعّل الاختصار ويشغّل lora_dropout كما يقتضي §9-3.)
+    model.train()
+    # (دفعة 28 — تقرير هيكلي كل-الطبقات + تمريرة إثبات أمامية قصيرة تحصي نداءات
+    # checkpoint الفعلية + حارس يرفض بدء التدريب بلا إثبات كامل — لا تدريب على
+    # راية غير مُثبتة.)
+    gc_report = mlib.gc_activation_report(model)
+    train_mode_active = gc_report["train_mode"]
+    gc_layers_active = gc_report["gc_layers_active"]
+    if not tokenized:
+        raise RuntimeError("لا بيانات توكنة صالحة — لا إثبات Checkpointing ولا تدريب")
+    probe_ids = torch.tensor([tokenized[0]["input_ids"][:8]],
+                             device=model.device)
+    gc_probe["checkpoint_calls"] = 0
+    try:
+        probe_out = model(input_ids=probe_ids,
+                          attention_mask=torch.ones_like(probe_ids))
+        del probe_out
+    except Exception as e:
+        raise RuntimeError(
+            f"فشلت تمريرة إثبات Checkpointing قبل بدء التدريب: {e!r}") from e
+    gc_probe_calls = gc_probe["checkpoint_calls"]
+    save_evidence("gc_proof", {
+        "train_mode": train_mode_active,
+        "gc_capable_layers": gc_report["gc_capable_layers"],
+        "gc_active_layers": gc_report["gc_active_layers"],
+        "gc_layers_active": gc_layers_active,
+        "gc_probe_wrapped_layers": gc_injection["gc_probe_wrapped_layers"],
+        "gc_probe_injection_complete": gc_injection["gc_probe_injection_complete"],
+        "gc_api_kwargs_used": ["gradient_checkpointing_kwargs"],
+        "gc_probe_checkpoint_calls": gc_probe_calls,
+        "gc_probe_seq_len": int(probe_ids.shape[1]),
+    })
+    guard_ok, guard_reason = mlib.gc_training_guard(
+        train_mode_active, gc_layers_active, gc_probe_calls)
+    if not guard_ok:
+        raise RuntimeError(f"حارس التدريب المغلق (دفعة 28): {guard_reason} — "
+                           "لا يبدأ التدريب قبل إثبات وضع training وتفعيل "
+                           "Checkpointing في طبقات الأساس المستهدفة")
+    print(f"وضع training: {train_mode_active} · طبقات checkpointing: "
+          f"{gc_layers_active} ({gc_report['gc_active_layers']}/"
+          f"{gc_report['gc_capable_layers']}) · نداءات checkpoint في "
+          f"تمريرة الإثبات: {gc_probe_calls}")
+    torch.cuda.empty_cache()  # إفراغ تجزئات التحميل قبل الحلقة
+
+    import random as _random
+    rng = _random.Random(25)
+    order = []
+    step_losses, tokens_seen = [], 0
+    train_t0 = time.time()
+    oom_count = nan_count = opt_steps_done = 0
+    consec_nonfinite = 0
+    abort_reason = None
+    checkpoints = []
+    last_ckpt = None
+    resume_ev = {"attempted": False}
+
+    # (دفعة 32 — الاستئناف: إن وُجدت نقطة تحقق صالحة (وسيط/مؤشر جلسة/مدخل نواة
+    # سابقة) يُستأنف منها: المحول + المحسّن + المجدول + الخطوة + ترتيب البيانات
+    # + حالة RNG — بصمة الإعدادات يجب أن تطابق (فشل مغلق عند أي عدم تطابق).)
+    resume_dir, resume_source = find_resume_ckpt()
+    if resume_dir:
+        validation = mlib.validate_ckpt_dir(resume_dir)
+        if not validation["valid"]:
+            raise RuntimeError(f"نقطة تحقق غير مكتملة للاستئناف (فشل مغلق): {validation}")
+        state, saved, device_fixes, rng_r = load_checkpoint_into(
+            model, optimizer, scheduler, resume_dir)
+        if rng_r is not None:
+            rng = rng_r
+        opt_steps_done = int(state.get("step", 0))
+        tokens_seen = int(state.get("tokens_seen", 0))
+        order = [int(i) for i in state.get("order", [])]
+        if any((not isinstance(i, int)) or i < 0 or i >= len(tokenized) for i in order):
+            raise RuntimeError("ترتيب بيانات نقطة التحقق خارج النطاق (فشل مغلق)")
+        resume_ev = {"attempted": True, "resumed_from": resume_dir,
+                     "resume_source": resume_source, "restored_step": opt_steps_done,
+                     "restored_tokens": tokens_seen, "restored_order_len": len(order),
+                     "optimizer_state_device_fixes": device_fixes,
+                     "validation": validation}
+        save_evidence("resume_loaded", resume_ev)
+        print(f"استئناف التدريب من الخطوة {opt_steps_done} ({resume_source})")
+
+    last_ckpt_step = opt_steps_done
+    last_ckpt_t = time.time()
+    torch.cuda.reset_peak_memory_stats()
+
+    def log_train(row):
         os.makedirs(OUT, exist_ok=True)
-        step_losses, tokens_seen = [], 0
-        train_t0 = time.time()
-        oom_count = nan_count = opt_steps_done = 0
-        consec_nonfinite = 0
-        mid_ckpt_proof = {"attempted": False}
-        torch.cuda.reset_peak_memory_stats()
-        order = []
-        abort_reason = None
-        while opt_steps_done < TARGET_OPT_STEPS:
+        with open(TRAIN_LOG, "a", encoding="utf-8") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+    while opt_steps_done < TARGET_OPT_STEPS:
+        if not order:
+            order = list(range(len(tokenized)))
+            rng.shuffle(order)
+        micro_losses = []
+        for _ in range(GRAD_ACCUM):
             if not order:
-                order = tokenized[:]
+                order = list(range(len(tokenized)))
                 rng.shuffle(order)
-            micro_losses = []
-            for _ in range(GRAD_ACCUM):
-                if not order:
-                    order = tokenized[:]
-                    rng.shuffle(order)
-                batch = order.pop(0)
-                ids = torch.tensor([batch["input_ids"]], device=model.device)
-                att = torch.ones_like(ids)
-                lab = torch.tensor([batch["labels"]], device=model.device)
-                try:
-                    out = model(input_ids=ids, attention_mask=att, labels=lab)
-                    loss = out.loss / GRAD_ACCUM
-                except (torch.cuda.OutOfMemoryError, RuntimeError) as e:
-                    # (دفعة 28 — OOM يُعتمد بالنوع لا بالنص وحده: الصنف
-                    # torch.cuda.OutOfMemoryError حاسم ورسالة «out of memory»
-                    # احتياط — فمعالجة forward وحدها كانت تترك الانهيار)
-                    if isinstance(e, torch.cuda.OutOfMemoryError) or \
-                            "out of memory" in str(e).lower():
-                        oom_count += 1
-                        optimizer.zero_grad()
-                        torch.cuda.empty_cache()
-                        abort_reason = f"OOM عند خطوة {opt_steps_done + 1}"
-                        break
-                    raise
-                if not torch.isfinite(out.loss):
-                    nan_count += 1
-                    consec_nonfinite += 1
+            idx = order.pop(0)
+            batch = tokenized[idx]
+            ids = torch.tensor([batch["input_ids"]], device=model.device)
+            att = torch.ones_like(ids)
+            lab = torch.tensor([batch["labels"]], device=model.device)
+            try:
+                out = model(input_ids=ids, attention_mask=att, labels=lab)
+                loss = out.loss / GRAD_ACCUM
+            except (torch.cuda.OutOfMemoryError, RuntimeError) as e:
+                # (دفعة 28 — OOM يُعتمد بالنوع لا بالنص وحده، وbackward محمي
+                # كالforward: أي اتجاه يُحصى ويُوثق ويوقف الحلقة بسبب مسرد.)
+                if isinstance(e, torch.cuda.OutOfMemoryError) or \
+                        "out of memory" in str(e).lower():
+                    oom_count += 1
                     optimizer.zero_grad()
-                    if consec_nonfinite >= 3:
-                        abort_reason = f"3 خسائر غير متناهية متتالية عند خطوة {opt_steps_done + 1}"
-                        break
-                    continue
-                consec_nonfinite = 0
-                # (دفعة 28 — backward محمي من OOM كالforward: إعادة الحساب في
-                # نقاط التحقق قد تفض الذاكرة مثلًا، وحماية forward وحدها كانت
-                # تترك انهيارًا يفقد دليل مرحلة التدريب كلها — الآن OOM في أي
-                # اتجاه يُحصى ويُوثق ويوقف الحلقة بسبب مسرد لا صمت)
-                try:
-                    loss.backward()
-                except (torch.cuda.OutOfMemoryError, RuntimeError) as e:
-                    if isinstance(e, torch.cuda.OutOfMemoryError) or \
-                            "out of memory" in str(e).lower():
-                        oom_count += 1
-                        optimizer.zero_grad()
-                        torch.cuda.empty_cache()
-                        abort_reason = f"OOM في backward عند خطوة {opt_steps_done + 1}"
-                        break
-                    raise
-                micro_losses.append(float(out.loss))
-                tokens_seen += batch["n"]
-            if abort_reason:
-                break
-            torch.nn.utils.clip_grad_norm_(trainable, GRAD_CLIP)
-            optimizer.step()
-            scheduler.step()
-            optimizer.zero_grad()
-            opt_steps_done += 1
-            if micro_losses:
-                step_losses.append((opt_steps_done, sum(micro_losses) / len(micro_losses)))
-            if opt_steps_done % 5 == 0 or opt_steps_done == 1:
-                with open(log_path, "a", encoding="utf-8") as f:
-                    f.write(json.dumps({
-                        "opt_step": opt_steps_done,
-                        "loss": step_losses[-1][1] if step_losses else None,
-                        "lr": scheduler.get_last_lr()[0],
-                        "tokens_seen": tokens_seen,
-                        "elapsed_min": round((time.time() - train_t0) / 60, 1),
-                    }, ensure_ascii=False) + "\n")
-            if opt_steps_done == MID_CKPT_AT_STEP:
-                # نقطة تحقق وسيطة: حفظ + استئناف مُثبت (متطابقة-بت-بت) ثم مواصلة التدريب
-                mid_ckpt_proof["attempted"] = True
-                mid_dir = os.path.join(OUT, f"ckpt-mid-step{MID_CKPT_AT_STEP}")
-                model.save_pretrained(mid_dir)
-                from peft import load_peft_weights
-                from peft.utils import set_peft_model_state_dict  # type: ignore
-                saved = load_peft_weights(mid_dir)
-                live = {k: v.detach().cpu() for k, v in model.state_dict().items()
-                        if "lora_" in k}
-                diffs = []
-                for k, v in saved.items():
-                    if k in live and hasattr(v, "float"):
-                        d = (v.float() - live[k].float()).abs().max().item() if v.shape == live[k].shape else None
-                        if d is not None:
-                            diffs.append(d)
-                max_diff = max(diffs) if diffs else None
-                set_peft_model_state_dict(model, {k: v for k, v in saved.items()})
-                mid_ckpt_proof.update({
-                    "save_ok": os.path.exists(os.path.join(mid_dir, "adapter_model.safetensors")),
-                    "roundtrip_max_abs_diff": max_diff,
-                    "resume_set_state_ok": True,
-                })
-                print(f"نقطة تحقق وسيطة: حفظ + استئناب (فرق أقصى {max_diff})")
-                save_evidence("mid_checkpoint", mid_ckpt_proof)
-            if (time.time() - train_t0) / 60 > TRAIN_TIME_CAP_MIN:
-                abort_reason = f"سقف زمن التدريب {TRAIN_TIME_CAP_MIN} دقيقة (خطوة {opt_steps_done})"
-                break
-            if remaining_min() < 60:  # اترك ساعة للقياس البعدي والختام
-                abort_reason = f"ميزانية الجلسة — إيقاف مبكر عند خطوة {opt_steps_done}"
-                break
-        train_s = round(time.time() - train_t0, 1)
-        loss_sum = mlib.loss_summary(step_losses)
-        torch_peak = {i: round(torch.cuda.max_memory_allocated(i) / 1024**3, 2)
-                      for i in range(torch.cuda.device_count())}
-        nvidia_peak = dict(vram.peaks)
-        print(f"خطوات محسّن منجزة: {opt_steps_done} ({abort_reason or 'اكتمل الهدف'}) · "
-              f"خسارة {loss_sum.get('first_mean')} → {loss_sum.get('last_mean')}")
-        save_evidence("training", {
-            "target_opt_steps": TARGET_OPT_STEPS, "done_opt_steps": opt_steps_done,
-            "abort_reason": abort_reason, "time_s": train_s,
-            "tokens_seen": tokens_seen,
-            "tokens_per_s": round(tokens_seen / train_s, 1) if train_s else None,
-            "loss": loss_sum, "oom_count": oom_count, "nonfinite_count": nan_count,
-            "grad_clip": GRAD_CLIP, "lr": LR, "warmup": WARMUP_STEPS,
-            "micro_bs": MICRO_BS, "grad_accum": GRAD_ACCUM,
-            "vram_peak_torch_gb": torch_peak, "vram_peak_nvidia_mb": nvidia_peak,
-            "log_file": "canary-training-log.jsonl",
-            "model_train_mode": train_mode_active,
-            "gradient_checkpointing_active": gc_layers_active,
-            "gc_capable_layers": gc_report["gc_capable_layers"],
-            "gc_active_layers": gc_report["gc_active_layers"],
-            "gc_probe_wrapped_layers": gc_injection["gc_probe_wrapped_layers"],
-            "gc_probe_checkpoint_calls": gc_probe_calls,
-        })
+                    torch.cuda.empty_cache()
+                    abort_reason = f"OOM عند خطوة {opt_steps_done + 1}"
+                    break
+                raise
+            if not torch.isfinite(out.loss):
+                nan_count += 1
+                consec_nonfinite += 1
+                optimizer.zero_grad()
+                if consec_nonfinite >= 3:
+                    abort_reason = f"3 خسائر غير متناهية متتالية عند خطوة {opt_steps_done + 1}"
+                    break
+                continue
+            consec_nonfinite = 0
+            try:
+                loss.backward()
+            except (torch.cuda.OutOfMemoryError, RuntimeError) as e:
+                if isinstance(e, torch.cuda.OutOfMemoryError) or \
+                        "out of memory" in str(e).lower():
+                    oom_count += 1
+                    optimizer.zero_grad()
+                    torch.cuda.empty_cache()
+                    abort_reason = f"OOM في backward عند خطوة {opt_steps_done + 1}"
+                    break
+                raise
+            micro_losses.append(float(out.loss))
+            tokens_seen += batch["n"]
+        if abort_reason:
+            break
+        torch.nn.utils.clip_grad_norm_(trainable, GRAD_CLIP)
+        optimizer.step()
+        scheduler.step()
+        optimizer.zero_grad()
+        opt_steps_done += 1
+        if micro_losses:
+            step_losses.append((opt_steps_done, sum(micro_losses) / len(micro_losses)))
+        if opt_steps_done % 5 == 0 or opt_steps_done == 1:
+            log_train({
+                "opt_step": opt_steps_done,
+                "loss": step_losses[-1][1] if step_losses else None,
+                "lr": scheduler.get_last_lr()[0],
+                "tokens_seen": tokens_seen,
+                "elapsed_min": round((time.time() - train_t0) / 60, 1),
+            })
+        # (دفعة 32 — نقطة تحقق دورية كاملة للاستئناف: كل CKPT_EVERY_STEPS خطوة
+        # وبفاصل زمني أدنى — تتاح دائمًا نقطة استئناف حديثة إن انتهت الجلسة.)
+        if (opt_steps_done - last_ckpt_step) >= CKPT_EVERY_STEPS and \
+                (time.time() - last_ckpt_t) / 60 >= CKPT_MIN_INTERVAL_MIN:
+            ck = save_checkpoint(model, optimizer, scheduler, opt_steps_done,
+                                 tokens_seen, order, rng, last_ckpt)
+            checkpoints.append(ck)
+            last_ckpt, last_ckpt_step, last_ckpt_t = ck, opt_steps_done, time.time()
+            log_train({"opt_step": opt_steps_done, "checkpoint": ck["dir"],
+                       "checkpoint_step": ck["step"], "checkpoint_bytes": ck["total_bytes"]})
+            save_evidence("checkpoints", {"checkpoints": checkpoints,
+                                          "ckpt_every_steps": CKPT_EVERY_STEPS,
+                                          "ckpt_min_interval_min": CKPT_MIN_INTERVAL_MIN,
+                                          "note": "دليلان متناوبان + مؤشر latest — كل حالة الاستئناف محفوظة"})
+            print(f"نقطة تحقق دورية: {ck['dir']} عند خطوة {ck['step']} "
+                  f"({ck['total_bytes'] / 1024**2:.1f}MB)")
+        if (time.time() - train_t0) / 60 > TRAIN_TIME_CAP_MIN:
+            abort_reason = f"سقف زمن التدريب {TRAIN_TIME_CAP_MIN} دقيقة (خطوة {opt_steps_done}) — الزمن حاكم بأمر المالك (لا سقف 500)"
+            break
+        if remaining_min() < TRAIN_TAIL_RESERVE_MIN:
+            abort_reason = f"ميزانية الجلسة — إيقاف مبكر عند خطوة {opt_steps_done} (احتياطي نهاية الجلسة {TRAIN_TAIL_RESERVE_MIN}د)"
+            break
+    train_s = round(time.time() - train_t0, 1)
+    loss_sum = mlib.loss_summary(step_losses)
+    torch_peak = {i: round(torch.cuda.max_memory_allocated(i) / 1024**3, 2)
+                  for i in range(torch.cuda.device_count())}
+    print(f"خطوات محسّن منجزة (إجمالي مع الاستئناف): {opt_steps_done} "
+          f"({abort_reason or 'اكتمل الهدف'}) · خسارة هذا الطور "
+          f"{loss_sum.get('first_mean')} → {loss_sum.get('last_mean')}")
+    # نقطة التحقق الختامية: حالة النهاية الكاملة (استئناف الجلسة التالية يبدأ
+    # من هنا — لا من خطوة سابقة)
+    if opt_steps_done > (resume_ev.get("restored_step") or 0):
+        ck = save_checkpoint(model, optimizer, scheduler, opt_steps_done,
+                             tokens_seen, order, rng, last_ckpt)
+        checkpoints.append(ck)
+        save_evidence("checkpoints", {"checkpoints": checkpoints,
+                                      "ckpt_every_steps": CKPT_EVERY_STEPS,
+                                      "ckpt_min_interval_min": CKPT_MIN_INTERVAL_MIN})
+    save_evidence("training", {
+        "target_opt_steps": TARGET_OPT_STEPS, "done_opt_steps": opt_steps_done,
+        "session_first_step": resume_ev.get("restored_step", 0) if resume_ev.get("attempted") else 0,
+        "abort_reason": abort_reason, "time_s": train_s,
+        "tokens_seen": tokens_seen,
+        "tokens_per_s": round(tokens_seen / train_s, 1) if train_s and not resume_ev.get("attempted") else None,
+        "tokens_per_s_note": "null عند الاستئناف (توكنات متراكمة عبر الجلسات لا معدل هذا الطور)" if resume_ev.get("attempted") else None,
+        "loss": loss_sum, "oom_count": oom_count, "nonfinite_count": nan_count,
+        "grad_clip": GRAD_CLIP, "lr": LR, "warmup": WARMUP_STEPS,
+        "micro_bs": MICRO_BS, "grad_accum": GRAD_ACCUM, "ctx": CTX,
+        "vram_peak_torch_gb": torch_peak,
+        "log_file": TRAIN_LOG_NAME,
+        "model_train_mode": train_mode_active,
+        "gradient_checkpointing_active": gc_layers_active,
+        "gc_capable_layers": gc_report["gc_capable_layers"],
+        "gc_active_layers": gc_report["gc_active_layers"],
+        "gc_probe_wrapped_layers": gc_injection["gc_probe_wrapped_layers"],
+        "gc_probe_checkpoint_calls": gc_probe_calls,
+        "resume": resume_ev,
+        "n_checkpoints": len(checkpoints),
+    })
 
-        # 10) حفظ المحول النهائي (أوزان التخصيص — قابل لإعادة الاستخدام) + فحص توليد
-        # (دفعة 27 — وضع eval لفحص التوليد بعد التدريب: مطابق لوضع القياس)
-        model.eval()
-        step("10) حفظ المحول النهائي adapter-r16 + فحص توليد سريع")
-        adapter_dir = os.path.join(OUT, "adapter-r16")
-        model.save_pretrained(adapter_dir)
-        tok.save_pretrained(adapter_dir)
-        # (دفعة 27 — إصلاح فشل الرفع 400 في التشغيل 47544601370: بطاقة PEFT
-        # الذاتية تكتب base_model بمسار التحميل المحلي /tmp/jais32b-local وهو
-        # ليس معرف مستودع صالحًا فترفضه واجهة validate-yaml في HF — خطأ HF كان
-        # «base_model.0» أي قيمة/قائمة غير صالحة)
-        # (دفعة 28 — تصحيح مغلق من المكتبة الصرفة لكلا شكلي البطاقة: سطر واحد
-        # «base_model: قيمة» وكتلة قائمة «base_model:» ثم «- قيمة» — ثم تحقق
-        # مقروء من الملف بعد الكتابة: القيمة النهائية يجب أن تساوي معرف
-        # المستودع حرفيًا وإلا رفع فوري قبل أي رفع للأوزان — لا افتراض نجاح
-        # التصحيح ولا أدلة بقيمة غير متحققة)
-        readme_path = os.path.join(adapter_dir, "README.md")
-        readme_fixed = False
-        readme_base_model = None
-        if os.path.exists(readme_path):
-            with open(readme_path, encoding="utf-8") as f:
-                card = f.read()
-            card_fixed, fixed_now = mlib.fix_adapter_card_base_model(card, MODEL_REPO)
-            if fixed_now:
-                with open(readme_path, "w", encoding="utf-8") as f:
-                    f.write(card_fixed)
-                readme_fixed = True
-            with open(readme_path, encoding="utf-8") as f:
-                readme_base_model = mlib.adapter_card_base_model(f.read())
-        if readme_base_model != MODEL_REPO:
-            raise RuntimeError(
-                f"بطاقة المحول base_model غير صالحة بعد التصحيح: "
-                f"{readme_base_model!r} ≠ {MODEL_REPO!r} — فشل مغلق قبل أي "
-                "رفع للأوزان (علّة validate-yaml 400 من التشغيل 47544601370)")
-        print(f"بطاقة المحول: base_model={readme_base_model} "
-              f"(صُححت: {readme_fixed} — متحققة مقروءة من الملف)")
-        import hashlib
-        adp_file = os.path.join(adapter_dir, "adapter_model.safetensors")
-        sha = hashlib.sha256(open(adp_file, "rb").read()).hexdigest() if os.path.exists(adp_file) else None
-        sanity_prompt = "كم عدد السعرات الحرارية في صدور دجاج لكل 100 جرام؟"
-        s_ids = torch.tensor([normalize_template_ids(tok.apply_chat_template(
-            [{"role": "user", "content": sanity_prompt}],
-            add_generation_prompt=True, tokenize=True, return_tensors="pt"))]).to(model.device)
-        with torch.no_grad():
-            s_out = model.generate(input_ids=s_ids, do_sample=False, max_new_tokens=96,
-                                   pad_token_id=tok.pad_token_id or tok.eos_token_id)
-        sanity_text = tok.decode(s_out[0][s_ids.shape[1]:], skip_special_tokens=False)
-        adapter_files = sorted(os.listdir(adapter_dir))
-        adapter_bytes = sum(os.path.getsize(os.path.join(adapter_dir, f)) for f in adapter_files)
-        save_evidence("adapter_saved", {
-            "dir": "adapter-r16", "files": adapter_files, "total_bytes": adapter_bytes,
-            "adapter_model_sha256": sha, "sanity_prompt": sanity_prompt,
-            "sanity_output_raw_head": sanity_text[:400],
-            "sanity_output_nonempty": bool(sanity_text.strip()),
-            "readme_base_model": readme_base_model,
-            "readme_verified": readme_base_model == MODEL_REPO,
-            "readme_fixed": readme_fixed,
-        })
-        print(f"محول محفوظ ({adapter_bytes / 1024**2:.1f}MB · sha256 {str(sha)[:16]}…) — "
-              f"توليد سريع: {sanity_text[:120]!r}")
-        # تحرير الذاكرة داخل الدالة قبل الإرجاع (دفعة 27 — تحرير حتمي: كل
-        # متغيرات الإطار تموت بانتهاء الاستدعاء، ولم تبقَ إلا القيم المرجعة —
-        # علّة التشغيل 47544601370: del الاسمين حصرًا ترك راحة GPU منعت
-        # القياسَ البعدي من رؤية ذاكرة كافية فنُزِّعت وحدات إلى CPU)
-        del model, optimizer
-        trainable = None
-        scheduler = None
-        ids = att = lab = out = s_ids = s_out = None
-        batch = order = tokenized = None
-        import gc
-        gc.collect()
-        gc.collect()
-        torch.cuda.synchronize()
-        torch.cuda.empty_cache()
-        return {
-            "loss_sum": loss_sum, "oom_count": oom_count, "nan_count": nan_count,
-            "opt_steps_done": opt_steps_done, "mid_ckpt_proof": mid_ckpt_proof,
-            "adp_file": adp_file, "torch_peak": torch_peak,
-        }
-
-    tp = train_phase()
-    loss_sum = tp["loss_sum"]
-    oom_count = tp["oom_count"]
-    nan_count = tp["nan_count"]
-    opt_steps_done = tp["opt_steps_done"]
-    mid_ckpt_proof = tp["mid_ckpt_proof"]
-    adp_file = tp["adp_file"]
-    torch_peak = tp["torch_peak"]
-    # (دفعة 31 — مراجعة احتجاز ذاكرة الأب (علّة موت التشغيل 4) وتحويلها إلى
-    # تسلسل تحرير موثق + ميزانية ابن محسوبة من الذاكرة الحرة المقيسة: تحرير
-    # الأسماء وgc.collect وempty_cache وحدها لم تكفِ (الأب احتجز 10.28GiB) —
-    # التسلسل الكامل أدناه (المصدر mlib.gpu_release_sequence) يضيف مزامنة
-    # CUDA ومساحات cuBLAS وipc_collect، والقياس قبل/بعد يوثق في الدليل، ثم
-    # تُحسب ميزانية القياس البعدي من الحرة الفعلية: قيمة ثابتة 13 كانت تخطط
-    # فوق ما تركه الأب فيموت الابن عند caching_allocator_warmup (طلب 9.19GiB
-    # و2.88GB حرة) — المحسوبة min(13, الحرة−0.5) بسقف سلوك دفعة 27 — وإن
-    # نقصت الحرة عن الأرضية الملزمة 8GiB ففشل مغلق بسبب مسرد قبل إطلاق
-    # الابن (لا محاولة محكومة بالفشل ولا OOM أعمى) — العلاج المعماري الكامل
-    # (فصل المراحل لعمليات مستقلة) موثق للمالك ويحتاج GPU لإثباته.)
+    # 10) حفظ المحول النهائي (أوزان التخصيص — قابل لإعادة الاستخدام) + فحص توليد
+    step(f"10) حفظ المحول النهائي {ADAPTER_DIR_NAME} + فحص توليد سريع")
+    # (دفعة 27 — وضع eval لفحص التوليد بعد التدريب: مطابق لوضع القياس)
+    model.eval()
+    adapter_dir = os.path.join(OUT, ADAPTER_DIR_NAME)
+    model.save_pretrained(adapter_dir)
+    tok.save_pretrained(adapter_dir)
+    # (دفعة 27/28 — بطاقة PEFT تكتب base_model بالمسار المحلي فترفضها واجهة
+    # validate-yaml في HF (علّة 400 في التشغيل 47544601370): التصحيح من المكتبة
+    # الصرفة لكلا الشكلين بتحقق مقروء من الملف بعد الكتابة — فشل مغلق.)
+    readme_path = os.path.join(adapter_dir, "README.md")
+    readme_fixed = False
+    readme_base_model = None
+    if os.path.exists(readme_path):
+        with open(readme_path, encoding="utf-8") as f:
+            card = f.read()
+        card_fixed, fixed_now = mlib.fix_adapter_card_base_model(card, MODEL_REPO)
+        if fixed_now:
+            with open(readme_path, "w", encoding="utf-8") as f:
+                f.write(card_fixed)
+            readme_fixed = True
+        with open(readme_path, encoding="utf-8") as f:
+            readme_base_model = mlib.adapter_card_base_model(f.read())
+    if readme_base_model != MODEL_REPO:
+        raise RuntimeError(
+            f"بطاقة المحول base_model غير صالحة بعد التصحيح: "
+            f"{readme_base_model!r} ≠ {MODEL_REPO!r} — فشل مغلق قبل أي "
+            "رفع للأوزان (علّة validate-yaml 400 من التشغيل 47544601370)")
+    print(f"بطاقة المحول: base_model={readme_base_model} "
+          f"(صُححت: {readme_fixed} — متحققة مقروءة من الملف)")
+    import hashlib
+    adp_file = os.path.join(adapter_dir, "adapter_model.safetensors")
+    sha = hashlib.sha256(open(adp_file, "rb").read()).hexdigest() if os.path.exists(adp_file) else None
+    sanity_prompt = "كم عدد السعرات الحرارية في صدور دجاج لكل 100 جرام؟"
+    from m2_run_battery import normalize_template_ids
+    s_ids = torch.tensor([normalize_template_ids(tok.apply_chat_template(
+        [{"role": "user", "content": sanity_prompt}],
+        add_generation_prompt=True, tokenize=True, return_tensors="pt"))]).to(model.device)
+    with torch.no_grad():
+        s_out = model.generate(input_ids=s_ids, do_sample=False, max_new_tokens=96,
+                               pad_token_id=tok.pad_token_id or tok.eos_token_id)
+    sanity_text = tok.decode(s_out[0][s_ids.shape[1]:], skip_special_tokens=False)
+    adapter_files = sorted(os.listdir(adapter_dir))
+    adapter_bytes = sum(os.path.getsize(os.path.join(adapter_dir, f)) for f in adapter_files)
+    save_evidence("adapter_saved", {
+        "dir": ADAPTER_DIR_NAME, "files": adapter_files, "total_bytes": adapter_bytes,
+        "adapter_model_sha256": sha, "sanity_prompt": sanity_prompt,
+        "sanity_output_raw_head": sanity_text[:400],
+        "sanity_output_nonempty": bool(sanity_text.strip()),
+        "readme_base_model": readme_base_model,
+        "readme_verified": readme_base_model == MODEL_REPO,
+        "readme_fixed": readme_fixed,
+    })
+    print(f"محول محفوظ ({adapter_bytes / 1024**2:.1f}MB · sha256 {str(sha)[:16]}…) — "
+          f"توليد سريع: {sanity_text[:120]!r}")
+    # (دفعة 31 — تسلسل تحرير موثق قبل الخروج. الضمان الحقيقي في دفعة 32 هو
+    # انتهاء العملية نفسها (الفصل بين المراحل): التسلسل هنا دفاع في العمق لا
+    # أساس الحل — لا اعتماد على empty_cache وحده بأمر المالك نصًا.)
     release_steps = mlib.gpu_release_sequence()
     free_before_gb = {}
     for i in range(torch.cuda.device_count()):
         fb, tb = torch.cuda.mem_get_info(i)
         free_before_gb[i] = round(fb / 1024 ** 3, 2)
+    del model, optimizer
+    trainable = None
+    scheduler = None
+    ids = att = lab = out = s_ids = s_out = None
+    batch = order = tokenized = None
     import gc as _gc
-    _gc.collect(); _gc.collect()                       # del_refs (داخل train_phase)
-    torch.cuda.synchronize()                            # sync
+    _gc.collect()
+    _gc.collect()
+    torch.cuda.synchronize()
     _clear_cublas = getattr(torch._C, "_cuda_clearCublasWorkspaces", None)
     if callable(_clear_cublas):
-        _clear_cublas()                                 # cublas_workspaces
-    torch.cuda.empty_cache()                            # empty_cache
-    torch.cuda.ipc_collect()                            # ipc_collect
+        _clear_cublas()
+    torch.cuda.empty_cache()
+    torch.cuda.ipc_collect()
     free_gb = {}
     for i in range(torch.cuda.device_count()):
         fb, tb = torch.cuda.mem_get_info(i)
         free_gb[i] = round(fb / 1024 ** 3, 2)
-    child_budget, budget_reason = mlib.child_gpu_budget(free_gb)
     gpu_release_applied = {
         s["step"]: ("cublas_workspaces" != s["step"] or callable(_clear_cublas))
         for s in release_steps}
@@ -729,47 +978,301 @@ try:
         "steps_applied": gpu_release_applied,
         "free_gb_before": free_before_gb,
         "free_gb_after": free_gb,
-        "child_gpu_budget_gib": child_budget,
-        "child_budget_reason": budget_reason,
-        "note": ("تسلسل تحرير ذاكرة الأب بعد التدريب (دفعة 31) + ميزانية القياس "
-                 "البعدي المحسوبة من الذاكرة الحرة المقيسة — بديل القيمة الثابتة "
-                 "13 التي خططت فوق المحتجز فمات الابن (accelerate#973 عائلة)"),
+        "note": ("تسلسل تحرير دفاعي داخل عملية التدريب قبل انتهائها (دفعة 31) — "
+                 "الضمان المعماري في دفعة 32: العملية تنتهي بالكامل فتُحرَّر كل "
+                 "ذاكرتها بانتهائها (الفصل الحقيقي بين المراحل بعمليات مستقلة)"),
     })
-    print(f"تحرير الذاكرة: {free_before_gb} → {free_gb}GB · ميزانية الابن: "
-          f"{child_budget or budget_reason}")
+    print("انتهت عملية التدريب بالكامل — الذاكرة تُحرَّر بانتهاء العملية (الفصل دفعة 32)")
+
+
+# ============================================================================
+# الطور resume-verify — عملية إثبات الاستئناف المستقلة (باردة)
+# ============================================================================
+
+def resume_verify_child():
+    repo_sha = ensure_repo()
+    save_evidence("repo_resume_verify_child", {"sha": repo_sha, "phase": "resume-verify"})
+    proof = {"attempted": True, "pass": False, "reason": None}
+    try:
+        step("R1) تحميل الأساس + العدة r=8 ثم نقطة التحقق الأخيرة (عملية باردة مستقلة)")
+        model, tok, gc_probe, gc_injection, lora_targets, lora_extraction, load_s = \
+            load_model_for_training()
+        tokenized = build_training_data(tok)
+        if not tokenized:
+            raise RuntimeError("لا بيانات توكنة صالحة لإثبات الاستئناف")
+        ckpt_dir, ckpt_source = find_resume_ckpt()
+        if not ckpt_dir:
+            raise RuntimeError("لا نقطة تحقق للتحقق من الاستئناف (find_resume_ckpt فارغ)")
+        validation = mlib.validate_ckpt_dir(ckpt_dir)
+        if not validation["valid"]:
+            raise RuntimeError(f"نقطة تحقق ناقصة (فشل مغلق): {validation}")
+        from transformers import get_cosine_schedule_with_warmup
+        trainable = [p for p in model.parameters() if p.requires_grad]
+        optimizer = bnb.optim.AdamW8bit(trainable, lr=LR, weight_decay=0.0)
+        scheduler = get_cosine_schedule_with_warmup(optimizer, WARMUP_STEPS, TARGET_OPT_STEPS)
+        # لقطتان منفصلتان: قبل التحميل (تهيئة LoRA الطازجة) وبعد تحميل نقطة
+        # التحقق — الفرق الأول يثبت أن التحميل حدث فعلًا، والفرق الثاني بعد
+        # الخطوتين يثبت أن التدريب استمر فوق نقطة التحقق لا فوق التهيئة.
+        init_weights = {k: v.detach().cpu().clone()
+                        for k, v in model.state_dict().items() if "lora_" in k}
+        state, saved, device_fixes, rng_r = load_checkpoint_into(
+            model, optimizer, scheduler, ckpt_dir)
+        restored_step = int(state.get("step", 0))
+        loaded_weights = {k: v.detach().cpu().clone()
+                          for k, v in model.state_dict().items() if "lora_" in k}
+        print(f"نقطة التحقق: {ckpt_dir} ({ckpt_source}) — خطوة {restored_step}")
+        # (دفعة 27 — وضع training شرط تفعيل اختصار التنشيطات في الطبقات القادرة)
+        model.train()
+        import random as _random
+        rng = rng_r or _random.Random(25)
+        order = [int(i) for i in state.get("order", [])]
+        if not order:
+            order = list(range(len(tokenized)))
+            rng.shuffle(order)
+        losses = []
+        micro_done = 0
+        for _ in range(RESUME_VERIFY_STEPS):
+            micro_losses = []
+            for _ in range(GRAD_ACCUM):
+                if not order:
+                    order = list(range(len(tokenized)))
+                    rng.shuffle(order)
+                batch = tokenized[order.pop(0)]
+                ids = torch.tensor([batch["input_ids"]], device=model.device)
+                att = torch.ones_like(ids)
+                lab = torch.tensor([batch["labels"]], device=model.device)
+                out = model(input_ids=ids, attention_mask=att, labels=lab)
+                (out.loss / GRAD_ACCUM).backward()
+                micro_losses.append(float(out.loss))
+                micro_done += 1
+            torch.nn.utils.clip_grad_norm_(trainable, GRAD_CLIP)
+            optimizer.step()
+            scheduler.step()
+            optimizer.zero_grad()
+            losses.append(sum(micro_losses) / len(micro_losses))
+        after = {k: v.detach().cpu() for k, v in model.state_dict().items()
+                 if "lora_" in k}
+
+        def _maxdiff(a, b):
+            diffs = []
+            for k, v in a.items():
+                if k in b and hasattr(v, "float") and v.shape == b[k].shape:
+                    diffs.append((v.float() - b[k].float()).abs().max().item())
+            return max(diffs) if diffs else None
+
+        load_diff = _maxdiff(loaded_weights, init_weights)   # التحميل غيّر الأوزان فعلًا
+        steps_diff = _maxdiff(after, loaded_weights)         # الخطوتان حرّكتا الأوزان فوق نقطة التحقق
+        max_diff = steps_diff
+        opt_entries = sum(len(st) for st in optimizer.state.values())
+        proof = {
+            "attempted": True,
+            "ckpt_dir": ckpt_dir,
+            "ckpt_source": ckpt_source,
+            "ckpt_validation": validation,
+            "restored_step": restored_step,
+            "steps_executed": RESUME_VERIFY_STEPS,
+            "final_step_counter": restored_step + RESUME_VERIFY_STEPS,
+            "scheduler_last_epoch": int(scheduler.last_epoch),
+            "scheduler_expected": restored_step + RESUME_VERIFY_STEPS,
+            "losses": losses,
+            "losses_finite": all(isinstance(x, float) and x == x and abs(x) != float("inf")
+                                 for x in losses),
+            "weights_load_changed_max_abs": load_diff,
+            "weights_changed_max_abs": steps_diff,
+            "optimizer_state_entries": opt_entries,
+            "optimizer_state_device_fixes": device_fixes,
+            "micro_batches_executed": micro_done,
+            "note": ("عملية باردة مستقلة (تحميل أساس + محول + محسّن + مجدول من نقطة "
+                     "التحقق) ثم خطوتا محسّن فعليتان — لا حفظ: المحول النهائي لهذه "
+                     "الجولة لم يُمس (الخطوتان في ذاكرة هذه العملية حصرًا)"),
+        }
+        proof["pass"] = bool(
+            validation["valid"] and restored_step >= 1
+            and proof["final_step_counter"] == proof["scheduler_last_epoch"]
+            and proof["losses_finite"] and losses
+            and (steps_diff is not None and steps_diff > 0)
+            and (load_diff is not None and load_diff > 0)
+            and opt_entries > 0 and micro_done == RESUME_VERIFY_STEPS * GRAD_ACCUM)
+        save_evidence("resume_proof", proof)
+        print(json.dumps(proof, ensure_ascii=False, indent=1))
+        if not proof["pass"]:
+            raise RuntimeError(f"إثبات الاستئناف لم يجتز (فشل مغلق): {proof}")
+        # تحرير دفاعي ثم انتهاء العملية
+        del model, optimizer, scheduler, trainable
+        init_weights = loaded_weights = after = None
+        import gc as _gc
+        _gc.collect()
+        torch.cuda.synchronize()
+        torch.cuda.empty_cache()
+    except Exception as e:
+        proof["reason"] = f"{type(e).__name__}: {e}"
+        save_evidence("resume_proof", proof)
+        raise
+
+
+# ============================================================================
+# الطور eval — جلسة تقييم مستقلة (عند تعذر التقييم داخل جلسة التدريب)
+# ============================================================================
+
+def eval_standalone():
+    repo_sha = ensure_repo()
+    save_evidence("repo_eval_child", {"sha": repo_sha, "phase": "eval"})
+    install_stack()
+    record_versions()
+    verify_license_and_download()
+    # المحول: من مخرجات هذه الجلسة أو من مدخل نواة سابقة (مستودع الأوزان خاص
+    # فلا يُنزل بلا توكن — قناة الاستئناف العامة: ربط مخرجات النواة كمدخل)
+    adapter = os.path.join(OUT, ADAPTER_DIR_NAME)
+    if not os.path.isfile(os.path.join(adapter, "adapter_model.safetensors")):
+        for base in sorted(glob.glob("/kaggle/input/*/canary-out") + glob.glob("/kaggle/input/*")):
+            cand = os.path.join(base, ADAPTER_DIR_NAME)
+            if os.path.isfile(os.path.join(cand, "adapter_model.safetensors")):
+                adapter = cand
+                break
+        else:
+            raise RuntimeError("لا محول محفوظ للقياس البعدي المستقل (فشل مغلق)")
+    free_gb = nvidia_free_gib()
+    child_budget, budget_reason = mlib.child_gpu_budget(free_gb)
     if child_budget is None:
-        # فشل مغلق: الأب محتجز فوق ما يحتمل الابن — الدليل كُتب فوقه ثم يُرفع
-        raise RuntimeError(f"بوابة ميزانية القياس البعدي (دفعة 31): {budget_reason}")
-    # رصد الذاكرة الحرة الفعلية قبل إطلاق القياس البعدي (دفعة 27 — قابلية
-    # الملاحظة: الرقم الفعلي في الدليل لا تقدير الذاكرة)
+        raise RuntimeError(f"بوابة ميزانية التقييم المستقل: {budget_reason}")
+    r, out_dir = run_battery_eval(EVAL_TAG_AFTER, adapter=adapter,
+                                  max_gib=f"{child_budget:g}", out_subdir="after")
+    if r.returncode != 0:
+        raise RuntimeError(f"فشل التقييم المستقل (رمز {r.returncode}) — راجع سجل العملية")
+    save_evidence("eval_after", {"dir": "after", "cold_reload": True,
+                                 "status": "ok", "independent_session": True,
+                                 "max_gpu_gib": child_budget})
+
+
+# ============================================================================
+# الطور all — السائق (لا يستورد torch قط: لا سياق CUDA ولا احتجاز ذاكرة)
+# ============================================================================
+
+def driver():
+    # 1) توثيق البيئة (دراسة الموارد §5: قياس أول الجلسة)
+    step("1) توثيق GPU والبيئة (T4×2 = 32GB مجتمعة — السائق بلا سياق CUDA)")
+    run("nvidia-smi", check=False)
+    free_mb = os.popen("free -m | awk 'NR==2 {print $2, $7}'").read().strip()
+    mounts = {}
+    for m in ("/tmp", "/kaggle/tmp", "/kaggle/working"):
+        if os.path.isdir(m):
+            mounts[m] = shutil.disk_usage(m).free
+    print(f"RAM (total,available) MB: {free_mb}")
+    print("Mounts free:", {m: f"{v / 1024**3:.1f}GB" for m, v in mounts.items()})
+    save_evidence("environment", {
+        "gpus": os.popen("nvidia-smi --query-gpu=name,memory.total "
+                         "--format=csv,noheader").read().strip(),
+        "ram_mb": free_mb, "mounts_free_bytes": mounts,
+        "cuda": os.popen("nvidia-smi --query-gpu=driver_version "
+                         "--format=csv,noheader").read().strip(),
+        "driver_no_cuda_context": "السائق لا يستورد torch إطلاقًا (دفعة 32 — الفصل الحقيقي)",
+    })
+
+    # 2) استنساخ المستودع (عام — بلا توكن — R-35) + استيراد المكتبة الصرفة
+    step("2) استنساخ مستودع AlkemosAI واستيراد المكتبة الصرفة (بلا torch)")
+    repo_sha = ensure_repo()
+    _mlib()  # المكتبة الصرفة (json/os/re حصرًا) — السائق بلا torch قط
+    print(f"المستودع: {repo_sha}")
+    save_evidence("repo", {"sha": repo_sha})
+
+    # 3) تثبيت عدة التدريب + توثيق الإصدارات الفعلية (عملية قصيرة — لا torch
+    #    في السائق) + فشل مغلق إن لم توجد GPU
+    step("3) تثبيت transformers/peft/bitsandbytes/accelerate + توثيق الإصدارات")
+    install_stack()
+    record_versions()
+
+    # 4+5) الترخيص (فاشل-مغلق قبل أي تنزيل) + شجرة الملفات + التنزيل الموزَّع
+    verify_license_and_download()
+
+    # 6) القياس القبلي (قبل التدريب): نفس حالات التقييم على الأساس المصفّر —
+    #    عملية بنت مستقلة تنتهي بالكامل قبل التدريب
+    step(f"6) القياس القبلي — عملية مستقلة (قناة transformers بفحوص v2.2 · وسم {EVAL_TAG_BEFORE})")
+    r_before, before_dir = run_battery_eval(EVAL_TAG_BEFORE, out_subdir="before")
+    if r_before.returncode != 0:
+        raise RuntimeError(f"فشل القياس القبلي (رمز {r_before.returncode}) — راجع سجل العملية")
+    save_evidence("eval_before", {
+        "dir": "before", "case_ids": EVAL_CASE_IDS.split(","),
+        "probe_ids": EVAL_PROBE_IDS.split(","), "max_tokens": EVAL_MAX_TOKENS,
+        "vram_peak_mb_after": dict(vram.peaks),
+    })
+    vram.reset()
+
+    # 7) عملية التدريب المستقلة (دفعة 32 — الفصل الحقيقي): عملية بنت كاملة
+    #    تبدأ وتنتهي — كل ذاكرتها تُحرَّر بانتهائها لا بempty_cache (أمر المالك).
+    step("7) عملية التدريب المستقلة (ابن كامل: تحميل + LoRA r=8 من التعريف الفعلي "
+         "+ حلقة بنقاط تحقق دورية + حفظ المحول) — تنتهي بالكامل قبل أي تقييم")
+    train_t0 = time.time()
+    r_train = subprocess.run(
+        [sys.executable, os.path.abspath(__file__), "--phase", "train",
+         "--deadline", f"{DEADLINE:.0f}"])
+    train_s = round(time.time() - train_t0, 1)
+    save_evidence("train_phase_process", {
+        "exit_code": r_train.returncode, "duration_s": train_s,
+        "vram_peak_mb_during_train": dict(vram.peaks),
+        "separation": ("عملية بنت منفصلة انتهت بالكامل — انتهاء العملية هو ضمان "
+                       "تحرير الذاكرة (لا الاعتماد على empty_cache — أمر المالك)"),
+    })
+    if r_train.returncode != 0:
+        raise RuntimeError(
+            f"فشلت عملية التدريب المستقلة (رمز {r_train.returncode}) — "
+            f"الأدلة الجزئية محفوظة في {EVID} (قانون عدم فقد المراحل)")
+    vram.reset()
+    free_gb = nvidia_free_gib()
     save_evidence("memory_freed_for_after_eval", {
         "free_gb_per_gpu": free_gb,
-        "note": "الذاكرة الحرة الفعلية بعد تحرير مرحلة التدريب — قبل القياس البعدي",
+        "measured_via": "nvidia-smi بعد انتهاء عملية التدريب بالكامل (عملية مستقلة)",
     })
-    print(f"الذاكرة الحرة قبل القياس البعدي: {free_gb}GB لكل GPU")
+    print(f"الذاكرة الحرة بعد انتهاء عملية التدريب بالكامل: {free_gb}GB لكل GPU")
 
-    # 11) القياس البعدي (بعد التدريب): نفس الحالات + إعادة تحميل باردة للمحول
-    step("11) القياس البعدي — تحميل بارد (أساس + محول LoRA من الملف) ونفس الفحوص")
-    after_dir = os.path.join(OUT, "after")
-    run([sys.executable, "scripts/m2_run_battery.py",
-         "--channel", "transformers", "--model", LOCAL_MODEL,
-         "--trust-remote-code", "--load-4bit",
-         "--adapter", os.path.join(OUT, "adapter-r16"),
-         # (دفعة 31 — الميزانية صارت محسوبة من الذاكرة الحرة المقيسة بعد
-         # تحرير مرحلة التدريب (gpu_release أعلاه): العملية الأب تحررت لكن
-         # سياقها CUDA يظل — قيمة ثابتة كانت تقصّ ميزانية التخطيط أو تخطط فوق
-         # المحتجز — المحسوبة تجعل التخطيط مطابقًا للذاكرة المتاحة فعلًا)
-         "--max-gpu-gib", f"{child_budget:g}",
-         "--case-ids", EVAL_CASE_IDS, "--probe-ids", EVAL_PROBE_IDS,
-         "--max-tokens", str(EVAL_MAX_TOKENS), "--n-ctx", str(EVAL_N_CTX),
-         "--out-dir", after_dir, "--tag", "after-adapter"], cwd=REPO)
-    save_evidence("eval_after", {
-        "dir": "after", "cold_reload": True,
-        "vram_peak_mb": dict(vram.peaks),
+    # 8) عملية إثبات الاستئناف المستقلة (باردة: تحميل نقطة تحقق + خطوتان فعليتان)
+    step("8) عملية إثبات الاستئناف المستقلة (تحميل نقطة التحقق الأخيرة + خطوتا محسّن)")
+    verify_t0 = time.time()
+    r_verify = subprocess.run(
+        [sys.executable, os.path.abspath(__file__), "--phase", "resume-verify",
+         "--deadline", f"{DEADLINE:.0f}"])
+    save_evidence("resume_verify_process", {
+        "exit_code": r_verify.returncode,
+        "duration_s": round(time.time() - verify_t0, 1),
+        "vram_peak_mb_during": dict(vram.peaks),
     })
+    vram.reset()
 
-    # 12) مقارنة القياسين (قبل/بعد) — نفس الحالات حصرًا
-    step("12) مقارنة الجودة قبل/بعد التدريب على نفس الحالات")
+    # 9) القياس البعدي المستقل (بعد انتهاء التدريب وتحرير الذاكرة بانتهاء
+    #    العملية): نفس الحالات + إعادة تحميل باردة للمحول — عملية بنت بميزانية
+    #    محسوبة من الحرة المقيسة. فشله لا يُسقط التدريب: يوثَّق «يحتاج جلسة
+    #    مستقلة» (أمر المالك) ويبقى طور eval جاهزًا لجلسة منفصلة.
+    step("9) القياس البعدي المستقل — عملية بنت بعد انتهاء التدريب (تحميل بارد: أساس + محول)")
+    free_gb = nvidia_free_gib()
+    child_budget, budget_reason = mlib.child_gpu_budget(free_gb)
+    if child_budget is None:
+        save_evidence("eval_after", {
+            "status": "deferred", "requires_separate_session": True,
+            "reason": f"بوابة ميزانية القياس البعدي: {budget_reason}",
+            "free_gb_per_gpu": free_gb,
+        })
+        print(f"::warning::تأجل القياس البعدي لجلسة مستقلة: {budget_reason}")
+    else:
+        r_eval, after_dir = run_battery_eval(
+            EVAL_TAG_AFTER, adapter=os.path.join(OUT, ADAPTER_DIR_NAME),
+            max_gib=f"{child_budget:g}", out_subdir="after")
+        if r_eval.returncode == 0:
+            save_evidence("eval_after", {
+                "dir": "after", "cold_reload": True, "status": "ok",
+                "vram_peak_mb": dict(vram.peaks), "max_gpu_gib": child_budget,
+            })
+        else:
+            save_evidence("eval_after", {
+                "status": "deferred", "requires_separate_session": True,
+                "reason": f"رمز خروج {r_eval.returncode} — راجع سجل عملية التقييم "
+                          "(طور eval جاهز لجلسة Kaggle مستقلة)",
+                "max_gpu_gib": child_budget,
+            })
+            print(f"::warning::تأجل القياس البعدي لجلسة مستقلة (رمز {r_eval.returncode}) "
+                  "— التدريب والمحول ونقاط التحقق محفوظة وموثقة")
+    vram.reset()
+
+    # 10) مقارنة القياسين (قبل/بعد) — نفس الحالات حصرًا (فارغة موثقة إن تأجل البعدي)
+    step("10) مقارنة الجودة قبل/بعد التدريب على نفس الحالات")
     def load_rows(d):
         rows = {}
         for p in glob.glob(os.path.join(OUT, d, "*.jsonl")):
@@ -791,30 +1294,60 @@ try:
             "truncated_before": b.get("finish_reason") == "length",
             "truncated_after": a.get("finish_reason") == "length",
         }
+    if not after_rows:
+        comparison["_note"] = "القياس البعدي مؤجل لجلسة مستقلة — لا مقارنة بعدية هنا (لا اختلاق)"
     save_evidence("quality_before_after", comparison)
     print(json.dumps(comparison, ensure_ascii=False, indent=1))
 
-    # 13) معايير النجاح الخمسة (§9-7) — كلها إلزامية
-    step("13) تقييم معايير النجاح الخمسة الملزمة (§9-7)")
-    peak_gb = [v / 1024 for v in vram.peaks.values()] if vram.peaks else \
-        list(torch_peak.values())
+    # 11) الحكم: أركان التدريب الفعلي (دفعة 32 — أمر المالك: تدريب مستقر قابل
+    #     للاستئناف) + توثيق تقييمي لمعايير §9 الخمسة (لا بوابة إيقاف — لا سقف
+    #     Canary القديم يوقف تدريبًا مستقرًا بأمر المالك)
+    step("11) الحكم: أركان training_pass (دفعة 32) + معايير §9 توثيقًا")
+    ev = load_evidence()
+    training_ev = ev["stages"].get("training", {}) or {}
+    adapter_ev = ev["stages"].get("adapter_saved", {}) or {}
+    resume_ev = ev["stages"].get("resume_proof", {}) or {}
+    eval_ev = ev["stages"].get("eval_after", {}) or {}
+    loss_sum = training_ev.get("loss", {}) or {}
+    opt_steps_done = int(training_ev.get("done_opt_steps") or 0)
+    train_proc_ev = ev["stages"].get("train_phase_process", {}) or {}
+    peak_gb = [v / 1024 for v in (train_proc_ev.get("vram_peak_mb_during_train") or {}).values()] \
+        or list((training_ev.get("vram_peak_torch_gb") or {}).values())
     criteria = mlib.evaluate_criteria(
         vram_peak_per_gpu_gb=peak_gb or None, vram_cap_gb=14.0,
-        oom_count=oom_count,
+        oom_count=int(training_ev.get("oom_count") or 0),
         loss_first=loss_sum.get("first_mean"), loss_last=loss_sum.get("last_mean"),
-        nonfinite_count=nan_count,
-        save_resume_ok=bool(mid_ckpt_proof.get("save_ok")
-                            and mid_ckpt_proof.get("resume_set_state_ok")
-                            and os.path.exists(adp_file)))
-    criteria["C_loss_declined_clearly"]["pass"] = bool(
-        criteria["C_loss_declined_clearly"]["pass"]
-        and opt_steps_done >= MIN_OPT_STEPS_FOR_SUCCESS)
-    evidence["criteria"] = criteria
-    # (دفعة 31 — مراجعة سقف VRAM والوتيرة «محسوبة من المقيس» لا مروية: إسقاط
-    # الخطوات القابلة من وتيرة التدريب الفعلية + تقييم معيار (أ) بالهوامش —
-    # الدالتان الصرفتان نفسهما (mlib.throughput_feasibility/vram_cap_assessment)
-    # تعملان محليًا على السجل الخام بلا GPU قبل أي التزام بإعادة تشغيل §9-8)
-    training_ev = evidence["stages"].get("training", {})
+        nonfinite_count=int(training_ev.get("nonfinite_count") or 0),
+        save_resume_ok=bool(resume_ev.get("pass")
+                            and adapter_ev.get("adapter_model_sha256")))
+    training_checks = {
+        "C1_min_steps": opt_steps_done >= MIN_OPT_STEPS_FOR_SUCCESS,
+        "C2_loss_declined": bool(loss_sum.get("declined_clearly")),
+        "C3_zero_nonfinite": int(training_ev.get("nonfinite_count") or 0) == 0,
+        "C4_zero_oom": int(training_ev.get("oom_count") or 0) == 0,
+        "C5_adapter_saved_verified": bool(
+            adapter_ev.get("adapter_model_sha256")
+            and adapter_ev.get("readme_verified")
+            and adapter_ev.get("sanity_output_nonempty")),
+        "C6_resume_proven": bool(resume_ev.get("pass")),
+    }
+    training_pass = all(training_checks.values())
+    ev["criteria"] = criteria
+    ev["criteria_note"] = ("توثيق تقييمي لمعايير §9 الخمسة (سجل تاريخي) — بوابة الإيقاف "
+                           "الملزمة في دفعة 32 بأمر المالك هي أركان training_pass: "
+                           "تدريب فعلي مستقر قابل للاستئناف (لا سقف 500 خطوة ولا سقف "
+                           "Canary القديم يوقف تدريبًا مستقرًا)")
+    ev["training_pass_checks"] = training_checks
+    ev["training_pass"] = training_pass
+    ev["overall_pass"] = training_pass
+    ev["eval_outcome"] = {"status": eval_ev.get("status"),
+                          "requires_separate_session": bool(eval_ev.get("requires_separate_session"))}
+    ev["limitations"] = ("ما لا تدّعيه هذه الجولة: تحسن الجودة يُقرأ من مقارنة قبل/بعد "
+                         "الموثقة (عينة بطارية ثابتة) لا ادعاء تحسن نهائي (القياس الكامل T3 "
+                         "لاحقًا) · سرعة التقديم مؤجلة بنيويًا (ADR-0024) · الاستئناف عبر "
+                         "الجلسات متاح بنقاط التحقق الدورية (رفعها لمستودع الأوزان يتم "
+                         "في السير لا هنا — R-35)")
+    # إسقاط الوتيرة والسقف من الأرقام المقيسة (دفعة 31 — نفس الدالتين الصرفتين)
     tokens_seen = training_ev.get("tokens_seen")
     tokens_per_step = (tokens_seen / opt_steps_done) \
         if tokens_seen and opt_steps_done else None
@@ -825,50 +1358,75 @@ try:
         train_time_cap_min=TRAIN_TIME_CAP_MIN,
         session_cap_min=TIME_BUDGET_MIN)
     vram_review = mlib.vram_cap_assessment(peak_gb, cap_gb=14.0)
-    evidence["throughput_vram_review"] = {
+    ev["throughput_vram_review"] = {
         "measured_tokens_per_s": training_ev.get("tokens_per_s"),
         "measured_tokens_per_step": round(tokens_per_step, 1) if tokens_per_step else None,
         "done_opt_steps": opt_steps_done,
         "target_opt_steps": TARGET_OPT_STEPS,
         "throughput_projection": throughput,
         "vram_cap_assessment": vram_review,
-        "note": ("إسقاط قابلية مدى الخطوات (§9-5) وسقف VRAM (§9-7/أ) من الأرقام "
-                 "المقيسة — قبل أي قرار إعادة واحدة بمحرفات أخف (§9-8)"),
+        "note": ("إسقاط قابلية مدى الخطوات وسقف VRAM من الأرقام المقيسة — الزمن حاكم "
+                 "الجولة (دفعة 32) ونقاط التحقق تتيح الاستكمال في جلسات لاحقة"),
     }
-    evidence["overall_pass"] = all(c["pass"] for c in criteria.values()
-                                   if isinstance(c, dict) and "pass" in c)
-    evidence["limitations"] = ("ما لا يثبته Canary (§9-9): لا يثبت تحسن الجودة إثباتًا "
-                              "نهائيًا (القياس أعلاه عينة موثقة قبل/بعد لا بديلًا عن T3 "
-                              "الكامل) · لا يثبت سرعة تقديم (مؤجلة بنيويًا — ADR-0024) · "
-                              "ولا يُعتبر تدريب النموذج — بل إثبات قابلية التنفيذ المجانية.")
+    write_evidence(ev)
     save_evidence("verdict")
-    print(json.dumps(criteria, ensure_ascii=False, indent=1))
+    print(json.dumps({"training_pass_checks": training_checks,
+                      "training_pass": training_pass,
+                      "criteria_spec9": criteria,
+                      "eval_outcome": ev["eval_outcome"]},
+                     ensure_ascii=False, indent=1))
 
-    # 14) الأرشفة الختامية + تنظيف شرائح الإخراج (مخرجات النواة صغيرة دائمًا)
-    shutil.make_archive(os.path.join("/kaggle/working", "canary-out-zip"), "zip", OUT)
+    # 12) الختام: مخرجات النواة هي الأدلة والمحول ونقاط التحقق (تنظيف الشرائح
+    #     في finally — مخرجات النواة صغيرة نسبيًا دائمًا)
+    step("12) الختام — المخرجات: الدليل + سجل التدريب + المحول + نقاط التحقق")
     save_evidence("final")
-    if not evidence["overall_pass"]:
-        failed = [k for k, c in criteria.items()
-                  if isinstance(c, dict) and not c["pass"]]
-        raise RuntimeError(f"فشل معايير Canary الملزمة: {failed} — "
-                            f"الدليل الكامل محفوظ في {EVID}")
+    if not training_pass:
+        failed = [k for k, v in training_checks.items() if not v]
+        raise RuntimeError(f"فشلت أركان التدريب الفعلي (دفعة 32): {failed} — "
+                           f"الدليل الكامل محفوظ في {EVID}")
 
-except Exception as exc:  # قانون عدم فقد المراحل: وثّق ثم ارفع — لا فشل صامت
-    evidence["failure"] = f"{type(exc).__name__}: {exc}"
-    evidence["elapsed_min"] = round((time.time() - T0) / 60, 1)
-    evidence["utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    os.makedirs(OUT, exist_ok=True)
-    with open(EVID, "w", encoding="utf-8") as f:
-        json.dump(evidence, f, ensure_ascii=False, indent=1)
-    print(f"::error::فشلت تجربة Canary — الدليل الجزئي محفوظ في {EVID}: {exc}")
-    raise
-finally:
-    # تنظيف شرائح الأوزان من مجلد الإخراج (مخرجات النواة = الأدلة فقط — ليست 70GB)
-    vram.stop()
-    for d in set(SHARD_DIRS):
-        if "working" in d:
-            for f in glob.glob(os.path.join(d, "model-*.safetensors")):
-                try:
-                    os.unlink(f)
-                except OSError:
-                    pass
+
+# ------------------------------- نقطة الدخول ---------------------------------
+def main():
+    global PHASE, RESUME_DIR, DEADLINE
+    ap = argparse.ArgumentParser(description="نواة التدريب الفعلي لJais-3-32B (دفعة 32)")
+    ap.add_argument("--phase", choices=("all", "train", "resume-verify", "eval"),
+                    default="all")
+    ap.add_argument("--resume-dir", default=None,
+                    help="نقطة تحقق صريحة للاستئناف (افتراضيًا: اكتشاف تلقائي)")
+    ap.add_argument("--deadline", type=float, default=None,
+                    help="حد نهاية الجلسة (epoch ثوانٍ) يمرره السائق لأبنائه")
+    args = ap.parse_args()
+    PHASE = args.phase
+    RESUME_DIR = args.resume_dir
+    if args.deadline:
+        DEADLINE = args.deadline
+    try:
+        if PHASE == "all":
+            driver()
+        elif PHASE == "train":
+            train_child()
+        elif PHASE == "resume-verify":
+            resume_verify_child()
+        elif PHASE == "eval":
+            eval_standalone()
+    except Exception as exc:  # قانون عدم فقد المراحل: وثّق ثم ارفع — لا فشل صامت
+        save_evidence(failure=f"{type(exc).__name__}: {exc}")
+        print(f"::error::فشلت الجولة — الدليل الجزئي محفوظ في {EVID}: {exc}")
+        raise
+    finally:
+        # تنظيف شرائح الأوزان من مجلد الإخراج (مخرجات النواة = الأدلة والمحول
+        # ونقاط التحقق — ليست 70GB) — من السائق حصرًا (هو مالك التنزيل)
+        vram.stop()
+        if PHASE == "all":
+            for d in set(SHARD_DIRS):
+                if "working" in d:
+                    for f in glob.glob(os.path.join(d, "model-*.safetensors")):
+                        try:
+                            os.unlink(f)
+                        except OSError:
+                            pass
+
+
+if __name__ == "__main__":
+    main()

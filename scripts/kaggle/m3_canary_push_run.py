@@ -98,6 +98,11 @@ def main():
     ap.add_argument("--max-wait-minutes", type=int, default=330,
                     help="سقف الانتظار (دقيقة — افتراضي 330)")
     ap.add_argument("--poll-seconds", type=int, default=60)
+    ap.add_argument("--resume-kernel", default=None,
+                    help="(دفعة 32) مرجع نواة سابقة (user/slug) تُربط مخرجاتها "
+                         "كمصدر إدخال للنواة الجديدة — استئناف التدريب من نقطة "
+                         "تحققها عبر الجلسات (بلا أسرار: مستودع الأوزان خاص "
+                         "فربط مخرجات النواة القناة العامة)")
     args = ap.parse_args()
 
     kernel_ref = f"{args.kaggle_user}/{KERNEL_SLUG}"
@@ -149,8 +154,11 @@ def main():
             "enable_tpu": False,
             "enable_internet": True,      # استنساخ المستودع + تنزيل الأوزان (عام)
             "machine_shape": "NvidiaTeslaT4",
+            # (دفعة 32 — استئناف عبر الجلسات: ربط مخرجات نواة سابقة كمدخل اختياري؛
+            # النواة تكتشف نقطة التحقق في /kaggle/input تلقائيًا (find_resume_ckpt))
+            "kernel_sources": [args.resume_kernel] if args.resume_kernel else [],
             "dataset_sources": [], "competition_sources": [],
-            "kernel_sources": [], "model_sources": [],
+            "model_sources": [],
         }
         with open(os.path.join(kdir, "kernel-metadata.json"), "w", encoding="utf-8") as f:
             json.dump(meta, f, ensure_ascii=False, indent=1)

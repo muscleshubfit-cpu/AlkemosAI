@@ -177,24 +177,36 @@ def t03_kernel_spec_compliance():
         # فشل-مغلق قبل التنزيل
         "LICENSE_ALLOWED" in k and "فشل تحقق الترخيص" in k
         and k.find("license_ok") < k.find("resolve/main")
-        # مواصفة §9 حرفيًا
-        and "LORA_R, LORA_ALPHA, LORA_DROPOUT = 16, 16, 0.05" in k
-        and '["q_proj", "k_proj", "v_proj", "o_proj",' in k
+        # مواصفة §9-8 المخففة + أمر المالك (دفعة 32) حرفيًا
+        and "LORA_R, LORA_ALPHA, LORA_DROPOUT = 8, 16, 0.05" in k
         and "MICRO_BS, GRAD_ACCUM = 1, 8" in k
         and "LR, WARMUP_STEPS = 2e-4, 20" in k
-        and "CTX = 2048" in k
-        and "TARGET_OPT_STEPS = 500" in k
+        and "CTX = 1024" in k
+        and "TARGET_OPT_STEPS = 3000" in k
+        and "TRAIN_TIME_CAP_MIN = 340" in k
+        and "TIME_BUDGET_MIN = 510" in k
+        and "CKPT_EVERY_STEPS = 50" in k
         and "EVAL_CASE_IDS = \"EVAL-v0-001,EVAL-v0-002\"" in k
         and 'EVAL_PROBE_IDS = "M2P-01,M2P-10"' in k
         and "EVAL_MAX_TOKENS = 2048" in k
-        # فصل صارم + معايير §9 + حفظ/استئناد + تنظيف شرائح الإخراج
+        # استخراج أهداف LoRA من تعريف النموذج الفعلي — لا قائمة مفترضة
+        and "mlib.extract_lora_targets(model)" in k
+        and '["q_proj", "k_proj", "v_proj", "o_proj",' not in k
+        and "target_modules=lora_targets" in k
+        # فصل صارم + معايير موثقة + نقاط تحقق دورية + أسماء أدلة الجولة الجديدة
         and "exclusion_violations" in k and "فصل صارم منتهك" in k
         and "evaluate_criteria" in k and "overall_pass" in k
-        and "MID_CKPT_AT_STEP" in k and "load_peft_weights" in k
-        and "adapter-r16" in k and "save_pretrained" in k
-        and "فشل معايير Canary" in k
+        and "load_peft_weights" in k and "def save_checkpoint(" in k
+        and "def load_checkpoint_into(" in k and "validate_ckpt_dir" in k
+        and 'ADAPTER_DIR_NAME = "adapter-r8"' in k
+        and 'EVID_NAME = "train-jais-32b-qlora-r8-t4x2-v1.json"' in k
+        and "save_pretrained" in k
+        and "فشلت أركان التدريب الفعلي" in k
+        # أدلة التشغيلات السابقة لا تُستبدل (أسماء الجولة الجديدة مستقلة)
+        and 'EVID_NAME = "canary-' not in k
+        and 'TRAIN_LOG_NAME = "canary-' not in k
     )
-    check("M3C-T03 النواة: ترخيص فاشل-مغلق قبل التنزيل + إعدادات §9 حرفيًا (r16α16 · تراكم 8 · lr 2e-4 · 500 خطوة · حالات القياس) + فصل صارم برمجي + معايير خمسة + حفظ/استئناد", bool(ok))
+    check("M3C-T03 النواة: ترخيص فاشل-مغلق قبل التنزيل + إعدادات §9-8 وأمر المالك حرفيًا (r8α16 · تراكم 8 · lr 2e-4 · سياق 1024 · الزمن حاكم 340د/3000 خطوة) + أهداف LoRA مستخرجة من التعريف الفعلي + فصل صارم برمجي + نقاط تحقق دورية + أسماء أدلة الجولة الجديدة (لا مساس بأدلة سابقة)", bool(ok))
 
 
 def t04_strict_data_separation():
@@ -322,6 +334,25 @@ def t08_no_fabricated_evidence():
             numbers = bool(measured.get("done_opt_steps") and measured.get("loss"))
             ok = five and has_run and numbers and isinstance(d.get("overall_pass"), bool)
             check("M3C-T08 (بعد التشغيل) دليل canary ملتزم: معايير §9 الخمسة كاملة + دليل جلسة Kaggle + أرقام تدريب مقيسة + حكم منطقي", bool(ok))
+
+    # (دفعة 32) دليل الجولة الجديدة train-*: قبل التشغيل الفعلي غير موجود في
+    # المستودع (لا اختلاق) وبعد نزوله يُلزم بأركان training_pass وأرقام تدريب
+    # مقيسة ومعايير §9 موثقة — والقديم (canary-*) باقٍ لم يُمس
+    new_ev = os.path.join(RES_M3, "train-jais-32b-qlora-r8-t4x2-v1.json")
+    if os.path.exists(new_ev):
+        d2 = json.loads(read(new_ev))
+        t_ev = d2.get("stages", {}).get("training", {})
+        if d2.get("failure"):
+            ok = ok and isinstance(d2.get("failure"), str) and d2["failure"].strip() \
+                and d2.get("training_pass") in (None, False) \
+                and (not t_ev or (isinstance(t_ev.get("done_opt_steps"), int)
+                                  and t_ev.get("abort_reason")))
+        else:
+            ok = ok and isinstance(d2.get("training_pass"), bool) \
+                and isinstance(t_ev.get("done_opt_steps"), int) and t_ev.get("loss") \
+                and d2.get("criteria") and d2.get("training_pass_checks") \
+                and os.path.exists(os.path.join(RES_M3, "kaggle-run-evidence-train-v1.json"))
+
 
 
 def t09_validator_vacuous_pass_regression():
@@ -488,7 +519,11 @@ def t11_template_rejection_fallback():
 
     # 5) ساكن — النواة تستخدم الدالة الموحدة ولا يبقى فيها التقاط ValueError:
     k = read(KERNEL)
-    ok = ok and "mlib.apply_chat_template_pair" in k and "except ValueError" not in k
+    # (دفعة 32 — المعالجة الموحدة في المكتبة الصرفة بنفس العقد، والنواة تستدعيها؛
+    # فحص «صفر except ValueError» يُحصر بمنطقة التوكنة (mlib.apply_chat_template_pair)
+    # لا بالنواة كلها — nvidia_free_gib يستخدم except ValueError مشروعًا لقراءة CSV)
+    tok_region = k[k.find("def build_training_data"):k.find("def save_checkpoint")]
+    ok = ok and "mlib.apply_chat_template_pair" in k and "except ValueError" not in tok_region
 
     # 6) ساكن — قناة transformers في العدّاء بنفس العقد (توسيع الصنف + العلامة)،
     #    وقناة gguf كما هي (llama.cpp يرفع ValueError فعلاً — بلا مساس)
@@ -506,17 +541,16 @@ def t11_template_rejection_fallback():
 
 
 def t12_run47544601370_failure_chain_fixes():
-    """M3C-T12 — إصلاح سلسلة علل التشغيل الفعلي 47544601370 (دفعة 27).
+    """M3C-T12 — إصلاح سلسلة علل التشغيل الفعلي 47544601370 (دفعة 27) +
+    الفصل الحقيقي بين المراحل بعمليات مستقلة (دفعة 32 — أمر المالك: «لا
+    تعتمد على empty_cache وحده باعتباره حلًا لاحتجاز سياق CUDA»).
 
-    السلسلة المُشخّصة من الدليل الملتزم لا الذاكرة: التدريب أوقف OOM عند
-    خطوة 1 (0 خطوات محسّن منجزة · ذروة torch 12.94/14.03GB) لأن وضع training
-    لم يُفعّل قط فلا اختصار تنشيطات ← ثم القياس البعدي مات بخطأ نزوع وحدات
-    إلى CPU (ميزانية التخطيط قُصّت براحة عملية الأب) ← ثم رفع المحول مات
-    ب400 من validate-yaml (base_model مسار محلي). الفحص ساكن على النواة
-    والسير وسلوكي على المحلل الفعلي للعدّاء."""
+    السلسلة الأصلية: OOM عند خطوة 1 (وضع training غائب) ← القياس البعدي مات
+    براحة عملية الأب (10.28GiB محتجزة) ← رفع المحول مات ب400 (base_model محلي).
+    فحص ساكن على النواة والسير وسلوكي على المحلل الفعلي للعدّاء."""
     import subprocess
     k = read(KERNEL)
-    # (1) model.train() قبل حلقة التدريب + model.eval() قبل فحص التوليد
+    # (1) وضع training قبل الحلقة + وضع eval قبل فحص التوليد (داخل ابن التدريب)
     i_train = k.find("model.train()")
     i_loop = k.find("while opt_steps_done < TARGET_OPT_STEPS:")
     i_eval = k.find("model.eval()")
@@ -524,28 +558,28 @@ def t12_run47544601370_failure_chain_fixes():
     ok = 0 < i_train < i_loop and i_loop < i_eval < i_gen
     ok = ok and '"model_train_mode": train_mode_active' in k \
         and '"gradient_checkpointing_active": gc_layers_active' in k
-    # (2) مرحلة التدريب داخل دالة — تحرير حتمي بانتهاء الاستدعاء
-    i_def, i_call = k.find("def train_phase():"), k.find("tp = train_phase()")
-    ok = ok and 0 < i_def < i_call
+    # (2/دفعة 32) الفصل الحقيقي: التدريب عملية بنت تنتهي بالكامل (لا train_phase
+    # داخلية في الأب) والسائق يطلقها ب--phase train ويقيس الذاكرة الحرة عبر
+    # nvidia-smi (بلا سياق CUDA له أبدًا) قبل التقييم البعدي المستقل
+    ok = ok and '"--phase", "train"' in k and '"--phase", "resume-verify"' in k
+    ok = ok and "def train_phase():" not in k and "tp = train_phase()" not in k
+    ok = ok and "train_phase_process" in k and "memory_freed_for_after_eval" in k
+    ok = ok and "nvidia_free_gib" in k and "torch.cuda.mem_get_info" in k
     ok = ok and k.count("trainable = None") == 1 \
         and k.count("scheduler = None") == 1 \
         and "torch.cuda.synchronize()" in k \
         and k.count("torch.cuda.empty_cache()") >= 2
-    # الذاكرة الحرة الفعلية مسجّلة في الدليل قبل القياس البعدي (رقم لا تقدير)
-    ok = ok and "torch.cuda.mem_get_info" in k \
-        and "memory_freed_for_after_eval" in k
-    # ميزانية صريحة للقياس البعدي من النواة (دفعة 31: صارت محسوبة من الذاكرة
-    # الحرة المقيسة بعد تسلسل التحرير — لا قيمة ثابتة تخطط فوق المحتجز)
+    # ميزانية صريحة للقياس البعدي من النواة (دفعة 31: محسوبة من الحرة المقيسة —
+    # ودفعة 32: المقيس عبر nvidia-smi بعد انتهاء عملية التدريب بالكامل)
     ok = ok and 'f"{child_budget:g}"' in k and "child_gpu_budget" in k
     # (3) تصحيح base_model في بطاقة المحول داخل النواة (دفعة 28: عبر المكتبة
-    # الصرفة لكلا الشكلين بتحقق مقروء ورفع عند عدم التطابق — التفصيل في M3C-T13)
+    # الصرفة لكلا الشكلين بتحقق مقروء ورفع عند عدم التطابق)
     ok = ok and "mlib.fix_adapter_card_base_model(card, MODEL_REPO)" in k \
         and "mlib.adapter_card_base_model" in k \
         and "بطاقة المحول base_model غير صالحة" in k \
         and '"readme_fixed": readme_fixed' in k
     # (2/3-سلوكي) قناة transformers في العدّاء: الوسيط مسجل في المحلل الفعلي
-    # ويبني قاموس max_memory الصريح عند تمريره (بلا torch محليًا — الفحص على
-    # المحلل الحقيقي عبر --help وعلى التوصيل عبر المصدر)
+    # ويبني قاموس max_memory الصريح عند تمريره
     src_b = read(os.path.join(SCRIPTS, "m2_run_battery.py"))
     ok = ok and "max_gpu_gib=None" in src_b and '"--max-gpu-gib"' in src_b \
         and "max_gpu_gib=args.max_gpu_gib" in src_b \
@@ -563,10 +597,11 @@ def t12_run47544601370_failure_chain_fixes():
         and "حُرست بطاقة المحول" in wf
     # التوافق الخلفي: القناتان القديمتان لم تُمسا (سلوك افتراضي بلا وسيط)
     ok = ok and "class GGUFChannel" in src_b and "class ZaiChannel" in src_b
-    check("M3C-T12 إصلاح سلسلة 47544601370: model.train قبل الحلقة (تفعيل اختصار التنشيطات) "
-          "+ مرحلة التدريب في دالة بتحرير حتمي وذاكرة حرة مسجلة + ميزانية صريحة للقياس "
-          "البعدي في العدّاء + base_model بمعرف المستودع في النواة والسير — بلا مساس "
-          "بالقناتين القديمتين", bool(ok))
+    check("M3C-T12 إصلاح سلسلة 47544601370 + الفصل الحقيقي (دفعة 32): وضع training "
+          "قبل الحلقة + التدريب عملية بنت تنتهي بالكامل (--phase train — لا "
+          "train_phase داخلية) والسائق بلا سياق CUDA يقيس الذاكرة الحرة عبر "
+          "nvidia-smi ويطلق التقييم البعدي المستقل بميزانية محسوبة + base_model "
+          "بمعرف المستودع في النواة والسير — بلا مساس بالقناتين القديمتين", bool(ok))
 
 
 def t13_gc_fail_closed_guard():
@@ -723,14 +758,15 @@ def t14_torch_shadowing_regression():
                             shadowing.append((node.name, sub.lineno, alias.name))
     ok = ok and not shadowing
 
-    # (4) ساكن — الاستيراد موجود على مستوى الوحدة (داخل كتلة try العلوية)
-    # وبعد import torch لا قبله
+    # (4/دفعة 32) ساكن — الاستيرادات الثقيلة كلها داخل حارس الطور على مستوى
+    # الوحدة: if PHASE != "all": — السائق (all) لا يستورد torch قط (لا سياق
+    # CUDA يحتجز الذاكرة) بينما الأبناء يستوردون كل العدة (بعد تثبيت السائق).
     def _top_imports(body):
         out = []
         for n in body:
             if isinstance(n, ast.Import):
                 out.extend((a.name, n.lineno) for a in n.names)
-            elif isinstance(n, ast.Try):
+            elif isinstance(n, (ast.Try, ast.If)):
                 out.extend(_top_imports(n.body))
         return out
     tops = _top_imports(tree.body)
@@ -739,6 +775,11 @@ def t14_torch_shadowing_regression():
     tuc_line = next((ln for n, ln in tops if n == "torch.utils.checkpoint"), None)
     ok = ok and "torch" in names_top and "torch.utils.checkpoint" in names_top \
         and torch_line is not None and tuc_line is not None and tuc_line > torch_line
+    # حارس الطور يسبق الاستيرادات (سطر الحارس قبل سطر الاستيراد — بالأسطر لا
+    # بالإزاحات الحرفية: أسطر AST مقابل إزاحة find لا تُخلط أبدًا)
+    guard_idx = k.find('if PHASE != "all":')
+    guard_line = k[:guard_idx].count("\n") + 1 if guard_idx >= 0 else -1
+    ok = ok and 0 < guard_line < torch_line
 
     # (5) ساكن — مرجع المسبار نفسه لم يتغير في جوهره (العداد counter dict
     # يُمرر إلى mlib.inject_gc_probe الذي يفوّض للدالة الأصلية المبنية داخليًا
@@ -927,10 +968,12 @@ def t16_evidence_commit_fail_closed():
             d = os.path.join(base, f"ko-{tag}")
             co = os.path.join(d, "canary-out")
             os.makedirs(os.path.join(co, "before"), exist_ok=True)
-            with open(os.path.join(co, "canary-jais-32b-qlora-t4x2-r1.json"),
+            # (دفعة 32 — أسماء أدلة الجولة الجديدة train-*: السكربت يجمعها،
+            # وأدلة التشغيلات السابقة canary-* تبقى في الشجرة لا تُمس)
+            with open(os.path.join(co, "train-jais-32b-qlora-r8-t4x2-v1.json"),
                       "w", encoding="utf-8") as f:
                 json.dump({"run": content, "tag": tag}, f)
-            with open(os.path.join(co, "canary-training-log.jsonl"),
+            with open(os.path.join(co, "train-jais-32b-r8-v1-training-log.jsonl"),
                       "w", encoding="utf-8") as f:
                 f.write(json.dumps({"opt_step": 1}) + "\n")
             with open(os.path.join(co, "before", "rows.jsonl"), "w",
@@ -964,9 +1007,9 @@ def t16_evidence_commit_fail_closed():
         # (أ) النجاح: دفع عادي يشتغل ويصل الدليل إلى origin
         r_a = run_script(kernel_out("A", "A"), "success")
         ok = ok and r_a.returncode == 0
-        ev_remote = remote_file("evaluation/results/m3/canary-jais-32b-qlora-t4x2-r1.json")
+        ev_remote = remote_file("evaluation/results/m3/train-jais-32b-qlora-r8-t4x2-v1.json")
         ok = ok and ev_remote is not None and '"run": "A"' in ev_remote \
-            and remote_file("evaluation/results/m3/canary-training-log.jsonl") is not None \
+            and remote_file("evaluation/results/m3/train-jais-32b-r8-v1-training-log.jsonl") is not None \
             and remote_file("evaluation/results/m3/before/rows.jsonl") is not None
 
         # (ب) تعارض git: تشغيل آخر دفع أدلة بنفس الاسم على main ثم نلتزم
@@ -976,7 +1019,7 @@ def t16_evidence_commit_fail_closed():
                        check=True, capture_output=True)
         out_other = os.path.join(other, "evaluation/results/m3")
         os.makedirs(out_other, exist_ok=True)
-        with open(os.path.join(out_other, "canary-jais-32b-qlora-t4x2-r1.json"),
+        with open(os.path.join(out_other, "train-jais-32b-qlora-r8-t4x2-v1.json"),
                   "w", encoding="utf-8") as f:
             json.dump({"run": "OTHER-OLDER"}, f)
         subprocess.run(["git", "-C", other, "add", "evaluation"], check=True)
@@ -986,7 +1029,7 @@ def t16_evidence_commit_fail_closed():
         subprocess.run(["git", "-C", other, "push", "-q", "origin", "main"],
                        check=True, capture_output=True)
         r_b = run_script(kernel_out("B", "B-NEWER"), "success")
-        ev_b = remote_file("evaluation/results/m3/canary-jais-32b-qlora-t4x2-r1.json")
+        ev_b = remote_file("evaluation/results/m3/train-jais-32b-qlora-r8-t4x2-v1.json")
         ok = ok and r_b.returncode == 0 and ev_b is not None \
             and '"run": "B-NEWER"' in ev_b  # الأحدث فاز — تعارض الأدلة حُل
 
@@ -1005,8 +1048,8 @@ def t16_evidence_commit_fail_closed():
         local_log = subprocess.run(["git", "-C", repo, "log", "-1", "--format=%s"],
                                    capture_output=True, text=True).stdout
         ok = ok and r_c.returncode != 0 and patches \
-            and "canary-jais-32b-qlora-t4x2-r1.json" in patch_text \
-            and "أدلة تجربة الاستطاعة" in local_log
+            and "train-jais-32b-qlora-r8-t4x2-v1.json" in patch_text \
+            and "أدلة التدريب الفعلي المُستأنف" in local_log
         hook(False)
 
         # (د) غياب دليل النواة: نواة ناجحة بلا دليل = فشل مغلق (لا أخضر بفقدان
@@ -1152,8 +1195,233 @@ def t17_gpu_release_and_feasibility():
           bool(ok))
 
 
+
+def t18_process_separation_contract():
+    """M3C-T18 — عقد الفصل الحقيقي بين المراحل بعمليات مستقلة (دفعة 32 —
+    أمر المالك: التدريب ينتهي بالكامل ثم يبدأ التقييم المستقل، وإن لم تكفِ
+    الذاكرة فجلسة Kaggle مستقلة للتقييم لا تحميل نموذج ثانٍ فوق ذاكرة محتجزة).
+    ساكن/بنيوي على النواة عبر AST: كل استيراد torch داخل حارس الطور فقط،
+    ودالة السائق بلا أي استخدام torch، وتسلسل الإطلاق تدريب ← استئناف-إثبات ←
+    تقييم، وفشل التقييم مؤجل موثق لا صمت ولا إسقاط للتدريب."""
+    import ast
+    k = read(KERNEL)
+    tree = ast.parse(k)
+    # (1) الأطوار الأربعة في argparse + إطلاق الأبناء من السائق
+    ok = 'choices=("all", "train", "resume-verify", "eval")' in k \
+        and '"--phase", "train"' in k and '"--phase", "resume-verify"' in k \
+        and "def eval_standalone():" in k
+    # (2) كل استيراد torch داخل حارس الطور if PHASE != "all": حصرًا
+    guard_imports, torch_imports = [], []
+    for node in tree.body:
+        if isinstance(node, ast.If):
+            seg = ast.get_source_segment(k, node.test) or ""
+            if 'PHASE != "all"' in seg:
+                for sub in ast.walk(node):
+                    if isinstance(sub, ast.Import):
+                        for a in sub.names:
+                            guard_imports.append(a.name)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                if a.name.split(".")[0] == "torch":
+                    torch_imports.append(a.name)
+    ok = ok and "torch" in guard_imports and set(torch_imports) <= set(guard_imports) \
+        and "torch.utils.checkpoint" in guard_imports
+    # (3) دالة السائق (driver) بلا أي استخدام torch — لا سياق CUDA له أبدًا
+    i_driver = k.find("def driver():")
+    i_entry = k.find("# ------------------------------- نقطة الدخول")
+    ok = ok and 0 < i_driver < i_entry
+    driver_src = k[i_driver:i_entry]
+    ok = ok and "torch." not in driver_src and "import torch" not in driver_src \
+        and "nvidia_free_gib" in driver_src
+    # (4) تسلسل الإطلاق: التدريب ← استئناف-إثبات ← تقييم بعدي (لا تقييم قبل
+    # انتهاء التدريب) + فشل التدريب يوقف فاشلًا مغلقًا قبل التقييم
+    i_train_launch = k.find("r_train = subprocess.run(")
+    i_verify_launch = k.find("r_verify = subprocess.run(")
+    i_eval_launch = k.find("r_eval, after_dir = run_battery_eval(")
+    ok = ok and 0 < i_train_launch < i_verify_launch < i_eval_launch
+    ok = ok and k.find("فشلت عملية التدريب المستقلة") < i_verify_launch
+    # (5) فشل التقييم مؤجل موثق (requires_separate_session) لا استثناء يسكت
+    # التدريب — وطور eval مستقل جاهز لجلسة منفصلة
+    ok = ok and '"status": "deferred"' in k and "requires_separate_session" in k \
+        and "تأجل القياس البعدي لجلسة مستقلة" in k
+    # (6) ميزانية الجلسة تُمرر للأبناء (--deadline) والزمن حاكم لا سقف 500
+    ok = ok and "--deadline" in k and "remaining_min()" in k \
+        and "TRAIN_TAIL_RESERVE_MIN" in k
+    # (7) السير يرفع المحول ونقطة التحقق الأحدث (استئناف عبر الجلسات)
+    wf = read(WF)
+    ok = ok and "ckpt-latest.json" in wf and "train-jais-3-32b-qlora-r8-v1" in wf
+    check("M3C-T18 عقد الفصل الحقيقي (دفعة 32): أطوار all/train/resume-verify/eval "
+          "+ كل استيراد torch داخل حارس الطور (السائق بلا سياق CUDA إطلاقًا — "
+          "AST) + تسلسل الإطلاق تدريب←استئناف-إثبات←تقييم + فشل التقييم مؤجل "
+          "موثق لجلسة مستقلة لا إسقاط للتدريب + الزمن حاكم بميزانية تُمرر "
+          "للأبناء + السير يرفع المحول ونقطة التحقق الأحدث", bool(ok))
+
+
+def t19_lora_targets_extraction():
+    """M3C-T19 — استخراج أهداف LoRA من تعريف النموذج الفعلي (دفعة 32 — أمر
+    المالك: «استخراج أسماء طبقات LoRA من تعريف النموذج الفعلي، وعدم افتراض
+    أسماء غير مثبتة»). سلوكي على المكتبة الصرفة بنماذج وهمية بنفس العقد
+    (بطة النوع named_modules — بلا torch): الأسماء القياسية وغير القياسية
+    تُستخرج، والناقصة عبر طبقة تخرج من التقاطع، وبلا طبقات فك ترميز فشل
+    مغلق بأسباب، وأغلفة lora السابقة تُتجاهل."""
+    import m3_canary_lib as mlib
+
+    class Linear:
+        pass
+
+    class K2HorizonDecoderLayer:
+        def __init__(self, leaf_specs):
+            self._m = [(n, Linear()) for n in leaf_specs]
+
+        def named_modules(self):
+            yield "", self
+            for n, m in self._m:
+                yield n, m
+
+    class Model:
+        def __init__(self, leaf_specs, n_layers=2):
+            self._layers = [K2HorizonDecoderLayer(leaf_specs)
+                            for _ in range(n_layers)]
+
+        def named_modules(self):
+            yield "", self
+            for i, layer in enumerate(self._layers):
+                yield f"model.layers.{i}", layer
+                for n, m in layer.named_modules():
+                    if n:
+                        yield f"model.layers.{i}.{n}", m
+
+    # (1) الأسماء القياسية (عائلة k2_horizon) تُستخرج من التعريف — تقاطع الطبقات
+    t1, r1 = mlib.extract_lora_targets(Model(
+        ["self_attn.q_proj", "self_attn.k_proj", "self_attn.v_proj",
+         "self_attn.o_proj", "mlp.gate_proj", "mlp.up_proj", "mlp.down_proj"]))
+    ok = t1 == sorted(["q_proj", "k_proj", "v_proj", "o_proj",
+                       "gate_proj", "up_proj", "down_proj"]) \
+        and r1["n_decoder_layers"] == 2 and "intersection" in r1["basis"]
+    # (2) أسماء غير قياسية تُستخرج أيضًا (لا قائمة مفترضة)
+    t2, _ = mlib.extract_lora_targets(Model(["attn.query", "attn.key", "attn.value"]))
+    ok = ok and t2 == ["key", "query", "value"]
+    # (3) ورقة زائدة في طبقة واحدة تبقى خارج التقاطع (كل-الطبقات ملزم)
+    m3 = Model(["a", "b", "c"])
+    m3._layers[1]._m.append(("extra.d", Linear()))
+    t3, _ = mlib.extract_lora_targets(m3)
+    ok = ok and t3 == ["a", "b", "c"]
+    # (4) ورقة ناقصة من طبقة تُستبعد من التقاطع (بنية غير موحدة)
+    m4 = Model(["a", "b", "c"])
+    m4._layers[1]._m = [(n, Linear()) for n in ("a", "b")]
+    t4, _ = mlib.extract_lora_targets(m4)
+    ok = ok and t4 == ["a", "b"]
+    # (5) بلا طبقات فك ترميز: فشل مغلق (فراغ + سبب مسرد) — لا افتراض أبدًا
+    class NoDecoder:
+        def named_modules(self):
+            yield "", self
+
+    t5, r5 = mlib.extract_lora_targets(NoDecoder())
+    ok = ok and t5 == [] and "no_decoder_layers_found" in r5["basis"]
+    # (6) أغلفة lora السابقة (لو استُؤنف نموذج ملفوف) تُتجاهل
+    m6 = Model(["q_proj"])
+    m6._layers[0]._m.append(("q_proj.lora_A.default", Linear()))
+    t6, _ = mlib.extract_lora_targets(m6)
+    ok = ok and t6 == ["q_proj"]
+    # (7) النواة توظف الاستخراج وتفشل مغلقًا عند الفراغ وتوثق التقرير
+    k = read(KERNEL)
+    ok = ok and "mlib.extract_lora_targets(model)" in k \
+        and "target_modules=lora_targets" in k \
+        and "فشل استخراج أهداف LoRA من تعريف النموذج الفعلي" in k \
+        and '"target_modules_source": "extracted_from_model_definition"' in k \
+        and '"lora_extraction": lora_extraction' in k
+    check("M3C-T19 استخراج أهداف LoRA من التعريف الفعلي (دفعة 32): القياسية "
+          "وغير القياسية تُستخرج بالتقاطع، والناقصة/الزائدة عبر طبقة تُعالج "
+          "بكل-الطبقات، وبلا طبقات فك ترميز فشل مغلق بسبب مسرد، وأغلفة lora "
+          "تُتجاهل — والنواة توظف الاستخراج وتفشل مغلقًا عند الفراغ وتوثق "
+          "التقرير كاملًا في الدليل", bool(ok))
+
+
+def t20_checkpoint_state_contract():
+    """M3C-T20 — عقد نقاط التحقق الدورية للاستئناف (دفعة 32 — أمر المالك:
+    «تأكد من إمكانية استئناف التدريب من نقطة تحقق محفوظة» و«احفظ نقاط تحقق
+    دورية تسمح باستكمال التدريب في جلسات لاحقة»). سلوكي على المكتبة الصرفة:
+    المؤشر المتناوب ذهابًا/إيابًا (التالف/الغائب = None) + اكتمال الحالة
+    (الملفات الخمسة ومفاتيح trainer_state تسرد بالنقص بالاسم) + توصيل النواة
+    (حفظ/تحميل/اكتشاف/دليلان متناوبان) + إثبات الاستئناف عملية مستقلة."""
+    import shutil
+    import tempfile
+    import m3_canary_lib as mlib
+    k = read(KERNEL)
+    base = tempfile.mkdtemp(prefix="m3c-t20-")
+    try:
+        # (1) المؤشر: كتابة/قراءة + تناوب دليلين — التالف أو الغائب = None
+        p1 = mlib.ckpt_pointer_write(base, "ckpt-a", 50)
+        r1 = mlib.ckpt_pointer_read(base)
+        ok = p1["dir"] == "ckpt-a" and p1["step"] == 50 \
+            and r1 is not None and r1["dir"] == "ckpt-a" and r1["step"] == 50
+        mlib.ckpt_pointer_write(base, "ckpt-b", 100)
+        r2 = mlib.ckpt_pointer_read(base)
+        ok = ok and r2["dir"] == "ckpt-b" and r2["step"] == 100
+        with open(os.path.join(base, mlib.CKPT_POINTER_NAME), "w",
+                  encoding="utf-8") as f:
+            f.write("{broken")
+        ok = ok and mlib.ckpt_pointer_read(base) is None
+        os.unlink(os.path.join(base, mlib.CKPT_POINTER_NAME))
+        ok = ok and mlib.ckpt_pointer_read(base) is None
+        # (2) الاكتمال: الملفات الخمسة تسرد بالنقص + المفاتيح الإلزامية
+        ck = os.path.join(base, "ckpt-x")
+        os.makedirs(ck, exist_ok=True)
+        v0 = mlib.validate_ckpt_dir(ck)
+        ok = ok and not v0["valid"] \
+            and set(v0["missing_files"]) == set(mlib.CKPT_REQUIRED_FILES)
+        state = {"step": 150, "tokens_seen": 194070, "order": [3, 1, 2],
+                 "rng_state": {"version": 3, "state": [1, 2, 3], "gauss": None},
+                 "settings": {"lora_r": 8}}
+        with open(os.path.join(ck, "trainer_state.json"), "w", encoding="utf-8") as f:
+            json.dump(state, f)
+        v1 = mlib.validate_ckpt_dir(ck)
+        ok = ok and not v1["valid"] and len(v1["missing_files"]) == 4 \
+            and not v1["missing_keys"]
+        for fn in mlib.CKPT_REQUIRED_FILES:
+            if fn != "trainer_state.json":
+                with open(os.path.join(ck, fn), "wb") as f:
+                    f.write(b"x")
+        v2 = mlib.validate_ckpt_dir(ck)
+        ok = ok and v2["valid"] and v2["step"] == 150 and not v2["missing_files"]
+        # (3) مفاتيح ناقصة تسرد بالاسم (فشل مغلق مسرد لا صمت)
+        state_bad = {"step": 1, "tokens_seen": 1, "order": []}
+        with open(os.path.join(ck, "trainer_state.json"), "w", encoding="utf-8") as f:
+            json.dump(state_bad, f)
+        v3 = mlib.validate_ckpt_dir(ck)
+        ok = ok and not v3["valid"] and "rng_state" in v3["missing_keys"] \
+            and "settings" in v3["missing_keys"]
+        # (4) توصيل النواة: حفظ دوري + تحميل + اكتشاف + دليلان متناوبان
+        ok = ok and "def save_checkpoint(" in k and "def load_checkpoint_into(" in k \
+            and "def find_resume_ckpt(" in k and "mlib.validate_ckpt_dir(" in k \
+            and "mlib.ckpt_pointer_write(OUT, rel, int(opt_steps_done))" in k \
+            and "trainer_state.json" in k and "optimizer.pt" in k \
+            and "scheduler.pt" in k \
+            and 'CKPT_A, CKPT_B = "ckpt-a", "ckpt-b"' in k \
+            and '"ckpt_every_steps": CKPT_EVERY_STEPS' in k
+        # (5) إثبات الاستئناف: عملية مستقلة بخطوتين فعليتين + تحقق التغير
+        ok = ok and "RESUME_VERIFY_STEPS = 2" in k \
+            and "def resume_verify_child():" in k \
+            and '"weights_load_changed_max_abs": load_diff' in k \
+            and '"weights_changed_max_abs": steps_diff' in k \
+            and '"--phase", "resume-verify"' in k
+        # (6) مصدر واحد للحقيقة في المكتبة: القوائم المعلنة
+        src_lib = read(LIB)
+        ok = ok and 'CKPT_REQUIRED_FILES = ("adapter_model.safetensors"' in src_lib \
+            and 'TRAINER_STATE_REQUIRED_KEYS = ("step", "tokens_seen", "order", "rng_state", "settings")' in src_lib
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+    check("M3C-T20 عقد نقاط التحقق للاستئناف (دفعة 32): المؤشر المتناوب "
+          "ذهابًا/إيابًا (التالف/الغائب = None — لا افتراض) + اكتمال الحالة "
+          "(الملفات الخمسة ومفاتيح trainer_state تسرد بالنقص بالاسم) + توصيل "
+          "النواة (حفظ دوري كل 50 خطوة + دليلان متناوبان + اكتشاف) + إثبات "
+          "الاستئناف عملية مستقلة بخطوتين فعليتين يتحقق تحميل الأوزان وتغيرها",
+          bool(ok))
+
+
 def main():
-    print("== دفعة 31: اختبارات تجربة الاستطاعة Canary — العدة والدليل (قراءة-فقط) ==")
+    print("== دفعة 32: اختبارات التدريب الفعلي المُستأنف — العدة والدليل (قراءة-فقط) ==")
     for t in (t01_files_exist, t02_guard_profile, t03_kernel_spec_compliance,
               t04_strict_data_separation, t05_lib_pure_functions,
               t06_coordinator_fail_closed, t07_transformers_channel_and_filters,
@@ -1164,7 +1432,10 @@ def main():
               t14_torch_shadowing_regression,
               t15_gc_api_signature_regression,
               t16_evidence_commit_fail_closed,
-              t17_gpu_release_and_feasibility):
+              t17_gpu_release_and_feasibility,
+              t18_process_separation_contract,
+              t19_lora_targets_extraction,
+              t20_checkpoint_state_contract):
         try:
             t()
         except Exception as e:  # فشل الاستثناء = فشل الفحص
@@ -1174,7 +1445,5 @@ def main():
             print(f"[FAIL] {t.__name__} raised {e!r}", flush=True)
     print(f"\n== الخلاصة: {len(PASS)} PASS · {len(FAIL)} FAIL ==")
     sys.exit(1 if FAIL else 0)
-
-
 if __name__ == "__main__":
     main()
