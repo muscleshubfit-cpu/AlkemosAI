@@ -296,10 +296,10 @@ def main():
           and "> التاريخ: 2026-12-04 (UTC" in b20
           and DOC_DATE_B19 in b19 and DOC_DATE_B19 in b20 and DOC_DATE_B20 in b20
           and "2026-12-04 UTC" in meth1.split("\n")[4]
-          and "**دفعة 29" in state.split("\n")[0] and "2026-12-06" in state.split("\n")[0]
-          and any(("**دفعة 19" in ln and "2026-12-04" in ln) for ln in state.split("\n")[:11])
-          and "v2.18.0" in road and "2026-12-04" in road
-          and "دفعة 29" in road and "دفعة 28" in road and "دفعة 27" in road and "دفعة 26" in road and "دفعة 25" in road and "دفعة 24" in road and "دفعة 21" in road and "دفعة 19" in road,
+          and "**دفعة 30" in state.split("\n")[0] and "2026-12-06" in state.split("\n")[0]
+          and any(("**دفعة 19" in ln and "2026-12-04" in ln) for ln in state.split("\n")[:12])
+          and "v2.19.0" in road and "2026-12-04" in road
+          and "دفعة 30" in road and "دفعة 29" in road and "دفعة 28" in road and "دفعة 27" in road and "دفعة 26" in road and "دفعة 25" in road and "دفعة 24" in road and "دفعة 21" in road and "دفعة 19" in road,
           f"b7cd2e8: {why19 or commit_date} · 73e8d38: {why20 or commit20_date}")
     # الاختبارات السلبية (ن-1..ن-5) — تُفشل المجموعة إن سلك أي مسار غياب دليل كنجاح
     negative_u11()
