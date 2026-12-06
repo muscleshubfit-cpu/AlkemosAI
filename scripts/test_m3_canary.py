@@ -63,6 +63,18 @@ M3C-T13 حارس Gradient Checkpointing المغلق (دفعة 28 — مراجع
         وكتلة قائمة «base_model.0») وتُتحقق مقروءة من الملف — عدم التطابق
         رفع فوري قبل أي رفع للأوزان.
 
+M3C-T14 إصلاح علّة التشغيل الفعلي 47582834631 (دفعة 29): import
+        torch.utils.checkpoint داخل train_phase يربط الاسم torch نطاقًا
+        محليًا للدالة كلها (قانون بايثون: أي استيراد داخل الدالة يجعل الاسم
+        محليًا من أول سطر فيها) فينفجر الاستخدام الأسبق torch.float16 عند
+        bnb_4bit_compute_dtype بخطأ UnboundLocalError — النواة ماتت بعد
+        32.7 دقيقة (بيئة+تنزيل 69.6GB+قياس قبلي كاملة) قبل أي تحميل للأساس
+        — والفحوص الساكنة السابقة لم تكشفها لأنها لا تنفّذ النواة. الإصلاح:
+        الاستيراد على مستوى الوحدة بعد import torch — والاختبار الجديد
+        سلوكي (إثبات نمط العلّة بإنتاج UnboundLocalError فعليًا في محاكاة
+        مكتفية بstdlib وإثبات أن الشكل المصلح يعمل) + ساكن AST (لا استيراد
+        مجردًا لtorch داخل أي دالة في النواة أبدًا).
+
 
 قراءة-فقط · بلا شبكة · بلا GPU · بلا تدريب · بلا أسرار.
 """
@@ -620,15 +632,94 @@ def t13_gc_fail_closed_guard():
           "على النواة", bool(ok))
 
 
+def t14_torch_shadowing_regression():
+    """M3C-T14 — إصلاح علّة التشغيل الفعلي 47582834631 (دفعة 29): استيراد
+    torch.utils.checkpoint داخل train_phase جعل torch اسمًا محليًا للدالة
+    كلها فانفجر torch.float16 بخطأ UnboundLocalError قبل أي تحميل (موت النواة
+    بعد 32.7 دقيقة: بيئة+تنزيل+قياس قبلي ثم موت عند bnb_4bit_compute_dtype).
+    سلوكي: إثبات نمط العلّة وإثبات الشكل المصلح في محاكاة مكتفية بstdlib —
+    ساكن AST: لا استيراد مجردًا لtorch داخل أي دالة في النواة أبدًا."""
+    import ast
+    k = read(KERNEL)
+
+    # (1) سلوكي — نمط العلّة بعينه (module-level import x + استخدام قبل
+    # import x.y داخل الدالة) ينتج UnboundLocalError فعليًا عند الاستدعاء:
+    buggy_ns = {}
+    exec("import json\n"
+         "def f():\n"
+         "    a = json.dumps({})\n"      # استخدام يسبق الاستيراد المحلي
+         "    import json.tool\n"        # يربط json محليًا لدالة f كلها
+         "    return a\n", buggy_ns)
+    try:
+        buggy_ns["f"]()
+        raised = None
+    except UnboundLocalError as e:
+        raised = str(e)
+    ok = raised is not None and "json" in raised
+
+    # (2) سلوكي — الشكل المصلح (الاستيراد على مستوى الوحدة) يعمل:
+    fixed_ns = {}
+    exec("import json\n"
+         "import json.tool\n"            # مستوى الوحدة — لا تظليل محلي
+         "def f():\n"
+         "    a = json.dumps({})\n"
+         "    return (a, json.tool.__name__)\n", fixed_ns)
+    a_out, tool_name = fixed_ns["f"]()
+    ok = ok and a_out == "{}" and tool_name == "json.tool"
+
+    # (3) ساكن AST — لا استيراد مجردًا (بلا as) لاسم جذر torch داخل أي دالة
+    # في النواة (أي import torch / import torch.utils.checkpoint داخل دالة
+    # يظلل اسم الوحدة — علة 47582834631): 
+    tree = ast.parse(k)
+    shadowing = []
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for sub in ast.walk(node):
+                if isinstance(sub, ast.Import):
+                    for alias in sub.names:
+                        if alias.asname is None and alias.name.split(".")[0] == "torch":
+                            shadowing.append((node.name, sub.lineno, alias.name))
+    ok = ok and not shadowing
+
+    # (4) ساكن — الاستيراد موجود على مستوى الوحدة (داخل كتلة try العلوية)
+    # وبعد import torch لا قبله
+    def _top_imports(body):
+        out = []
+        for n in body:
+            if isinstance(n, ast.Import):
+                out.extend((a.name, n.lineno) for a in n.names)
+            elif isinstance(n, ast.Try):
+                out.extend(_top_imports(n.body))
+        return out
+    tops = _top_imports(tree.body)
+    names_top = [n for n, _ in tops]
+    torch_line = next((ln for n, ln in tops if n == "torch"), None)
+    tuc_line = next((ln for n, ln in tops if n == "torch.utils.checkpoint"), None)
+    ok = ok and "torch" in names_top and "torch.utils.checkpoint" in names_top \
+        and torch_line is not None and tuc_line is not None and tuc_line > torch_line
+
+    # (5) ساكن — مرجع المسبار نفسه لم يتغير (الدالة المحصية تستعمل
+    # torch.utils.checkpoint.checkpoint عبر اسم الوحدة العالمي)
+    ok = ok and "return torch.utils.checkpoint.checkpoint(function, *args, **kwargs)" in k \
+        and "gradient_checkpointing_func=gc_probe_fn" in k
+
+    check("M3C-T14 إصلاح UnboundLocalError (علّة التشغيل 47582834631): "
+          "النمط الخاطئ يُثبت فشله سلوكيًا (UnboundLocalError فعلي في محاكاة "
+          "stdlib) والشكل المصلح يعمل + ساكن AST: صفر استيراد مجرد لtorch "
+          "داخل أي دالة في النواة + الاستيراد على مستوى الوحدة بعد import torch "
+          "+ مسبار دفعة 28 سليم بلا مساس", bool(ok))
+
+
 def main():
-    print("== دفعة 28: اختبارات تجربة الاستطاعة Canary — العدة والدليل (قراءة-فقط) ==")
+    print("== دفعة 29: اختبارات تجربة الاستطاعة Canary — العدة والدليل (قراءة-فقط) ==")
     for t in (t01_files_exist, t02_guard_profile, t03_kernel_spec_compliance,
               t04_strict_data_separation, t05_lib_pure_functions,
               t06_coordinator_fail_closed, t07_transformers_channel_and_filters,
               t08_no_fabricated_evidence, t09_validator_vacuous_pass_regression,
               t10_no_secrets, t11_template_rejection_fallback,
               t12_run47544601370_failure_chain_fixes,
-              t13_gc_fail_closed_guard):
+              t13_gc_fail_closed_guard,
+              t14_torch_shadowing_regression):
         try:
             t()
         except Exception as e:  # فشل الاستثناء = فشل الفحص

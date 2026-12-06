@@ -182,6 +182,12 @@ try:
     run([sys.executable, "-m", "pip", "install", "--quiet", "--no-cache-dir",
          "transformers", "peft", "bitsandbytes", "accelerate"])
     import torch  # noqa: E402
+    # (دفعة 29 — إصلاح علّة التشغيل الفعلي 47582834631: import torch.utils.checkpoint
+    # كان داخل train_phase فيربط الاسم torch نطاقًا محليًا للدالة كلها فينفجر
+    # الاستخدام الأسبق torch.float16 بخطأ UnboundLocalError عند سطر
+    # bnb_4bit_compute_dtype قبل أي تحميل — الاستيراد هنا على مستوى الوحدة
+    # حيث ينتمي، والنطاق المحلي لم يعد يظلل torch أبدًا — تفصيله في M3C-T14)
+    import torch.utils.checkpoint  # noqa: E402
     import transformers  # noqa: E402
     import peft  # noqa: E402
     import bitsandbytes as bnb  # noqa: E402
@@ -300,7 +306,10 @@ try:
         # التمريرات — الراية وحدها (self.gradient_checkpointing) ليست دليلًا
         # أن مسار الاختصار شُغّل فعلًا في طبقات k2_horizon المستهدفة، ونداءات
         # صفر في تمريرة الإثبات تعني راية مرفوعة بلا تنفيذ فيُمنع بدء التدريب)
-        import torch.utils.checkpoint  # noqa: E402
+        # (دفعة 29 — كان الاستيراد هنا داخل الدالة: import torch.utils.checkpoint
+        # يربط torch نطاقًا محليًا لtrain_phase كلها فينفجر torch.float16 أعلاه
+        # بUnboundLocalError (علّة التشغيل 47582834631 — ماتت النواة قبل أي
+        # تحميل) — نُقل إلى مستوى الوحدة بعد import torch — M3C-T14 يحرسه)
         gc_probe = {"checkpoint_calls": 0}
 
         def gc_probe_fn(function, *args, **kwargs):
