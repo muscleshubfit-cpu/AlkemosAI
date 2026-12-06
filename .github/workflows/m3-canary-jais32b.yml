@@ -30,6 +30,26 @@
 #   مستودع الأوزان تحت المسار train-jais-3-32b-qlora-r8-v1 — الاستئناف عبر
 #   الجلسات يتم بربط مخرجات النواة السابقة كمدخل (--resume-kernel في المنسّق)
 #   لا بتنزيل من مستودع الأوزان الخاص بلا توكن.)
+#
+# (مراجعة ميزانية الوقت المستقلة 2026-12-06 — دفعة 32: فصل الجمع عن الانتظار
+#   + موعد نهائي مُرتكز ببدء الوظيفة. حد تنفيذ المهمة على مشغلات GitHub
+#   المستضافة 6س/360د **من بدء الوظيفة** (توثيق GitHub: «Each job in a workflow
+#   can run for up to 6 hours of execution time. If a job reaches this limit,
+#   the job is terminated and fails») — شاملًا الإعداد والتثبيت والاختبارات
+#   القبلية، فسقف انتظار مقيس من بدء المراقبة وحده لا يضمن ذيلًا. البنية
+#   الآن وظيفتان مستقلتان لكل منهما ميزانية 6س كاملة خاصة بها:
+#     monitor: الدفع + المراقبة (بلا جمع — احتياطي ذيلها 5د لخروجها فقط)
+#       وتُتخطى كليًا عند collect_only (جمع نواة قائمة بلا دفع جديد).
+#     collect: المراقبة (بميزانيتها) + التنزيل + رفع HF + التزام الأدلة +
+#       الأرتيفاكت + البوابة — احتياطي ذيلها 30د (≥12× أسوأ ذيل مقيس من
+#       السجلات الخام: ~2.4د) — و if:always()&&!cancelled() فتعمل حتى لو
+#       قُتلت وظيفة المراقبة بحد المنصة (القتل يُسجَّل failure لا cancelled
+#       وفق التوثيق) أو فشلت أو تُخطيت — فلا يمكن للانتظار أن يجوّع الجمع
+#       أبدًا، ومخرجات النواة تظل على خوادم Kaggle (تُنزَّل عند أي حالة
+#       نهائية COMPLETE/ERROR — مُثبت بالتشغيلين 47576072412/47654828305)
+#       فالاسترداد من النواة المكتملة مضمون البنية لا بالحظ. الموعد
+#       النهائي في الوظيفتين = min(سقف الإعداد، بدء الوظيفة + 360 − الاحتياطي)
+#       عبر --job-started-epoch من خطوة التسجيل الأولى.)
 
 name: "M3 — تجربة استطاعة Canary لJais-3-32B على Kaggle (يدوي)"
 
@@ -37,12 +57,12 @@ on:
   workflow_dispatch:
     inputs:
       collect_only:
-        description: "بلا دفع — مراقبة آخر نسخة وجمع مخرجاتها (لجمع نواة تجاوزت سقف الانتظار)"
+        description: "بلا دفع — وظيفة المراقبة/الدفع تُتخطى وتنفَّذ وظيفة الجمع وحدها لآخر نسخة قائمة (لجمع نواة تجاوزت سقف الانتظار أو قُتل تشغيلها)"
         required: false
         default: false
         type: boolean
       max_wait_minutes:
-        description: "سقف مراقبة النواة بالدقائق (افتراضي 330 — الحد 340: ذيل السير يحتاج ≥15-20د داخل حد 6س/360د لتنفيذ المهمة على مشغلات GitHub وإلا قُتل الذيل قبل التزام الأدلة ورفع HF)"
+        description: "سقف مراقبة النواة بالدقائق من بدء المراقبة (افتراضي 330 — الحد 340 حارسًا؛ الموعد النهائي الفعلي مقيّد إضافيًا بحد مُرتكز ببدء الوظيفة يحفظ احتياطي ذيل الجمع 30د داخل ميزانية 360د)"
         required: false
         default: "330"
 
@@ -54,10 +74,21 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  canary:
+  # (مراجعة ميزانية الوقت 2026-12-06) وظيفة المراقبة: الدفع + الانتظار فقط —
+  # بلا تنزيل ولا دليل ولا رفع؛ تُتخطى كليًا عند collect_only. مخرجات النواة
+  # تبقى على خوادم Kaggle فلا يعتمد الجمع على نجاح هذه الوظيفة أو بقاءها.
+  monitor:
+    if: ${{ !inputs.collect_only }}
     runs-on: ubuntu-latest
-    timeout-minutes: 375
+    timeout-minutes: 360
     steps:
+      - name: Record job start epoch (مرجع الميزانية المُرتكزة)
+        run: |
+          set -euo pipefail
+          EPOCH="$(date +%s)"
+          echo "JOB_STARTED_EPOCH=${EPOCH}" >> "$GITHUB_ENV"
+          echo "job_started_epoch=${EPOCH} (UTC $(date -u -d @${EPOCH} '+%Y-%m-%dT%H:%M:%SZ')) — يُلتقط في أول خطوة صريحة (انزياح ≤ ثوانٍ عن بدء الوظيفة الفعلي — يبتلعه احتياطي الذيل)"
+
       - name: Checkout (قراءة-فقط للمستودع)
         uses: actions/checkout@v4
 
@@ -84,12 +115,11 @@ jobs:
           python3 scripts/test_m3_canary.py
           python3 scripts/test_batch24_training_first.py 2>&1 | tail -3
 
-      - name: Run canary kernel on Kaggle (دفع/مراقبة/جمع)
+      - name: Push and monitor canary kernel on Kaggle (دفع/مراقبة — بلا جمع)
         id: kernel
         env:
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_KEY }}
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
-          COLLECT_ONLY: ${{ inputs.collect_only }}
           MAX_WAIT_MINUTES: ${{ inputs.max_wait_minutes }}
         continue-on-error: true
         run: |
@@ -98,13 +128,79 @@ jobs:
           echo "::add-mask::${KAGGLE_API_TOKEN}"
           echo "::add-mask::${KAGGLE_USERNAME}"
           set -euo pipefail
-          COLLECT_FLAG=""
-          if [ "$COLLECT_ONLY" = "true" ]; then COLLECT_FLAG="--collect-only"; fi
           python3 scripts/kaggle/m3_canary_push_run.py \
             --kaggle-user "${KAGGLE_USERNAME}" \
             --download-dir /tmp/kernel-out \
-            $COLLECT_FLAG \
-            --max-wait-minutes "$MAX_WAIT_MINUTES"
+            --monitor-only \
+            --max-wait-minutes "$MAX_WAIT_MINUTES" \
+            --job-started-epoch "${JOB_STARTED_EPOCH}" \
+            --budget-minutes 360 \
+            --tail-reserve-minutes 5
+
+  # (مراجعة ميزانية الوقت 2026-12-06) وظيفة الجمع المستقلة: ميزانية 6س كاملة
+  # جديدة منفصلة عن انتظار وظيفة المراقبة — تعمل بعد نجاحها أو فشلها أو
+  # تخطيها أو قتل المنصة لها (failure لا cancelled وفق توثيق GitHub)، وتُتخطى
+  # فقط عند إلغاء المستخدم للتشغيل كله (cancelled) فلا يحتجز مجموعة التزامن.
+  collect:
+    needs: [monitor]
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Record job start epoch (مرجع الميزانية المُرتكزة)
+        run: |
+          set -euo pipefail
+          EPOCH="$(date +%s)"
+          echo "JOB_STARTED_EPOCH=${EPOCH}" >> "$GITHUB_ENV"
+          echo "job_started_epoch=${EPOCH} (UTC $(date -u -d @${EPOCH} '+%Y-%m-%dT%H:%M:%SZ')) — يُلتقط في أول خطوة صريحة (انزياح ≤ ثوانٍ عن بدء الوظيفة الفعلي — يبتلعه احتياطي الذيل)"
+
+      - name: Checkout (قراءة-فقط للمستودع)
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate run inputs (فشل مغلق — قبل أي دفع أو استهلاك)
+        env:
+          COLLECT_ONLY: ${{ inputs.collect_only }}
+          MAX_WAIT_MINUTES: ${{ inputs.max_wait_minutes }}
+        run: |
+          set -euo pipefail
+          python3 scripts/gha_input_guard.py --profile m3-canary
+
+      - name: Install kaggle CLI (+six) وhuggingface_hub (لرفع المحول لاحقًا)
+        run: |
+          pip install --quiet kaggle six huggingface_hub
+          python -c "import kaggle, six; print('kaggle CLI OK')"
+
+      - name: Pre-flight tests (فحص العدة قبل استهلاك أي حصة GPU)
+        run: |
+          python3 scripts/test_m3_canary.py
+          python3 scripts/test_batch24_training_first.py 2>&1 | tail -3
+
+      - name: Monitor and collect canary kernel outputs from Kaggle (مراقبة/تنزيل)
+        id: kernel
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_KEY }}
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          MAX_WAIT_MINUTES: ${{ inputs.max_wait_minutes }}
+        continue-on-error: true
+        run: |
+          # القاعدة: القيم السرية لا تُطبع أبدًا — تُستخدم عبر عملاء رسميين فقط
+          # وأي ظهور عرضي يظهر مموهًا (add-mask أدناه — نفس دفاع السير القائم).
+          echo "::add-mask::${KAGGLE_API_TOKEN}"
+          echo "::add-mask::${KAGGLE_USERNAME}"
+          set -euo pipefail
+          python3 scripts/kaggle/m3_canary_push_run.py \
+            --kaggle-user "${KAGGLE_USERNAME}" \
+            --download-dir /tmp/kernel-out \
+            --collect-only \
+            --max-wait-minutes "$MAX_WAIT_MINUTES" \
+            --job-started-epoch "${JOB_STARTED_EPOCH}" \
+            --budget-minutes 360 \
+            --tail-reserve-minutes 30
 
       - name: Upload adapter + latest checkpoint to HF weights repo (الساق الأولى — ADR-0009)
         if: always() && steps.kernel.outcome != 'skipped'

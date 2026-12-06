@@ -15,12 +15,27 @@
 #      الاكتمال/الخطأ/سقف الانتظار.
 #   3) تنزيل مخرجات النواة (دليل canary-out: دليل المعايير + المحول + القياسان
 #      قبل/بعد + سجل التدريب) إلى مجلد محلي ليلتزمها السير (التزام + رفع HF
-#      للمحول إلى مستودع الأوزان) — سقف 360 دقيقة.
+#      للمحول إلى مستودع الأوزان).
+#
+# (مراجعة ميزانية الوقت 2026-12-06 — دفعة 32) الموعد النهائي للانتظار صار
+#   **مُرتكزًا ببدء الوظيفة** لا ببدء المراقبة: deadline = min(سقف الإعداد
+#   من بدء المراقبة، بدء الوظيفة + (ميزانية 360د − احتياطي الذيل)) — حد
+#   تنفيذ المهمة على مشغلات GitHub المستضافة 6س من بدء الوظيفة (توثيق
+#   GitHub: «Each job in a workflow can run for up to 6 hours of execution
+#   time. If a job reaches this limit, the job is terminated and fails»)
+#   والإعداد/التثبيت/الاختبارات القبلية تُقتطع منه — فالارتكاز وحده يضمن
+#   بقاء احتياطي الذيل (تنزيل + رفع HF + التزام + أرتيفاكت) مهما طالت
+#   المقدمات. ووضع --monitor-only (وظيفة المراقبة في السير) لا ينزّل ولا
+#   يكتب دليلًا: الجمع في وظيفة collect المستقلة بميزانية 360د كاملة جديدة
+#   (فصل الجمع عن الانتظار — أولوية المالك) — مخرجات النواة تظل على
+#   خوادم Kaggle لالتقاطها من أي تشغيل لاحق.
 #
 # الاستخدام (داخل السير):
 #   KAGGLE_API_TOKEN=... python3 scripts/kaggle/m3_canary_push_run.py \
 #     --kaggle-user alkemosai --download-dir /tmp/kernel-out \
-#     [--collect-only] [--max-wait-minutes 330]
+#     [--collect-only] [--monitor-only] [--max-wait-minutes 330] \
+#     [--job-started-epoch <epoch>] [--budget-minutes 360] \
+#     [--tail-reserve-minutes 30]
 # =============================================================================
 
 import argparse
@@ -96,8 +111,23 @@ def main():
     ap.add_argument("--collect-only", action="store_true",
                     help="بلا دفع — مراقبة آخر نسخة قائمة وجمع مخرجاتها")
     ap.add_argument("--max-wait-minutes", type=int, default=330,
-                    help="سقف الانتظار (دقيقة — افتراضي 330)")
+                    help="سقف الانتظار من بدء المراقبة (دقيقة — افتراضي 330؛ "
+                         "الموعد النهائي الفعلي min(هذا، الحد المُرتكز ببدء "
+                         "الوظيفة))")
     ap.add_argument("--poll-seconds", type=int, default=60)
+    ap.add_argument("--monitor-only", action="store_true",
+                    help="(مراجعة دفعة 32) راقب حتى الحالة النهائية/السقف "
+                         "بلا تنزيل ولا كتابة دليل — الجمع في وظيفة مستقلة "
+                         "(فصل الجمع عن الانتظار)")
+    ap.add_argument("--job-started-epoch", type=int, default=None,
+                    help="لحظة بدء الوظيفة (epoch ثوانٍ — من خطوة تسجيلها في "
+                         "السير؛ غيابها = الآن: توافق خلفي للاستخدام اليدوي)")
+    ap.add_argument("--budget-minutes", type=int, default=360,
+                    help="ميزانية تنفيذ الوظيفة على المشغل (حد المنصة 6س=360د "
+                         "من بدء الوظيفة — توثيق GitHub)")
+    ap.add_argument("--tail-reserve-minutes", type=int, default=30,
+                    help="دقائق محجوزة حصرًا لذيل الجمع بعد الانتظار (تنزيل "
+                         "المخرجات + رفع HF + التزام الأدلة + الأرتيفاكت)")
     ap.add_argument("--resume-kernel", default=None,
                     help="(دفعة 32) مرجع نواة سابقة (user/slug) تُربط مخرجاتها "
                          "كمصدر إدخال للنواة الجديدة — استئناف التدريب من نقطة "
@@ -107,6 +137,17 @@ def main():
 
     kernel_ref = f"{args.kaggle_user}/{KERNEL_SLUG}"
     print(f"النواة: {kernel_ref} · الأساس: {MODEL_REPO}")
+
+    # 0) تحقق صلب من مقاييس ميزانية المهلة قبل أي دفع/مراقبة (فاشل-مغلق):
+    # احتياطي الذيل موجب وأصغر من الميزانية — إعداد فاسد يُرفض لا يُسكَت عنه
+    sys.path.insert(0, HERE)
+    import m3_canary_lib as mlib
+    try:
+        mlib.validate_time_budget(args.budget_minutes, args.tail_reserve_minutes)
+    except ValueError as e:
+        raise SystemExit(f"إعداد ميزانية المهلة فاسد (فشل مغلق): {e} — "
+                         f"budget={args.budget_minutes}د · "
+                         f"tail_reserve={args.tail_reserve_minutes}د")
 
     # 1) تحقق حي من ترخيص الأساس قبل أي استهلاك (فاشل-مغلق)
     v = hf_verify(MODEL_REPO)
@@ -169,7 +210,22 @@ def main():
         print(f"دُفعت النواة — النسخة {resp.version_number} · {resp.url}")
 
     # 4) المراقبة حتى حالة نهائية أو سقف الوقت
-    deadline = time.time() + args.max_wait_minutes * 60
+    # (مراجعة ميزانية الوقت 2026-12-06 — دفعة 32: الموعد النهائي مُرتكز ببدء
+    #  الوظيفة لا ببدء المراقبة: min(سقف الإعداد، بدء الوظيفة + الميزانية −
+    #  احتياطي الذيل) — حد المنصة 360د يُحتسب من بدء الوظيفة شاملًا الإعداد
+    #  والتثبيت والاختبارات القبلية، فالارتكاز وحده يضمن بقاء احتياطي الذيل
+    #  مهما طالت المقدمات؛ والقيمة تُطبع في السجل الخام كدليل تدقيق.)
+    job_started = args.job_started_epoch if args.job_started_epoch is not None else int(time.time())
+    now0 = int(time.time())
+    deadline = mlib.monitor_deadline(job_started, now0, args.max_wait_minutes,
+                                     args.budget_minutes, args.tail_reserve_minutes)
+    tail_sec = mlib.tail_remaining_seconds(job_started, deadline, args.budget_minutes)
+    print(f"ميزانية الانتظار: بدء الوظيفة={job_started} · الآن={now0} · "
+          f"سقف الإعداد={args.max_wait_minutes}د · ميزانية الوظيفة={args.budget_minutes}د · "
+          f"احتياطي الذيل={args.tail_reserve_minutes}د · الموعد النهائي={int(deadline)} · "
+          f"المتبقي للذيل بعد الموعد={tail_sec}ث"
+          + (" · تنبيه: بدء الوظيفة غير معروف — الحد المُرتكز معطّل (توافق خلفي)"
+             if args.job_started_epoch is None else ""))
     status, failure = None, ""
     while True:
         r = api.kernels_status(kernel_ref)
@@ -179,11 +235,27 @@ def main():
               + (f" — {failure}" if failure else ""), flush=True)
         if status in TERMINAL_OK or status in TERMINAL_FAIL:
             break
-        if time.time() > deadline:
-            print(f"::warning::انتهى سقف الانتظار ({args.max_wait_minutes} دقيقة) والنواة {status} — "
-                  "النواة تكمل على Kaggle؛ أعِد التشغيل بcollect-only لجمع النتائج")
+        if time.time() >= deadline:
+            # (مراجعة ميزانية الوقت) >= لا > : عند استهلاك الميزانية قبل المراقبة
+            # يُخرج من الاستطلاع الأول نفسه بلا نوم إضافي — لا دورة انتظار زائدة
+            # تأكل من احتياطي الذيل (سلوك مضمون يُختبر حدوديًا في M3C-T22 حالة-د).
+            print(f"::warning::انتهى سقف الانتظار ({args.max_wait_minutes} دقيقة أو الحد "
+                  f"المُرتكز ببدء الوظيفة {args.budget_minutes - args.tail_reserve_minutes} دقيقة) "
+                  f"والنواة {status} — النواة تكمل على Kaggle؛ الجمع في وظيفة collect "
+                  "المستقلة أو أعِد التشغيل بcollect-only")
             raise SystemExit(2)
         time.sleep(args.poll_seconds)
+
+    # 4-ب) (مراجعة دفعة 32) وضع المراقبة-فقط: لا تنزيل ولا دليل — وظيفة
+    # الجمع المستقلة (بميزانية 360د كاملة جديدة) تجمع مخرجات النواة من
+    # Kaggle (تبقى مرفقة بالنسخة عند أي حالة نهائية COMPLETE/ERROR).
+    if args.monitor_only:
+        print(f"المراقبة فقط: الحالة النهائية {status}"
+              + (f" — {failure}" if failure else "")
+              + " — لا تنزيل هنا؛ وظيفة الجمع المستقلة تنزّل المخرجات وترفع وتلتزم")
+        if status in TERMINAL_FAIL:
+            raise SystemExit(1)
+        raise SystemExit(0)
 
     # 5) جلب المخرجات (حتى عند الخطأ — الأدلة الجزئية أدلة) والحصة بعدها
     files, _ = api.kernels_output(kernel_ref, path=args.download_dir, force=True)

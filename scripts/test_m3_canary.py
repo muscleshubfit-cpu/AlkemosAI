@@ -108,6 +108,35 @@ M3C-T17 ذاكرة GPU والوتيرة قابلان للاختبار دون GPU
         صرفة في m3_canary_lib والنواة تنفذها وتوثقها (العلاج المعماري
         الكامل يبقى موثقًا للمالك — يحتاج GPU لا يُدّعى).
 
+M3C-T21 حساب الموعد النهائي المُرتكز بداية الوظيفة (مراجعة ميزانية
+        الوقت 2026-12-06 — دفعة 32): حد تنفيذ المهمة على مشغلات GitHub
+        المستضافة 6س/360د من بدء الوظيفة (توثيق GitHub: «terminated and
+        fails») شاملًا الإعداد والتثبيت والاختبارات — فسقف الانتظار من
+        بدء المراقبة وحده لا يضمن ذيلًا. الدالة monitor_deadline =
+        min(سقف الإعداد، بدء الوظيفة + الميزانية − احتياطي الذيل) بأرضية
+        «الآن»: يُختبر حدوديًا (حد مُرتكز يفوز · سقف يفوز · ميزانية
+        مستهلكة = صفر انتظار · توافق خلفي بلا بدء وظيفة · فشل مغلق عند
+        تناقض المقاييس · حتمية) — والذيل المضمون يُحسب منها.
+
+M3C-T22 أنماط المنسّق تحت الميزانية المُرتكزة (تكامل بعميل Kaggle وهمي
+        وساعة متحكم بها — بلا شبكة ولا أسرار): (أ) مسار الجمع عند اكتمال
+        النواة ينزّل ويكتب الدليل ويخرج 0 · (ب) وضع المراقبة-فقط لا ينزّل
+        ولا يكتب دليلًا (فصل الجمع عن الانتظار) · (ج) السقف يخرج 2 بلا
+        تنزيل · (د) الحالة الحدية الجوهرية: استهلاك 335د من الميزانية قبل
+        المراقبة → استطلاع واحد وصفر نوم وخروج 2 (النمط القديم كان
+        سينتظر 340د إضافية ويقتل الذيل كاملًا) · (هـ) إعداد فاسد
+        (احتياطي ≥ ميزانية) فشل مغلق قبل أي دفع.
+
+M3C-T23 بنية السير: فصل الجمع عن الانتظار (مراجعة ميزانية الوقت):
+        وظيفتان monitor (دفع+مراقبة بلا جمع — تتخطى عند collect_only)
+        وcollect (needs + if:always()&&!cancelled() — تعمل حتى لو قُتلت
+        وظيفة المراقبة بحد المنصة لأن القتل يُسجّل failure وفق التوثيق)
+        لكل منهما timeout-minutes ≤ 360 (كان 375 بلا أثر) وخطوة تسجيل
+        بدء الوظيفة أولًا ووسائط الارتكاز --job-started-epoch/--budget-minutes/
+        --tail-reserve-minutes — وكل خطوات الذيل (رفع HF + التزام الأدلة +
+        أرتيفاكت + بوابة) في وظيفة الجمع حصرًا باحتياطي 30د (≥ 12× أسوأ
+        ذيل مقيس من السجلات الخام ~2.4د).
+
 
 قراءة-فقط · بلا شبكة · بلا GPU · بلا تدريب · بلا أسرار.
 """
@@ -1459,6 +1488,269 @@ def t20_checkpoint_state_contract():
           bool(ok))
 
 
+def t21_time_budget_deadline_math():
+    """M3C-T21 — حساب الموعد النهائي المُرتكز بداية الوظيفة (مراجعة ميزانية
+    الوقت 2026-12-06): دوال صرفة في m3_canary_lib تُختبر حدوديًا."""
+    import m3_canary_lib as mlib
+    ok = True
+    # (1) الحد المُرتكز يفوز عندما يتجاوز سقف الإعداد الميزانية-الاحتياطي:
+    # بدء الوظيفة=1000 · الآن=1060 (دقيقة إعداد) · سقف 340د · ميزانية 360د ·
+    # احتياطي 30د → hard = 1000 + (360-30)*60 = 20800 يسبق soft = 1060+20400
+    d = mlib.monitor_deadline(1000, 1060, 340, 360, 30)
+    ok = ok and d == 1000 + 330 * 60
+    # الذيل المضمون بعد الموعد = 360د − (20800−1000)/60 = 30د بالضبط
+    ok = ok and mlib.tail_remaining_seconds(1000, d, 360) == 30 * 60
+    # (2) سقف الإعداد يفوز عندما كان أصغر (لا تغيير سلوك للسقوف الصغيرة)
+    d2 = mlib.monitor_deadline(1000, 1060, 100, 360, 30)
+    ok = ok and d2 == 1060 + 100 * 60 and d2 < d
+    # (3) الميزانية مستهلكة قبل المراقبة → صفر انتظار (الأرضية «الآن»):
+    # بدء=1000 · الآن=25000 (تجاوز hard=19900) → الموعد = الآن نفسه
+    d3 = mlib.monitor_deadline(1000, 25000, 340, 360, 30)
+    ok = ok and d3 == 25000
+    # (4) توافق خلفي: بدء الوظيفة مجهول → حد الإعداد وحده (استخدام يدوي)
+    d4 = mlib.monitor_deadline(None, 1060, 330, 360, 30)
+    ok = ok and d4 == 1060 + 330 * 60
+    ok = ok and mlib.tail_remaining_seconds(None, d4, 360) is None
+    # (5) فشل مغلق عند تناقض المقاييس (احتياطي ≥ ميزانية · أصفار · نواقص)
+    for bad in ((30, 30), (0, 30), (360, 0), (-5, 30), (None, 5), (360, None)):
+        try:
+            mlib.validate_time_budget(*bad)
+            ok = False
+        except ValueError:
+            pass
+    try:
+        mlib.monitor_deadline(1000, 1060, 340, 30, 30)
+        ok = False  # احتياطي = ميزانية → لا مجال انتظار — يجب أن يُرفض
+    except ValueError:
+        pass
+    # (6) حتمية (قرار قابل للتدقيق من السجل الخام — نفس المدخلات نفس المخرجات)
+    ok = ok and mlib.monitor_deadline(1000, 1060, 340, 360, 30) == d
+    check("M3C-T21 الموعد النهائي المُرتكز بداية الوظيفة: min(سقف الإعداد، "
+          "بدء الوظيفة + الميزانية − احتياطي الذيل) بأرضية «الآن» — الحد المُرتكز "
+          "يفوز عند تجاوز السقف · الذيل المضمون = الاحتياطي بالضبط · الميزانية "
+          "المستهلكة = صفر انتظار · توافق خلفي بلا بدء وظيفة · تناقض المقاييس "
+          "فشل مغلق · حتمية القرار", bool(ok))
+
+
+def t22_coordinator_time_budget_modes():
+    """M3C-T22 — أنماط المنسّق تحت الميزانية المُرتكزة: تكامل حقيقي لـmain()
+    بعميل Kaggle وهمي وساعة متحكم بها وتحقق HF وهمي — بلا شبكة ولا أسرار.
+    يثبت سلوكيًا الحالات الحدية التي كانت تفقد ذيل السير."""
+    import shutil
+    import tempfile
+    import time as _time_mod
+    import types
+    import urllib.request
+    import m3_canary_push_run as coord
+
+    base = tempfile.mkdtemp(prefix="m3c-t22-")
+    real_urlopen = urllib.request.urlopen
+    real_time_fn, real_sleep = _time_mod.time, _time_mod.sleep
+    argv_backup = sys.argv[:]
+    mods_backup = {k: sys.modules.get(k) for k in
+                   ("kaggle", "kaggle.api", "kaggle.api.kaggle_api_extended")}
+
+    class _Resp:
+        def __init__(self, payload):
+            self._p = payload
+
+        def read(self):
+            return json.dumps(self._p).encode()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    class _FakeApi:
+        # status_seq فارغة = QUEUED دائمًا (نواة لا تكتمل أبدًا)
+        def __init__(self, status_seq=()):
+            self.status_seq = list(status_seq)
+            self.polls = 0
+            self.output_calls = 0
+            self.push_calls = 0
+
+        def authenticate(self):
+            pass
+
+        def quota_view(self):
+            class Q:
+                gpu_quota = None
+                tpu_quota = None
+                quota_refresh_time = ""
+            return Q()
+
+        def kernels_status(self, ref):
+            self.polls += 1
+            name = self.status_seq.pop(0) if self.status_seq else "QUEUED"
+            class R:
+                pass
+            r = R()
+            class _St:
+                pass
+            st = _St()
+            st.name = name
+            r.status = st
+            r.failure_message = ""
+            return r
+
+        def kernels_output(self, ref, path=None, force=False):
+            self.output_calls += 1
+            return ([os.path.join(path, "m3-canary-jais32b.log")], None)
+
+        def kernels_push(self, kdir):
+            class P:
+                version_number = 99
+                url = "https://www.kaggle.com/code/testuser/m3-canary-jais32b"
+                error = None
+            self.push_calls += 1
+            return P()
+
+    def _run(coord, argv, status_seq, clock0):
+        """ينفّذ main() بعميل كاجل وهمي وساعة تبدأ عند clock0 — بدء الوظيفة
+        يأتي من وسيط --job-started-epoch في argv نفسه (كما في السير)."""
+        fake = _FakeApi(status_seq)
+        kag = types.ModuleType("kaggle")
+        api_pkg = types.ModuleType("kaggle.api")
+        ext = types.ModuleType("kaggle.api.kaggle_api_extended")
+        ext.KaggleApi = lambda: fake
+        kag.api = api_pkg
+        api_pkg.kaggle_api_extended = ext
+        sys.modules["kaggle"] = kag
+        sys.modules["kaggle.api"] = api_pkg
+        sys.modules["kaggle.api.kaggle_api_extended"] = ext
+        clock = {"t": clock0}
+        _time_mod.time = lambda: clock["t"]
+        _time_mod.sleep = lambda s: clock.__setitem__("t", clock["t"] + s)
+        urllib.request.urlopen = lambda req, timeout=60: _Resp(
+            {"tags": ["license:apache-2.0"], "sha": "deadbeef", "gated": False})
+        sys.argv = ["m3_canary_push_run.py"] + argv
+        code = 0
+        try:
+            coord.main()
+        except SystemExit as e:
+            code = e.code if isinstance(e.code, int) else 1
+        finally:
+            sys.argv = argv_backup
+            for k, v in mods_backup.items():
+                if v is None:
+                    sys.modules.pop(k, None)
+                else:
+                    sys.modules[k] = v
+            urllib.request.urlopen = real_urlopen
+            _time_mod.time, _time_mod.sleep = real_time_fn, real_sleep
+        return code, fake, clock["t"]
+
+    ok = True
+    try:
+        T0 = 1_700_000_000
+        # (أ) مسار الجمع عند اكتمال النواة: ينزّل ويكتب الدليل ويخرج 0
+        out_a = os.path.join(base, "a")
+        code, fake, _ = _run(coord, ["--kaggle-user", "testuser", "--download-dir", out_a,
+                                     "--collect-only", "--max-wait-minutes", "10",
+                                     "--job-started-epoch", str(T0),
+                                     "--budget-minutes", "360",
+                                     "--tail-reserve-minutes", "30"],
+                             ["QUEUED", "QUEUED", "COMPLETE"], T0)
+        ev_a = os.path.join(out_a, "kaggle-run-evidence.json")
+        ok = ok and code == 0 and fake.output_calls == 1 and os.path.isfile(ev_a)
+        if os.path.isfile(ev_a):
+            with open(ev_a, encoding="utf-8") as f:
+                ev = json.load(f)
+            ok = ok and ev.get("status") == "COMPLETE" and ev.get("collect_only") is True
+        # (ب) المراقبة-فقط (وضع دفع كما في وظيفة monitor): لا تنزيل ولا دليل
+        out_b = os.path.join(base, "b")
+        code_b, fake_b, _ = _run(coord, ["--kaggle-user", "testuser", "--download-dir", out_b,
+                                        "--monitor-only", "--max-wait-minutes", "10",
+                                        "--job-started-epoch", str(T0),
+                                        "--budget-minutes", "360",
+                                        "--tail-reserve-minutes", "5"],
+                                ["QUEUED", "QUEUED", "COMPLETE"], T0)
+        ok = ok and code_b == 0 and fake_b.output_calls == 0 and fake_b.push_calls == 1 \
+            and not os.path.isfile(os.path.join(out_b, "kaggle-run-evidence.json"))
+        # (ج) السقف من بدء المراقبة (نواة لا تكتمل): خروج 2 بلا تنزيل
+        out_c = os.path.join(base, "c")
+        code_c, fake_c, end_c = _run(coord, ["--kaggle-user", "testuser", "--download-dir", out_c,
+                                            "--collect-only", "--max-wait-minutes", "2",
+                                            "--job-started-epoch", str(T0),
+                                            "--budget-minutes", "360",
+                                            "--tail-reserve-minutes", "30"],
+                                    [], T0)
+        ok = ok and code_c == 2 and fake_c.output_calls == 0 \
+            and end_c - T0 <= 2 * 60 + 60  # خروج عند السقف (بأقصى دورة استطلاع واحدة زيادة)
+        # (د) الحالة الحدية الجوهرية: 335د من الميزانية استُهلكت قبل المراقبة
+        # (إعداد بطيء/طابور طويل ضمن نفس الوظيفة) → الموعد المُرتكز = الآن →
+        # استطلاع واحد وصفر نوم وخروج 2 فورًا — النمط القديم (سقف من بدء
+        # المراقبة) كان سينتظر 340د إضافية فوق الـ335 ويقتل الذيل كاملًا عند
+        # حد المنصة 360د.
+        out_d = os.path.join(base, "d")
+        late = T0 + 335 * 60  # الوظيفة بدأت قبل 335 دقيقة
+        code_d, fake_d, end_d = _run(coord, ["--kaggle-user", "testuser", "--download-dir", out_d,
+                                            "--collect-only", "--max-wait-minutes", "340",
+                                            "--job-started-epoch", str(T0),
+                                            "--budget-minutes", "360",
+                                            "--tail-reserve-minutes", "30"],
+                                    [], late)
+        ok = ok and code_d == 2 and fake_d.polls == 1 and fake_d.output_calls == 0 \
+            and end_d == late  # صفر نوم: لم يمضِ أي وقت انتظار إضافي
+        # (هـ) إعداد فاسد (احتياطي ≥ ميزانية): فشل مغلق قبل أي دفع أو مراقبة
+        out_e = os.path.join(base, "e")
+        code_e, fake_e, _ = _run(coord, ["--kaggle-user", "testuser", "--download-dir", out_e,
+                                        "--collect-only", "--job-started-epoch", str(T0),
+                                        "--budget-minutes", "30",
+                                        "--tail-reserve-minutes", "30"],
+                                ["COMPLETE"], T0)
+        ok = ok and code_e == 1 and fake_e.polls == 0 and fake_e.push_calls == 0
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+    check("M3C-T22 أنماط المنسّق تحت الميزانية المُرتكزة (عميل وهمي + ساعة "
+          "متحكم بها): الجمع عند الاكتمال ينزّل ويوثّق ويخرج 0 · المراقبة-فقط "
+          "لا تنزّل ولا توثّق (فصل الجمع) · السقف خروج 2 بلا تنزيل · الحالة "
+          "الحدية (335د مستهلكة قبل المراقبة): استطلاع واحد وصفر نوم وخروج "
+          "فوري — لا 340د إضافية تأكل الذيل · المقاييس المتناقضة فشل مغلق "
+          "قبل أي دفع", bool(ok))
+
+
+def t23_workflow_collect_separation():
+    """M3C-T23 — بنية السير: فصل الجمع عن الانتظار ووسائط الارتكاز
+    (فحص نصي مقصود بلا اعتماديات — نفس عرف الفحوص البنيوية القائمة)."""
+    wf = read(WF)
+    ok = True
+    # (أ) لا مهلة فوق حد المنصة (كانت 375 — قيمة بلا أثر تخفي النية الكامنة)
+    ok = ok and "timeout-minutes: 375" not in wf
+    ok = ok and wf.count("timeout-minutes: 360") == 2
+    # (ب) وظيفتان منفصلتان: مراقبة (بلا جمع) وجمع مستقلة بعد needs
+    ok = ok and "\n  monitor:" in wf and "\n  collect:" in wf
+    mon_part, col_part = wf.split("\n  collect:", 1)
+    ok = ok and "needs: [monitor]" in col_part
+    ok = ok and "if: ${{ always() && !cancelled() }}" in col_part
+    ok = ok and "if: ${{ !inputs.collect_only }}" in mon_part
+    # (ج) المراقبة لا تجمع؛ الجمع يجمع: الأعلام حصرًا في وظيفتها
+    ok = ok and "--monitor-only" in mon_part and "--collect-only" not in mon_part
+    ok = ok and "--collect-only" in col_part and "--monitor-only" not in col_part
+    # (د) وسائط الارتكاز في الوظيفتين + احتياطي ذيل الجمع 30د (≥12× أسوأ ذيل مقيس)
+    for part, reserve in ((mon_part, 5), (col_part, 30)):
+        ok = ok and "--job-started-epoch" in part
+        ok = ok and "--budget-minutes 360" in part
+        ok = ok and f"--tail-reserve-minutes {reserve}" in part
+        # تسجيل بدء الوظيفة أول خطوة صريحة (مرجع الارتكاز قبل أي إعداد)
+        ok = ok and part.index("Record job start epoch") < part.index("Checkout")
+    # (هـ) خطوات الذيل في وظيفة الجمع حصرًا — فصل بنيوي لا يُخترق
+    for marker in ("Upload adapter + latest checkpoint", "m3_evidence_commit.py",
+                   "Upload artifacts", "Outcome gate",
+                   "m3-canary-jais32b-${{ github.run_number }}",
+                   "ckpt-latest.json", "train-jais-3-32b-qlora-r8-v1"):
+        ok = ok and marker in col_part
+    ok = ok and "m3_evidence_commit.py" not in mon_part and "Outcome gate" not in mon_part
+    check("M3C-T23 بنية السير (فصل الجمع عن الانتظار): وظيفتان لكل منهما "
+          "timeout≤360 (لا 375) · الجمع needs+if:always&&!cancelled (تعمل حتى "
+          "بعد قتل المنصة للمراقبة — القتل failure وفق التوثيق) · المراقبة "
+          "تتخطى عند collect_only · وسائط الارتكاز وبدء الوظيفة أولًا في "
+          "الوظيفتين · خطوات الذيل (HF/التزام/أرتيفاكت/بوابة) في الجمع حصرًا "
+          "باحتياطي 30د", bool(ok))
+
+
 def main():
     print("== دفعة 32: اختبارات التدريب الفعلي المُستأنف — العدة والدليل (قراءة-فقط) ==")
     for t in (t01_files_exist, t02_guard_profile, t03_kernel_spec_compliance,
@@ -1474,7 +1766,10 @@ def main():
               t17_gpu_release_and_feasibility,
               t18_process_separation_contract,
               t19_lora_targets_extraction,
-              t20_checkpoint_state_contract):
+              t20_checkpoint_state_contract,
+              t21_time_budget_deadline_math,
+              t22_coordinator_time_budget_modes,
+              t23_workflow_collect_separation):
         try:
             t()
         except Exception as e:  # فشل الاستثناء = فشل الفحص

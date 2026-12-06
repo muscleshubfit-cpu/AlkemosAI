@@ -656,3 +656,66 @@ def validate_ckpt_dir(path):
         "step": step,
         "required_files": list(CKPT_REQUIRED_FILES),
     }
+
+
+# ---------------- ميزانية مهلة الوظيفة: الموعد النهائي المُرتكز بداية الوظيفة ----------------
+# (مراجعة ميزانية الوقت المستقلة 2026-12-06 — دفعة 32: سقف الانتظار وحده لا
+#  يضمن ذيلًا: حد تنفيذ المهمة على مشغلات GitHub المستضافة 6س/360د يُحتسب من
+#  بدء الوظيفة (توثيق GitHub الرسمي: «Each job in a workflow can run for up to
+#  6 hours of execution time. If a job reaches this limit, the job is terminated
+#  and fails») — أي أن إعداد البيئة والتثبيت والاختبارات القبلية وكل ما يسبق
+#  المراقبة يُقتطع من الميزانية نفسها. سقف الانتظار القديم كان يُحتسب من بدء
+#  المراقبة فيمكن أن يسبق لحظة قتل المنصة فتُقتل الوظيفة قبل ذيلها (تنزيل
+#  المخرجات + رفع HF + التزام الأدلة + الأرتيفاكت + البوابة) — وهو ما حدث
+#  فعليًا للسير قبل الفصل. الحل البنيوي هنا: موعد نهائي واحد = min(سقف الإعداد
+#  من بدء المراقبة، بدء الوظيفة + (الميزانية − احتياطي الذيل)) — فمهما استغرق
+#  الإعداد يبقى لذيل الجمل احتياطيه كاملًا، ومهما صغر السقف لا يتجاوز الحد
+#  الأقصى المقنن. دوال صرفة بلا آثار جانبية — تُختبر حدوديًا محليًا (M3C-T21).)
+
+def validate_time_budget(budget_minutes, tail_reserve_minutes):
+    """تحقق صلب من مقاييس ميزانية المهلة — فشل مغلق (ValueError) عند التناقض.
+
+    القواعد: الميزانية موجبة، احتياطي الذيل موجب وأصغر من الميزانية (وإلا
+    فالميزانية كلها ذيل ولا انتظار أصلًا — إعداد فاسد يرفض لا يُسكَت عنه)."""
+    if budget_minutes is None or tail_reserve_minutes is None:
+        raise ValueError("budget_minutes وtail_reserve_minutes مطلوبان معًا")
+    if int(budget_minutes) <= 0:
+        raise ValueError(f"budget_minutes يجب أن يكون موجبًا (وُجد {budget_minutes!r})")
+    if int(tail_reserve_minutes) <= 0:
+        raise ValueError(f"tail_reserve_minutes يجب أن يكون موجبًا (وُجد {tail_reserve_minutes!r})")
+    if int(tail_reserve_minutes) >= int(budget_minutes):
+        raise ValueError(
+            f"tail_reserve_minutes ({tail_reserve_minutes}) يجب أن يكون أصغر من "
+            f"budget_minutes ({budget_minutes}) — وإلا فلا مجال للانتظار أصلًا")
+
+
+def monitor_deadline(job_started_epoch, now_epoch, max_wait_minutes,
+                     budget_minutes, tail_reserve_minutes):
+    """موعد انتهاء الانتظار (epoch ثوانٍ) = min(سقف الإعداد من الآن،
+    بدء الوظيفة + (الميزانية − احتياطي الذيل)) — مطبّق بأرضية «الآن».
+
+    - job_started_epoch=None يعني «غير معروف» → يعتمد حد الإعداد وحده
+      (توافق خلفي مع الاستخدام المحلي اليدوي بلا سير).
+    - إن كان الحد المُرتكز قد فات أصلًا (استُهلكت الميزانية قبل المراقبة)
+      يعيد «الآن» نفسه: استطلاع واحد ثم خروج مسار السقف فورًا — لا انتظار
+      إضافيًا يأكل احتياطي الذيل (سلوك مضمون بنيويًا لا بالحظ)."""
+    validate_time_budget(budget_minutes, tail_reserve_minutes)
+    now_epoch = int(now_epoch)
+    soft = now_epoch + int(max_wait_minutes) * 60
+    if job_started_epoch is None:
+        hard = None
+    else:
+        hard = int(job_started_epoch) + (int(budget_minutes) - int(tail_reserve_minutes)) * 60
+    deadline = soft if hard is None else min(soft, hard)
+    if deadline < now_epoch:
+        deadline = now_epoch  # الميزانية مستهلكة — اذهب إلى الذيل الآن (لا انتظار سالب)
+    return deadline
+
+
+def tail_remaining_seconds(job_started_epoch, deadline_epoch, budget_minutes):
+    """الثواني المضمونة للذيل بعد الموعد النهائي (تدقيق قابل للاختبار):
+    budget − (الموعد − بدء الوظيفة) — لا تُستخدم في القرار، بل في السجل
+    (يطبعها المنسّق في بداية المراقبة كدليل قابل للتدقيق من السجل الخام)."""
+    if job_started_epoch is None:
+        return None
+    return int(job_started_epoch) + int(budget_minutes) * 60 - int(deadline_epoch)
