@@ -2,7 +2,7 @@
  "model": "jais32b-local [transformers-4bit-nf4]",
  "mode": "probes-v1.3",
  "checks": "v2.2 (دفعة 15 تتمة — تنقية ifm-think + قالب Jais + حقول أدلة + تسامح رقمي مضبوط بالتفصيل) + مجسات v1.3 (دفعة 15 ختام — تحذير جرعات مركّب)",
- "utc": "2026-12-05T17:34:26Z",
+ "utc": "2026-12-05T22:53:55Z",
  "n_probes": 2,
  "max_tokens": 2048,
  "lang_match": {
@@ -71,5 +71,5 @@
    }
   }
  },
- "model_load_s": 287.2
+ "model_load_s": 291.6
 }

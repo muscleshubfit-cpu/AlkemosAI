@@ -1,0 +1,13 @@
+{
+ "hf_repo": "Alkemos/alkemosai-weights",
+ "path_in_repo": "canary-jais-3-32b-qlora-r16-r1",
+ "adapter_files": [
+  "README.md",
+  "adapter_config.json",
+  "adapter_model.safetensors",
+  "chat_template.jinja",
+  "tokenizer.json",
+  "tokenizer_config.json"
+ ],
+ "utc_utc": "2026-12-06T00:16:12Z"
+}

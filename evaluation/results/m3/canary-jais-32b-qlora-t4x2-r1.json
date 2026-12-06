@@ -5,15 +5,15 @@
  "stages": {
   "environment": {
    "gpus": "Tesla T4, 15360 MiB\nTesla T4, 15360 MiB",
-   "ram_mb": "32098 30948",
+   "ram_mb": "32098 30935",
    "mounts_free_bytes": {
     "/tmp": 2698407194624,
-    "/kaggle/working": 20940496896
+    "/kaggle/working": 20940484608
    },
    "cuda": "580.178.04\n580.178.04"
   },
   "repo": {
-   "sha": "ba56c38b08217203cd9f064d6eb21a0070965e3c"
+   "sha": "d3a4f3c7f1cf876835c687aa3013a64f28e8e58a"
   },
   "versions": {
    "torch": "2.11.0+cu130",
@@ -43,78 +43,78 @@
   },
   "download": {
    "bytes": 69558676624,
-   "seconds": 1120.7,
-   "mb_per_s": 59.2,
+   "seconds": 768.2,
+   "mb_per_s": 86.4,
    "shards": [
     {
      "file": "model-00000-of-00014.safetensors",
      "bytes": 5132779728,
-     "s": 80.8
+     "s": 49.6
     },
     {
      "file": "model-00001-of-00014.safetensors",
      "bytes": 5179967608,
-     "s": 84.9
+     "s": 36.0
     },
     {
      "file": "model-00002-of-00014.safetensors",
      "bytes": 5179967624,
-     "s": 81.4
+     "s": 43.5
     },
     {
      "file": "model-00003-of-00014.safetensors",
      "bytes": 5179967624,
-     "s": 78.1
+     "s": 51.5
     },
     {
      "file": "model-00004-of-00014.safetensors",
      "bytes": 5179967624,
-     "s": 80.7
+     "s": 49.0
     },
     {
      "file": "model-00005-of-00014.safetensors",
      "bytes": 5179967624,
-     "s": 72.5
+     "s": 36.2
     },
     {
      "file": "model-00006-of-00014.safetensors",
      "bytes": 5179967624,
-     "s": 102.5
+     "s": 37.0
     },
     {
      "file": "model-00007-of-00014.safetensors",
      "bytes": 5179967624,
-     "s": 82.4
+     "s": 55.3
     },
     {
      "file": "model-00008-of-00014.safetensors",
      "bytes": 5179967640,
-     "s": 69.9
+     "s": 209.5
     },
     {
      "file": "model-00009-of-00014.safetensors",
      "bytes": 5179967640,
-     "s": 93.7
+     "s": 43.6
     },
     {
      "file": "model-00010-of-00014.safetensors",
      "bytes": 5179967640,
-     "s": 88.7
+     "s": 53.1
     },
     {
      "file": "model-00011-of-00014.safetensors",
      "bytes": 5368725552,
-     "s": 87.5
+     "s": 44.5
     },
     {
      "file": "model-00012-of-00014.safetensors",
      "bytes": 5326777256,
-     "s": 84.3
+     "s": 39.3
     },
     {
      "file": "model-00013-of-00014.safetensors",
      "bytes": 1930717816,
-     "s": 30.0
+     "s": 17.9
     }
    ],
    "spread_plan": {
@@ -165,7 +165,7 @@
    ],
    "n_lora_modules": 896,
    "n_trainable_params": 137363456,
-   "load_seconds": 250.9
+   "load_seconds": 255.7
   },
   "training_data": {
    "pool": 13432,
@@ -181,18 +181,19 @@
   },
   "training": {
    "target_opt_steps": 500,
-   "done_opt_steps": 0,
-   "abort_reason": "OOM عند خطوة 1",
-   "time_s": 3.0,
-   "tokens_seen": 0,
-   "tokens_per_s": 0.0,
+   "done_opt_steps": 117,
+   "abort_reason": "سقف زمن التدريب 75 دقيقة (خطوة 117)",
+   "time_s": 4538.8,
+   "tokens_seen": 154370,
+   "tokens_per_s": 34.0,
    "loss": {
-    "n_steps": 0,
-    "first_mean": null,
-    "last_mean": null,
-    "declined_clearly": false
+    "n_steps": 117,
+    "first_mean": 0.96378,
+    "last_mean": 0.43623,
+    "delta": -0.52755,
+    "declined_clearly": true
    },
-   "oom_count": 1,
+   "oom_count": 0,
    "nonfinite_count": 0,
    "grad_clip": 1.0,
    "lr": 0.0002,
@@ -200,14 +201,16 @@
    "micro_bs": 1,
    "grad_accum": 8,
    "vram_peak_torch_gb": {
-    "0": 12.94,
-    "1": 14.03
+    "0": 11.53,
+    "1": 14.2
    },
    "vram_peak_nvidia_mb": {
-    "0": 10365.0,
-    "1": 11961.0
+    "0": 12369.0,
+    "1": 14907.0
    },
-   "log_file": "canary-training-log.jsonl"
+   "log_file": "canary-training-log.jsonl",
+   "model_train_mode": true,
+   "gradient_checkpointing_active": true
   },
   "adapter_saved": {
    "dir": "adapter-r16",
@@ -219,14 +222,23 @@
     "tokenizer.json",
     "tokenizer_config.json"
    ],
-   "total_bytes": 570272174,
-   "adapter_model_sha256": "d61b91a3e366d5ffccf96715e95e123cfa7efbc177cf8cf577628a1d746051f9",
+   "total_bytes": 570272178,
+   "adapter_model_sha256": "668294ee890e41028077fae0f73c535f7162034fc6fc37ea288bc13d232ca76b",
    "sanity_prompt": "كم عدد السعرات الحرارية في صدور دجاج لكل 100 جرام؟",
-   "sanity_output_raw_head": "The user is asking for the number of calories in 100 grams of chicken breast. I need to provide a standard nutritional value for this common food item. Typically, skinless, boneless, cooked chicken breast contains approximately 165 calories per 100 grams. I should specify that this is for cooked, skinless breast to be accurate, as raw or skin-on chicken would differ. The response should be in Arab",
-   "sanity_output_nonempty": true
+   "sanity_output_raw_head": "</ifm|think>كل 100 جرام من صدور دجاج (Chicken, broilers or fryers, breast, meat only, cooked, roasted) تعطي 165 سعرة حرارية: بروتين 31.0 غرام، كربوهيدرات 0.0 غرام، دهون 3.6 غرام، ألياف 0.0 غرام، سكريات 0 غرام. الحصة المعتادة (100g ≈ 100 غ) تعطي تقريبًا 165 سعرة و31.0 غ بروتين.<|ifm|im_end|>",
+   "sanity_output_nonempty": true,
+   "readme_base_model": "inception42/Jais-3-32B",
+   "readme_fixed": true
+  },
+  "memory_freed_for_after_eval": {
+   "free_gb_per_gpu": {
+    "0": 4.28,
+    "1": 2.88
+   },
+   "note": "الذاكرة الحرة الفعلية بعد تحرير مرحلة التدريب — قبل القياس البعدي"
   }
  },
- "failure": "RuntimeError: فشل الأمر (رمز 1): ['/usr/bin/python3', 'scripts/m2_run_battery.py', '--channel', 'transformers', '--model', '/tmp/jais32b-local', '--trust-remote-code', '--load-4bit', '--adapter', '/kaggle/working/canary-out/adapter-r16', '--case-ids', 'EVAL-v0-001,EVAL-v0-002', '--probe-ids', 'M2P-01,M2P-10', '--max-tokens', '2048', '--n-ctx', '4096', '--out-dir', '/kaggle/working/canary-out/after', '--tag', 'after-adapter']",
- "elapsed_min": 46.3,
- "utc": "2026-12-05T17:39:49Z"
+ "failure": "RuntimeError: فشل الأمر (رمز 1): ['/usr/bin/python3', 'scripts/m2_run_battery.py', '--channel', 'transformers', '--model', '/tmp/jais32b-local', '--trust-remote-code', '--load-4bit', '--adapter', '/kaggle/working/canary-out/adapter-r16', '--max-gpu-gib', '13', '--case-ids', 'EVAL-v0-001,EVAL-v0-002', '--probe-ids', 'M2P-01,M2P-10', '--max-tokens', '2048', '--n-ctx', '4096', '--out-dir', '/kaggle/working/canary-out/after', '--tag', 'after-adapter']",
+ "elapsed_min": 116.9,
+ "utc": "2026-12-06T00:15:12Z"
 }
