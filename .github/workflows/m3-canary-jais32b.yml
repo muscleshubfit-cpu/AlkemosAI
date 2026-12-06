@@ -13,7 +13,10 @@
 #     فاشلة-مغلقة (scripts/gha_input_guard.py --profile m3-canary) قبل أي دفع.
 #   - قانون عدم فقد المراحل: النواة تكتب دليلها تدريجيًا؛ السير يرفع المخرجات
 #     if:always ويلتزم الأدلة الصغيرة في المستودع حتى عند فشل النواة، والبوابة
-#     الختامية تُبقي البناء أحمر عند أي فشل (لا إخفاق مخفي).
+#     الختامية تُبقي البناء أحمر عند أي فشل (لا إخفاق مخفي). (دفعة 31: خطوة
+#     التزام الأدلة صارت فاشلة-مغلق — فشل الدفع بعد استنفاد المحاولات يُحمرّ
+#     البناء مع رقعة احتياطية في مخرجات النواة تلتقطها artifact، وغياب دليل
+#     نواة «ناجحة» فشل مغلق — لا فقد أدلة أي تشغيل أبدًا.)
 #   - أوزان المحول (كبيرة) لا تُلحق بالمستودع (لا ملفات ضخمة في git): تُرفع إلى
 #     مستودع الأوزان على HF حصرًا ويُوثق مرجعها — الأدلة النصية فقط تُلتزم في
 #     evaluation/results/m3/.
@@ -153,43 +156,28 @@ jobs:
           print("رفع المحول: ", json.dumps(info, ensure_ascii=False))
           PY
 
-      - name: Commit canary evidence (if:always — المنجز يُحفظ حتى عند فشل النواة)
+      - name: Commit canary evidence (if:always — فاشل-مغلق: فشل الدفع ليس نجاحًا)
         if: always() && steps.kernel.outcome != 'skipped'
         env:
           KERNEL_OUTCOME: ${{ steps.kernel.outcome }}
           HF_OUTCOME: ${{ steps.hfupload.outcome }}
         run: |
           set -euo pipefail
-          # اجمع الأدلة النصية من مخرجات النواة (الأوزان لا تُلحق بgit — مرجع HF فقط)
-          OUT=evaluation/results/m3
-          mkdir -p "$OUT/before" "$OUT/after"
-          if [ -d /tmp/kernel-out ]; then
-            find /tmp/kernel-out/canary-out -maxdepth 1 -type f \( -name 'canary-*.json' -o -name 'canary-training-log.jsonl' \) -print0 | while IFS= read -r -d '' f; do cp "$f" "$OUT/"; done
-            for side in before after; do
-              if [ -d "/tmp/kernel-out/canary-out/$side" ]; then
-                cp /tmp/kernel-out/canary-out/$side/*.jsonl "$OUT/$side/" 2>/dev/null || true
-                cp /tmp/kernel-out/canary-out/$side/*-summary.json "$OUT/$side/" 2>/dev/null || true
-              fi
-            done
-            for f in /tmp/kernel-out/kaggle-run-evidence.json /tmp/kernel-out/hf-upload.json /tmp/kernel-out/canary-out/adapter-r16/adapter_config.json; do
-              [ -f "$f" ] && cp "$f" "$OUT/" || true
-            done
-          fi
-          files=("$OUT"/canary-jais-32b-qlora-t4x2-r1.json)
-          if [ ! -f "${files[0]}" ]; then
-            echo "::warning::لا دليل canary نُزّل (انظر خطوة kernel) — لا التزام"
-            exit 0
-          fi
-          git config user.name "alkemosai-m3-canary-runner"
-          git config user.email "runner@alkemosai.local"
-          git add "$OUT"
-          if ! git diff --cached --quiet; then
-            git commit -m "train(M3 آلي — قناة Kaggle): أدلة تجربة الاستطاعة Canary لJais-3-32B — QLoRA NF4 r=16 على T4×2 (معايير §9 الخمسة + قياس قبل/بعد على EVAL-v0-001/002 + M2P-01/M2P-10 + محول محفوظ بمستودع الأوزان — سير m3-canary-jais32b، بلا أسرار)"
-          fi
-          for i in 1 2 3 4 5; do
-            git pull --rebase origin main && git push && break
-            echo "push conflict — retry $i"; sleep 20
-          done
+          # (دفعة 31 — استخراج منطق التزام الأدلة إلى سكربت قابل للاختبار محليًا
+          # (M3C-T16 يبني مستودعات رملية لكل حالة: نجاح/تعارض/استنفاد/غياب
+          # الدليل) — حلقة السير القديمة كانت تبتلع فشل الدفع (آخر sleep يعيد
+          # 0 فتنجح الخطوة بلا دفع — فُقد توثيق التشغيل 5 بتعارض rebase) ولا
+          # تعالج تعارضات الأدلة الاسمية بين تشغيلين. السكربت: فشل الدفع بعد
+          # استنفاد المحاولات = خروج 1 صريح + رقعة احتياطية داخل مخرجات النواة
+          # تلتقطها خطوة artifact التالية — لا فقد أدلة أي تشغيل أبدًا. المدخلات
+          # عبر وسيطات لا استبدال قالبي داخل نصوص run (دفعة 22).)
+          python3 scripts/kaggle/m3_evidence_commit.py \
+            --repo "$PWD" \
+            --out-dir evaluation/results/m3 \
+            --kernel-out /tmp/kernel-out \
+            --kernel-outcome "${KERNEL_OUTCOME}" \
+            --remote origin --branch main \
+            --max-retries 5 --retry-sleep 20
 
       - name: Upload artifacts (if:always — الأدلة النصية تُرفع مهما كان المآل)
         if: always() && steps.kernel.outcome != 'skipped'

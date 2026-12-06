@@ -1,0 +1,130 @@
+{
+ "mechanics": "M3 — تحقق ميكانيكا تفعيل Gradient Checkpointing والمسبار محليًا على CPU (دفعة 31 — إصلاح علّة التشغيل 6)",
+ "spec_ref": "docs/01-strategy/batch-31/batch-31-report.md (المهمة 2 — نمط دفعة 25)",
+ "is_candidate_measurement": false,
+ "stages": {
+  "versions_and_signature": {
+   "torch": "2.15.0+cpu",
+   "transformers": "5.20.2",
+   "peft": "0.21.2",
+   "cuda_available": false,
+   "device": "cpu",
+   "gc_enable_signature": [
+    "self",
+    "gradient_checkpointing_kwargs",
+    "every_n_layers",
+    "offload"
+   ],
+   "gradient_checkpointing_func_in_signature": false
+  },
+  "run6_bug_reproduction": {
+   "pattern": "gradient_checkpointing_enable(gradient_checkpointing_func=…, gradient_checkpointing_kwargs=…)",
+   "raised": "TypeError: PreTrainedModel.gradient_checkpointing_enable() got an unexpected keyword argument 'gradient_checkpointing_func'",
+   "reproduced": true
+  },
+  "activation_and_injection": {
+   "gc_kwargs": {
+    "use_reentrant": false
+   },
+   "injection_report": {
+    "gc_probe_wrapped_layers": 4,
+    "gc_capable_layers": 4,
+    "gc_capable_without_func": 0,
+    "gc_probe_injection_complete": true
+   },
+   "gc_activation_report": {
+    "train_mode": true,
+    "gc_capable_layers": 4,
+    "gc_active_layers": 4,
+    "inactive_layer_examples": [],
+    "gc_layers_active": true
+   },
+   "n_gc_layers": 3,
+   "n_lora_modules": 36,
+   "lora": {
+    "r": 16,
+    "alpha": 16,
+    "dropout": 0.05,
+    "targets": [
+     "q_proj",
+     "k_proj",
+     "v_proj",
+     "o_proj",
+     "gate_proj",
+     "up_proj",
+     "down_proj"
+    ]
+   }
+  },
+  "probe_forward": {
+   "seq_len": 8,
+   "checkpoint_calls": 3,
+   "n_gc_layers": 3,
+   "guard_ok": true,
+   "guard_reason": "وضع training + Checkpointing مفعّل في كل الطبقات القادرة ومُثبت سلوكيًا بعدد نداءات checkpoint فعلي"
+  },
+  "backward_grad_flow": {
+   "loss": 6.245642185211182,
+   "n_lora_with_grad": 36,
+   "grad_nonzero": true,
+   "n_lora_B_nonzero": 18,
+   "n_lora_A_total": 18,
+   "n_lora_B_total": 18,
+   "lora_A_grad_zero_by_design": true,
+   "calls_after_second_fwd": 6,
+   "calls_after_backward": 6,
+   "backward_delta_through_wrapper": 0
+  },
+  "counter_correctness": {
+   "repeat_adds_n_layers_exactly": true,
+   "calls_before_stage4": 6,
+   "calls_after_stage4_fwd": 9,
+   "delta_per_forward": 3,
+   "n_gc_layers": 3,
+   "after_reset_forward": 3,
+   "eval_nograd_no_calls": true,
+   "calls_after_eval_forward": 3,
+   "disable_stops_calls": true,
+   "calls_after_disabled_forward": 3,
+   "inject_before_enable_gets_stomped": true,
+   "calls_early_then_enable": 0,
+   "reinject_after_enable_restores_counting": true
+  },
+  "delegation_preserves_behavior": {
+   "delegates_and_returns_original": true,
+   "no_double_wrap_on_reinjection": true
+  },
+  "no_torch_shadowing": {
+   "kernel": [],
+   "mechanics_self": [],
+   "lib": []
+  },
+  "verdict": {}
+ },
+ "checks": {
+  "sig_no_gradient_checkpointing_func_kwarg": true,
+  "sig_documented_params_present": true,
+  "run6_typeerror_reproduced": true,
+  "activation_all_capable_layers_on": true,
+  "injection_complete_after_enable": true,
+  "capable_layers_match_gc_layer_count": true,
+  "real_checkpoint_calls_executed": true,
+  "gc_training_guard_passes_on_real_numbers": true,
+  "gradient_flows_through_checkpoints_to_lora": true,
+  "repeat_adds_n_layers_exactly": true,
+  "after_reset_forward": true,
+  "eval_nograd_no_calls": true,
+  "disable_stops_calls": true,
+  "inject_before_enable_gets_stomped": true,
+  "reinject_after_enable_restores_counting": true,
+  "wrapper_delegates_original_fn": true,
+  "reinject_no_double_wrap": true,
+  "no_torch_shadowing_all_files": true
+ },
+ "utc": "2026-12-06T11:54:44Z",
+ "overall_mechanics_pass": true,
+ "n_checks": 18,
+ "n_failed_checks": 0,
+ "elapsed_min": 0.1,
+ "limitations": "ميكانيكا تفعيل Checkpointing والمسبار على CPU حصرًا بنموذج jais2 صغير من config (نفس عائلة GradientCheckpointingLayer للأساس) بالإصدار 5.20.2 — لا يثبت قابلية تدريب Jais-3-32B على T4×2 (حصر Canary على Kaggle بمواصفة §9) ولا سلوك VRAM/NF4 (لا GPU هنا) ولا جودة أي مرشح."
+}

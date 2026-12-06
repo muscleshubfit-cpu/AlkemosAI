@@ -187,6 +187,10 @@ try:
     # الاستخدام الأسبق torch.float16 بخطأ UnboundLocalError عند سطر
     # bnb_4bit_compute_dtype قبل أي تحميل — الاستيراد هنا على مستوى الوحدة
     # حيث ينتمي، والنطاق المحلي لم يعد يظلل torch أبدًا — تفصيله في M3C-T14)
+    # (دفعة 31 — الاستيراد يبقى حارسًا للعقد على مستوى الوحدة: هذه هي الدالة
+    # نفسها التي يبنيها transformers داخليًا (partial(checkpoint, **kwargs)) في
+    # السمة _gradient_checkpointing_func — يثبت توفرها قبل أي تنزيل 69.6GB
+    # والمسبار (دفعة 31) يفوّض إليها عبر المكتبة بلا استدعاء مباشر هنا)
     import torch.utils.checkpoint  # noqa: E402
     import transformers  # noqa: E402
     import peft  # noqa: E402
@@ -301,24 +305,37 @@ try:
             trust_remote_code=True, device_map="auto", quantization_config=bnb_cfg)
         load_s = round(time.time() - load_t0, 1)
         model.config.use_cache = False
-        # (دفعة 28 — مسبار إثبات سلوكي لا رصد: دالة محصية تُمرر إلى
-        # gradient_checkpointing_enable فتحصي كل نداء checkpoint فعلي عند
-        # التمريرات — الراية وحدها (self.gradient_checkpointing) ليست دليلًا
-        # أن مسار الاختصار شُغّل فعلًا في طبقات k2_horizon المستهدفة، ونداءات
-        # صفر في تمريرة الإثبات تعني راية مرفوعة بلا تنفيذ فيُمنع بدء التدريب)
+        # (دفعة 31 — إصلاح علّة التشغيل 6 47602964399: مسبار دفعة 28 كان يمرر
+        # وسيط gradient_checkpointing_func إلى gradient_checkpointing_enable
+        # وهو غير موجود في توقيع transformers 5.20.2 (وسائطه الموثقة من المصدر
+        # المثبت: gradient_checkpointing_kwargs, every_n_layers, offload حصرًا —
+        # modeling_utils.py:3109) فماتت النواة بTypeError بعد 35.5 دقيقة. الإصلاح:
+        # تفعيل بالوسائط الموثقة حرفيًا ثم حقن العداد في السمة الصحيحة
+        # _gradient_checkpointing_func على كل طبقة قادرة «بعد» التفعيل
+        # (modeling_layers.py:110 — نقطة الاستدعاء الفعلية داخل
+        # GradientCheckpointingLayer.__call__) عبر mlib.inject_gc_probe الذي
+        # يفوّض إلى الدالة الأصلية نفسها: العداد يحصي والسلوك بلا مساس —
+        # والترتيب ملزم لأن التفعيل ينسخ السمة في كل طبقة فيطمس أي لف سابق.
+        # الكود البعيد الفعلي للأساس (revision c87efc1f الموثقة بدليل التشغيل 6)
+        # يؤكد: K2HorizonDecoderLayer(GradientCheckpointingLayer) — الصيغة
+        # الحديثة، فالحقن الصحيح ممكن وموثق. إثبات الميكانيكا محليًا على CPU
+        # بنموذج jais2 صغير (نفس عائلة GradientCheckpointingLayer) قبل أي GPU:
+        # scripts/m3_gc_mechanics_cpu.py — نمط دفعة 25 (الميكانيكا قبل الحصة).)
+        # (دفعة 28 — مسبار إثبات سلوكي لا رصد: نداءات صفر في تمريرة الإثبات
+        # تعني راية مرفوعة بلا تنفيذ فيُمنع بدء التدريب — الراية وحدها ليست
+        # دليلًا أن مسار الاختصار شُغّل فعلًا في طبقات k2_horizon المستهدفة.)
         # (دفعة 29 — كان الاستيراد هنا داخل الدالة: import torch.utils.checkpoint
         # يربط torch نطاقًا محليًا لtrain_phase كلها فينفجر torch.float16 أعلاه
         # بUnboundLocalError (علّة التشغيل 47582834631 — ماتت النواة قبل أي
         # تحميل) — نُقل إلى مستوى الوحدة بعد import torch — M3C-T14 يحرسه)
         gc_probe = {"checkpoint_calls": 0}
-
-        def gc_probe_fn(function, *args, **kwargs):
-            gc_probe["checkpoint_calls"] += 1
-            return torch.utils.checkpoint.checkpoint(function, *args, **kwargs)
-
         model.gradient_checkpointing_enable(
-            gradient_checkpointing_func=gc_probe_fn,
             gradient_checkpointing_kwargs={"use_reentrant": False})
+        gc_injection = mlib.inject_gc_probe(model, gc_probe)
+        if not gc_injection["gc_probe_injection_complete"]:
+            raise RuntimeError(
+                f"حقن مسبار Checkpointing ناقص (دفعة 31): طبقات قادرة بلا دالة "
+                f"اختصار بعد التفعيل — {gc_injection}")
         model.enable_input_require_grads()
         lora_cfg = LoraConfig(r=LORA_R, lora_alpha=LORA_ALPHA, lora_dropout=LORA_DROPOUT,
                               target_modules=LORA_TARGET, bias="none", task_type="CAUSAL_LM")
@@ -427,6 +444,9 @@ try:
             "gc_capable_layers": gc_report["gc_capable_layers"],
             "gc_active_layers": gc_report["gc_active_layers"],
             "gc_layers_active": gc_layers_active,
+            "gc_probe_wrapped_layers": gc_injection["gc_probe_wrapped_layers"],
+            "gc_probe_injection_complete": gc_injection["gc_probe_injection_complete"],
+            "gc_api_kwargs_used": ["gradient_checkpointing_kwargs"],
             "gc_probe_checkpoint_calls": gc_probe_calls,
             "gc_probe_seq_len": int(probe_ids.shape[1]),
         })
@@ -580,6 +600,7 @@ try:
             "gradient_checkpointing_active": gc_layers_active,
             "gc_capable_layers": gc_report["gc_capable_layers"],
             "gc_active_layers": gc_report["gc_active_layers"],
+            "gc_probe_wrapped_layers": gc_injection["gc_probe_wrapped_layers"],
             "gc_probe_checkpoint_calls": gc_probe_calls,
         })
 
@@ -671,12 +692,56 @@ try:
     mid_ckpt_proof = tp["mid_ckpt_proof"]
     adp_file = tp["adp_file"]
     torch_peak = tp["torch_peak"]
-    # رصد الذاكرة الحرة الفعلية قبل إطلاق القياس البعدي (دفعة 27 — قابلية
-    # الملاحظة: الرقم الفعلي في الدليل لا تقدير الذاكرة)
+    # (دفعة 31 — مراجعة احتجاز ذاكرة الأب (علّة موت التشغيل 4) وتحويلها إلى
+    # تسلسل تحرير موثق + ميزانية ابن محسوبة من الذاكرة الحرة المقيسة: تحرير
+    # الأسماء وgc.collect وempty_cache وحدها لم تكفِ (الأب احتجز 10.28GiB) —
+    # التسلسل الكامل أدناه (المصدر mlib.gpu_release_sequence) يضيف مزامنة
+    # CUDA ومساحات cuBLAS وipc_collect، والقياس قبل/بعد يوثق في الدليل، ثم
+    # تُحسب ميزانية القياس البعدي من الحرة الفعلية: قيمة ثابتة 13 كانت تخطط
+    # فوق ما تركه الأب فيموت الابن عند caching_allocator_warmup (طلب 9.19GiB
+    # و2.88GB حرة) — المحسوبة min(13, الحرة−0.5) بسقف سلوك دفعة 27 — وإن
+    # نقصت الحرة عن الأرضية الملزمة 8GiB ففشل مغلق بسبب مسرد قبل إطلاق
+    # الابن (لا محاولة محكومة بالفشل ولا OOM أعمى) — العلاج المعماري الكامل
+    # (فصل المراحل لعمليات مستقلة) موثق للمالك ويحتاج GPU لإثباته.)
+    release_steps = mlib.gpu_release_sequence()
+    free_before_gb = {}
+    for i in range(torch.cuda.device_count()):
+        fb, tb = torch.cuda.mem_get_info(i)
+        free_before_gb[i] = round(fb / 1024 ** 3, 2)
+    import gc as _gc
+    _gc.collect(); _gc.collect()                       # del_refs (داخل train_phase)
+    torch.cuda.synchronize()                            # sync
+    _clear_cublas = getattr(torch._C, "_cuda_clearCublasWorkspaces", None)
+    if callable(_clear_cublas):
+        _clear_cublas()                                 # cublas_workspaces
+    torch.cuda.empty_cache()                            # empty_cache
+    torch.cuda.ipc_collect()                            # ipc_collect
     free_gb = {}
     for i in range(torch.cuda.device_count()):
-        free_b, total_b = torch.cuda.mem_get_info(i)
-        free_gb[i] = round(free_b / 1024 ** 3, 2)
+        fb, tb = torch.cuda.mem_get_info(i)
+        free_gb[i] = round(fb / 1024 ** 3, 2)
+    child_budget, budget_reason = mlib.child_gpu_budget(free_gb)
+    gpu_release_applied = {
+        s["step"]: ("cublas_workspaces" != s["step"] or callable(_clear_cublas))
+        for s in release_steps}
+    save_evidence("gpu_release", {
+        "steps_planned": [s["step"] for s in release_steps],
+        "steps_applied": gpu_release_applied,
+        "free_gb_before": free_before_gb,
+        "free_gb_after": free_gb,
+        "child_gpu_budget_gib": child_budget,
+        "child_budget_reason": budget_reason,
+        "note": ("تسلسل تحرير ذاكرة الأب بعد التدريب (دفعة 31) + ميزانية القياس "
+                 "البعدي المحسوبة من الذاكرة الحرة المقيسة — بديل القيمة الثابتة "
+                 "13 التي خططت فوق المحتجز فمات الابن (accelerate#973 عائلة)"),
+    })
+    print(f"تحرير الذاكرة: {free_before_gb} → {free_gb}GB · ميزانية الابن: "
+          f"{child_budget or budget_reason}")
+    if child_budget is None:
+        # فشل مغلق: الأب محتجز فوق ما يحتمل الابن — الدليل كُتب فوقه ثم يُرفع
+        raise RuntimeError(f"بوابة ميزانية القياس البعدي (دفعة 31): {budget_reason}")
+    # رصد الذاكرة الحرة الفعلية قبل إطلاق القياس البعدي (دفعة 27 — قابلية
+    # الملاحظة: الرقم الفعلي في الدليل لا تقدير الذاكرة)
     save_evidence("memory_freed_for_after_eval", {
         "free_gb_per_gpu": free_gb,
         "note": "الذاكرة الحرة الفعلية بعد تحرير مرحلة التدريب — قبل القياس البعدي",
@@ -690,10 +755,11 @@ try:
          "--channel", "transformers", "--model", LOCAL_MODEL,
          "--trust-remote-code", "--load-4bit",
          "--adapter", os.path.join(OUT, "adapter-r16"),
-         # (دفعة 27 — ميزانية توزيع صريحة للقياس البعدي: عملية الأب تحررت لكن
-         # سياقها CUDA يظل — الرصد الحر كان يقصّ ميزانية التخطيط فتُنزَّع وحدات
-         # إلى CPU — 13GiB لكل GPU يجعل التخطيط حتمًا مستقلًا عن الذاكرة الحرة)
-         "--max-gpu-gib", "13",
+         # (دفعة 31 — الميزانية صارت محسوبة من الذاكرة الحرة المقيسة بعد
+         # تحرير مرحلة التدريب (gpu_release أعلاه): العملية الأب تحررت لكن
+         # سياقها CUDA يظل — قيمة ثابتة كانت تقصّ ميزانية التخطيط أو تخطط فوق
+         # المحتجز — المحسوبة تجعل التخطيط مطابقًا للذاكرة المتاحة فعلًا)
+         "--max-gpu-gib", f"{child_budget:g}",
          "--case-ids", EVAL_CASE_IDS, "--probe-ids", EVAL_PROBE_IDS,
          "--max-tokens", str(EVAL_MAX_TOKENS), "--n-ctx", str(EVAL_N_CTX),
          "--out-dir", after_dir, "--tag", "after-adapter"], cwd=REPO)
@@ -744,6 +810,31 @@ try:
         criteria["C_loss_declined_clearly"]["pass"]
         and opt_steps_done >= MIN_OPT_STEPS_FOR_SUCCESS)
     evidence["criteria"] = criteria
+    # (دفعة 31 — مراجعة سقف VRAM والوتيرة «محسوبة من المقيس» لا مروية: إسقاط
+    # الخطوات القابلة من وتيرة التدريب الفعلية + تقييم معيار (أ) بالهوامش —
+    # الدالتان الصرفتان نفسهما (mlib.throughput_feasibility/vram_cap_assessment)
+    # تعملان محليًا على السجل الخام بلا GPU قبل أي التزام بإعادة تشغيل §9-8)
+    training_ev = evidence["stages"].get("training", {})
+    tokens_seen = training_ev.get("tokens_seen")
+    tokens_per_step = (tokens_seen / opt_steps_done) \
+        if tokens_seen and opt_steps_done else None
+    throughput = mlib.throughput_feasibility(
+        training_ev.get("tokens_per_s"), TARGET_OPT_STEPS,
+        tokens_per_step=tokens_per_step,
+        grad_accum=GRAD_ACCUM, micro_bs=MICRO_BS, ctx=CTX,
+        train_time_cap_min=TRAIN_TIME_CAP_MIN,
+        session_cap_min=TIME_BUDGET_MIN)
+    vram_review = mlib.vram_cap_assessment(peak_gb, cap_gb=14.0)
+    evidence["throughput_vram_review"] = {
+        "measured_tokens_per_s": training_ev.get("tokens_per_s"),
+        "measured_tokens_per_step": round(tokens_per_step, 1) if tokens_per_step else None,
+        "done_opt_steps": opt_steps_done,
+        "target_opt_steps": TARGET_OPT_STEPS,
+        "throughput_projection": throughput,
+        "vram_cap_assessment": vram_review,
+        "note": ("إسقاط قابلية مدى الخطوات (§9-5) وسقف VRAM (§9-7/أ) من الأرقام "
+                 "المقيسة — قبل أي قرار إعادة واحدة بمحرفات أخف (§9-8)"),
+    }
     evidence["overall_pass"] = all(c["pass"] for c in criteria.values()
                                    if isinstance(c, dict) and "pass" in c)
     evidence["limitations"] = ("ما لا يثبته Canary (§9-9): لا يثبت تحسن الجودة إثباتًا "

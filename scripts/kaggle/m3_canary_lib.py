@@ -267,6 +267,202 @@ def gc_training_guard(train_mode, gc_layers_active, gc_probe_calls):
                   "ومُثبت سلوكيًا بعدد نداءات checkpoint فعلي")
 
 
+# ------------------ حقن مسبار GC بعد التفعيل (دفعة 31 — إصلاح التشغيل 6)
+# (التشغيل 6 47602964399 مات عند TypeError: توقيع gradient_checkpointing_enable
+# في transformers 5.20.2 هو (gradient_checkpointing_kwargs=None, every_n_layers=1,
+# offload=False) حصرًا — لا وسيط gradient_checkpointing_func إطلاقًا (موثق من
+# المصدر المثبت: modeling_utils.py:3109-3148). الدالة المحصية تُبنى داخليًا
+# functools.partial(checkpoint, **kwargs) وتُنسخ إلى السمة _gradient_checkpointing_func
+# على كل وحدة قادرة (modeling_layers.py:110 هي نقطة الاستدعاء الفعلية داخل
+# GradientCheckpointingLayer.__call__ بشرط self.gradient_checkpointing and
+# self.training معًا). لذلك الترتيب الملزم: تفعيل عادي بالوسائط الموثقة ثم
+# «لف» السمة القائمة بعداد يفوّض إلى الدالة الأصلية نفسها — اللف يحفظ سلوك
+# المكتبة حرفيًا (use_reentrant/offload/every_n_layers) ويحصي النداءات الفعلية.
+# هذه الدالة صرفة (getattr/setattr فقط — بلا torch) فتُختبر محليًا بنماذج وهمية
+# وعلى CPU بنموذج صغير حقيقي عبر scripts/m3_gc_mechanics_cpu.py.)
+
+GC_PROBE_MARK = "_alkemos_gc_probe_wrapped"
+
+
+def inject_gc_probe(model, counter):
+    """لف _gradient_checkpointing_func القائمة بعداد نداءات فعلية — بعد التفعيل.
+
+    يُستدعى بعد model.gradient_checkpointing_enable(gradient_checkpointing_kwargs=…)
+    لا قبله (التفعيل ينسخ السمة في كل طبقة فيطمس أي لف سابق). كل نداء فعلي
+    لدالة الاختصار في أي طبقة يزيد counter["checkpoint_calls"] ثم يفوّض إلى
+    الدالة الأصلية كما هي (النتيجة والسلوك بلا مساس). إعادة الاستدعاء لا تلفّ
+    مرتين (علامة GC_PROBE_MARK على الغلاف). يعيد تقريرًا قابلًا للتوثيق:
+    عدد الوحدات الملفوفة، والطبقات القادرة بلا سمة (تفعيل ناقص — 0 بعد تفعيل
+    سليم)، والعدد الإجمالي للطبقات القادرة."""
+    wrapped, capable_without_func, capable = 0, 0, 0
+    for m in model.modules():
+        if not hasattr(m, "gradient_checkpointing"):
+            continue            # ليست طبقة قادرة على checkpointing
+        capable += 1
+        fn = getattr(m, "_gradient_checkpointing_func", None)
+        if fn is None:
+            capable_without_func += 1
+            continue            # تفعيل ناقص: العلم دون دالة — لا نختلق دالة
+        if getattr(fn, GC_PROBE_MARK, False):
+            wrapped += 1        # ملفوف سابقًا (إعادة استدعاء) — لا لف مزدوج
+            continue
+
+        def _probe(function, *args, _fn=fn, **kwargs):
+            try:
+                counter["checkpoint_calls"] = int(counter.get("checkpoint_calls", 0)) + 1
+            except (KeyError, TypeError, ValueError):
+                counter["checkpoint_calls"] = 1
+            return _fn(function, *args, **kwargs)
+
+        setattr(_probe, GC_PROBE_MARK, True)
+        m._gradient_checkpointing_func = _probe
+        wrapped += 1
+    return {
+        "gc_probe_wrapped_layers": wrapped,
+        "gc_capable_layers": capable,
+        "gc_capable_without_func": capable_without_func,
+        "gc_probe_injection_complete": bool(
+            capable > 0 and capable_without_func == 0),
+    }
+
+
+# ---------------- ذاكرة GPU: تسلسل التحرير وميزانية الابن (دفعة 31 — مراجعة) ----------------
+# (مراجعة احتجاز الذاكرة في العملية الأم بعد train_phase — عائلة السلوك الموثقة
+# ‏accelerate#973 · transformers#21094 · #31479: تحرير الأسماء وgc.collect و
+# ‏empty_cache لا يكفيان لأن سياق CUDA وذاكرة cuBLAS المحتجزة لكل سياق تبقيان
+# للعملية الأم. العلاج القابل للاختبار دون GPU: (1) تنفيذ تسلسل التحرير الكامل
+# الموثق أدناه في النواة وتسجيل قياسه قبل/بعد؛ (2) احتساب ميزانية القياس البعدي
+# ‏(--max-gpu-gib) من الذاكرة الحرة «المقيسة» لا من قيمة ثابتة 13 — فلا يخطط
+# الابن فوق ما تركه الأب فيتعطل عند caching_allocator_warmup؛ (3) إن نقصت
+# الذاكرة الحرة عن الأرضية الملزمة ففشل مغلق بسبب مسرد قبل إطلاق الابن —
+# القرار المعماري النهائي (فصل المراحل لعمليات مستقلة) يبقى موثقًا للمالك.
+# العلاج المعماري الكامل يحتاج GPU لإثباته — هذه الدوال الصرفة تحرس المنطق.)
+
+GPU_RELEASE_SEQUENCE = (
+    {"step": "del_refs", "api": "del model, optimizer + gc.collect() ×2",
+     "why": "موت كل مراجع الإطار المحلية (نمط دفعة 27 — تغليف train_phase)"},
+    {"step": "sync", "api": "torch.cuda.synchronize()",
+     "why": "إنهاء أي عمل غير متزامن قبل تحرير المخازن"},
+    {"step": "cublas_workspaces", "api": "torch._C._cuda_clearCublasWorkspaces()",
+     "why": "مساحات عمل cuBLAS تُحتجز لكل سياق CUDA ولا يفرغها empty_cache"},
+    {"step": "empty_cache", "api": "torch.cuda.empty_cache()",
+     "why": "إرجاع الكتل المخزنة غير المستخدمة من موزّع التخزين المؤقت"},
+    {"step": "ipc_collect", "api": "torch.cuda.ipc_collect()",
+     "why": "تحرير أحداث IPC المتبقية (عائلة accelerate#973)"},
+)
+
+
+def gpu_release_sequence():
+    """تسلسل تحرير ذاكرة GPU الملزم بعد التدريب (بيانات مرتبة — المصدر الواحد
+    للنواة وللاختبار المحلي: أي خطوة ناقصة في النواة يكشفها الفحص الساكن)."""
+    return [dict(s) for s in GPU_RELEASE_SEQUENCE]
+
+
+def child_gpu_budget(free_gb_per_gpu, default_cap_gib=13.0,
+                     floor_gib=8.0, margin_gib=0.5):
+    """ميزانية القياس البعدي (--max-gpu-gib) من الذاكرة الحرة المقيسة.
+
+    القاعدة: ميزانية الابن = الحرة الفعلية − هامش أمان، بسقف 13GiB (سلوك
+    دفعة 27 الافتراضي) وبأرضية ملزمة floor_gib — الأرضية أقل تقدير لتحميل
+    أساس NF4 32B على T4×2 مع تنشيطات القياس (القياس القبلي الفعلي ذروته
+    ~11.7GiB/GPU). النقص عن الأرضية = فشل مغلق بسبب مسرد (الأب محتجز أكثر
+    مما يحتمل الابن — القرار المعماري للمالك) لا محاولة محكومة بالفشل."""
+    if not free_gb_per_gpu:
+        return None, "لا قياس ذاكرة حرة — لا ميزانية (فشل مغلق)"
+    free = min(free_gb_per_gpu.values()) if isinstance(free_gb_per_gpu, dict) \
+        else min(free_gb_per_gpu)
+    if free is None or free <= 0:
+        return None, "قياس ذاكرة غير صالح — لا ميزانية (فشل مغلق)"
+    budget = min(default_cap_gib, free - margin_gib)
+    if budget < floor_gib:
+        return None, (
+            f"الذاكرة الحرة بعد تحرير مرحلة التدريب ({free:.2f}GiB أدنى GPU) "
+            f"دون الأرضية الملزمة {floor_gib}GiB — العملية الأم ما زالت تحتجز "
+            "ذاكرة يمنع القياس البعدي (عائلة accelerate#973/transformers#21094) — "
+            "فشل مغلق قبل إطلاق الابن")
+    return round(budget, 2), None
+
+
+# ---------------- الوتيرة وسقف VRAM: قابلية محسوبة قبل أي تشغيل (دفعة 31) ----------------
+# (مراجعة معيار (أ) §9-7 ومدى الخطوات §9-5: الوتيرة المقيسة في التشغيل 4 كانت
+# ‏117 خطوة محسّن في 75 دقيقة (≈33.6 توكن/ث ل151,378 توكنًا) — مدى 500–1000
+# خطوة يتطلب بالوتيرة نفسها 5.3–10.7 ساعات تدريب متصل داخل جلسة سقفها 5 ساعات
+# وحصة 30 GPU-سا — الحساب أدناه قابل للتنفيذ محليًا من سجل التدريب الخام قبل
+# أي تشغيل جديد، فلا يُلتزم قرار «إعادة واحدة» ب§9-8 إلا بأرقام مسبقة.)
+
+def throughput_feasibility(tokens_per_s, target_steps, tokens_per_step=None,
+                           grad_accum=1, micro_bs=1, ctx=None,
+                           train_time_cap_min=None, session_cap_min=None):
+    """إسقاط قابلية عدد الخطوات من الوتيرة المقيسة (حساب صرف — لا تقديرات).
+
+    tokens_per_step المقيس (tokens_seen ÷ opt_steps_done من سجل التدريب الخام)
+    هو الأساس الأدق: التسلسلات متغيرة الطول فمتوسطها الفعلي هو ما حدث في
+    التشغيل. غيابه مع تمرير grad_accum/micro_bs/ctx يعطي «الحد الأعلى
+    النظري» (كل تسلسلة بطول السياق كاملًا) ويوثق ذلك صراحة — لا يُخلط
+    المقيس بالنظري أبدًا. est_min = target_steps × tokens_per_step ÷
+    tokens_per_s ÷ 60، والخطوات القصوى داخل السقوف = السقف × الوتيرة ÷
+    tokens_per_step. الوتيرة غير المقيسة (None/≤0) = لا قابلية معلنة."""
+    tps = float(tokens_per_s) if tokens_per_s else 0.0
+    if tps <= 0:
+        return {"feasible": None, "reason": "لا وتيرة مقيسة — لا إسقاط قابلًا",
+                "est_minutes": None, "max_steps": None}
+    if tokens_per_step is None:
+        if ctx and grad_accum and micro_bs:
+            tokens_per_step = grad_accum * micro_bs * ctx
+            basis = "theoretical_upper_bound"
+        else:
+            return {"feasible": None, "est_minutes": None, "max_steps": None,
+                    "reason": "لا توكنات لكل خطوة (مقيسة ولا نظرية) — لا إسقاط"}
+    else:
+        basis = "measured"
+    tps_step = float(tokens_per_step)
+    if tps_step <= 0:
+        return {"feasible": None, "est_minutes": None, "max_steps": None,
+                "reason": "توكنات لكل خطوة غير صالحة — لا إسقاط"}
+    est_tokens = target_steps * tps_step
+    est_min = est_tokens / tps / 60.0
+    caps = [c for c in (train_time_cap_min, session_cap_min) if c]
+    max_steps = None
+    if caps:
+        cap = min(caps)
+        max_steps = int((cap * 60.0 * tps) / tps_step)
+    out = {
+        "est_minutes": round(est_min, 1),
+        "est_hours": round(est_min / 60.0, 2),
+        "tokens_per_s_used": tps,
+        "tokens_per_step": round(tps_step, 1),
+        "tokens_per_step_basis": basis,
+        "est_tokens": est_tokens,
+        "max_steps_within_caps": max_steps,
+    }
+    verdicts = []
+    if train_time_cap_min is not None:
+        verdicts.append(("train_time_cap", est_min <= train_time_cap_min))
+    if session_cap_min is not None:
+        verdicts.append(("session_cap", est_min <= session_cap_min))
+    if verdicts:
+        out["feasible"] = all(v for _, v in verdicts)
+        out["against_caps"] = {k: v for k, v in verdicts}
+    else:
+        out["feasible"] = None
+        out["reason"] = "لا سقوف مُمررة — تقدير فقط بلا حكم"
+    return out
+
+
+def vram_cap_assessment(vram_peak_per_gpu_gb, cap_gb=14.0):
+    """تقييم معيار (أ) §9-7 من الذروة المقيسة لكل GPU (صرف — يعاد استخدام
+    منطق evaluate_criteria نفسه لكن بتقرير موسوع للاستخدام المحلي قبل أي
+    تشغيل: الذروة/السقف/الهامش موجبًا أو سالبًا)."""
+    if not vram_peak_per_gpu_gb:
+        return {"pass": None, "reason": "لا ذروة مقيسة — لا حكم"}
+    peak = max(vram_peak_per_gpu_gb)
+    return {
+        "peak_gb": peak, "cap_gb": cap_gb,
+        "margin_gb": round(cap_gb - peak, 2),
+        "pass": peak <= cap_gb,
+    }
+
+
 # ------------------ بطاقة المحول: base_model بمعرف صالح (دفعة 28 — تحقق مغلق)
 # (خطأ الرفع الفعلي في التشغيل 47544601370 كان «base_model.0 with value
 # /tmp/jais32b-local» — أي أن البطاقة تحمل قيمة/قائمة غير صالحة ورفضتها

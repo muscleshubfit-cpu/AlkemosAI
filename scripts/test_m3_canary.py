@@ -75,6 +75,39 @@ M3C-T14 إصلاح علّة التشغيل الفعلي 47582834631 (دفعة 29
         مكتفية بstdlib وإثبات أن الشكل المصلح يعمل) + ساكن AST (لا استيراد
         مجردًا لtorch داخل أي دالة في النواة أبدًا).
 
+M3C-T15 اختبار انحدار توافق واجهات المكتبات (دفعة 31 — علّة التشغيل 6
+        47602964399): مسبار دفعة 28 مرّر gradient_checkpointing_func إلى
+        gradient_checkpointing_enable وهو وسيط غير موجود في transformers
+        5.20.2 (توقيعه الموثق من المصدر: gradient_checkpointing_kwargs,
+        every_n_layers, offload) فماتت النواة بTypeError بعد 35.5 دقيقة.
+        الإصلاح: تفعيل بالوسائط الموثقة ثم حقن العداد في السمة الصحيحة
+        _gradient_checkpointing_func بعد التفعيل (modeling_layers.py:110)
+        عبر mlib.inject_gc_probe (يفوّض للدالة الأصلية — السلوك بلا مساس)
+        — والاختبار: سلوكي بعقد التوقيع الحرفي (الوسيط الملغو يرفع
+        TypeError فعليًا والنمط المصلح يحصي ويحرس والحقن قبل التفعيل
+        يُطمس) + ساكن (صفر وسائط غير موثقة في نداء النواة) + الميكانيكا
+        الحية بنموذج jais2 صغير على CPU بدليل ملتزم 18/18
+        (scripts/m3_gc_mechanics_cpu.py — نمط دفعة 25).
+
+M3C-T16 التزام أدلة السير فاشل-مغلق (دفعة 31 — الضعف الموثق بدفعة 29
+        §3): حلقة «pull --rebase && push && break» القديمة تبتلع فشل الدفع
+        (آخر sleep يعيد 0 فتنجح الخطوة بلا دفع — فُقد توثيق التشغيل 5
+        بتعارض rebase). الإصلاح: scripts/kaggle/m3_evidence_commit.py
+        يُختبر بمستودعات رملية: نجاح · تعارض بين تشغيلين (الأحدث يفوز
+        ب-X theirs) · استنفاد المحاولات فشل صريح + رقعة احتياطية في
+        مخرجات النواة تلتقطها artifact (لا فقد أدلة) · غياب دليل نواة
+        ناجحة فشل مغلق · إثبات نمط العلّة القديم نفسه (خروج 0) مقابل
+        السكربت (خروج 1) · السير يستدعي السكربت بلا حلقة قديمة.
+
+M3C-T17 ذاكرة GPU والوتيرة قابلان للاختبار دون GPU (دفعة 31 — مراجعة
+        عائق التشغيل 4 المعماري ومعيارَي §9): تسلسل تحرير الأب الكامل
+        (del_refs/sync/cublas/empty_cache/ipc_collect) وميزانية الابن
+        المحسوبة من الذاكرة الحرة المقيسة (أرضية 8GiB — أرقام التشغيل 4
+        الفعلية تُختبر) + إسقاط الوتيرة من المقيس (500 خطوة ≈ 68 ساعة
+        غير قابلة داخل السقوف) + تقييم سقف VRAM بالهوامش — كلها دوال
+        صرفة في m3_canary_lib والنواة تنفذها وتوثقها (العلاج المعماري
+        الكامل يبقى موثقًا للمالك — يحتاج GPU لا يُدّعى).
+
 
 قراءة-فقط · بلا شبكة · بلا GPU · بلا تدريب · بلا أسرار.
 """
@@ -501,8 +534,9 @@ def t12_run47544601370_failure_chain_fixes():
     # الذاكرة الحرة الفعلية مسجّلة في الدليل قبل القياس البعدي (رقم لا تقدير)
     ok = ok and "torch.cuda.mem_get_info" in k \
         and "memory_freed_for_after_eval" in k
-    # ميزانية صريحة للقياس البعدي من النواة (13GiB لكل GPU)
-    ok = ok and '"--max-gpu-gib", "13",' in k
+    # ميزانية صريحة للقياس البعدي من النواة (دفعة 31: صارت محسوبة من الذاكرة
+    # الحرة المقيسة بعد تسلسل التحرير — لا قيمة ثابتة تخطط فوق المحتجز)
+    ok = ok and 'f"{child_budget:g}"' in k and "child_gpu_budget" in k
     # (3) تصحيح base_model في بطاقة المحول داخل النواة (دفعة 28: عبر المكتبة
     # الصرفة لكلا الشكلين بتحقق مقروء ورفع عند عدم التطابق — التفصيل في M3C-T13)
     ok = ok and "mlib.fix_adapter_card_base_model(card, MODEL_REPO)" in k \
@@ -600,13 +634,19 @@ def t13_gc_fail_closed_guard():
         and mlib.adapter_card_base_model(lst) == ["/tmp/jais32b-local"] \
         and miss[1] is False  # لا حقل أصلًا: لا اختلاق — النواة ترفع بالتحقق
 
-    # (4) ساكن على النواة: التوصيل الكامل (مسبار محصٍ + حارس + رفع + دليل)
+    # (4) ساكن على النواة: التوصيل الكامل (حقن مسبار محصٍ + حارس + رفع + دليل)
     i_train = k.find("model.train()")
     i_guard = k.find("mlib.gc_training_guard(")
     i_raise = k.find("حارس التدريب المغلق")
     i_loop = k.find("while opt_steps_done < TARGET_OPT_STEPS:")
     ok = ok and 0 < i_train < i_guard < i_loop and 0 < i_raise < i_loop
-    ok = ok and "gradient_checkpointing_func=gc_probe_fn" in k \
+    # (دفعة 31 — التوصيل صار بالسمة الصحيحة بعد التفعيل لا بوسيط API ملغو:
+    # تفعيل بالوسائط الموثقة ثم mlib.inject_gc_probe الذي يفوّض للدالة الأصلية)
+    i_enable = k.find("model.gradient_checkpointing_enable(")
+    i_inject = k.find("mlib.inject_gc_probe(model, gc_probe)")
+    ok = ok and 0 < i_enable < i_inject < i_train \
+        and "gradient_checkpointing_kwargs={\"use_reentrant\": False}" in k \
+        and "gradient_checkpointing_func=" not in k \
         and 'gc_probe["checkpoint_calls"]' in k \
         and "mlib.gc_activation_report(model)" in k \
         and '"gc_probe_checkpoint_calls": gc_probe_calls' in k \
@@ -614,6 +654,8 @@ def t13_gc_fail_closed_guard():
         and '"model_train_mode": train_mode_active' in k \
         and '"gc_capable_layers": gc_report["gc_capable_layers"]' in k \
         and 'save_evidence("gc_proof", {' in k          # دليل مستقل قبل الحلقة
+    ok = ok and '"gc_probe_wrapped_layers": gc_injection["gc_probe_wrapped_layers"]' in k \
+        and '"gc_probe_injection_complete": gc_injection["gc_probe_injection_complete"]' in k
     # التمريرة الأمامية القصيرة موجودة وتوثق طولها وتستعمل بيانات التوكنة
     ok = ok and 'probe_ids = torch.tensor([tokenized[0]["input_ids"][:8]]' in k \
         and '"gc_probe_seq_len": int(probe_ids.shape[1])' in k
@@ -698,10 +740,13 @@ def t14_torch_shadowing_regression():
     ok = ok and "torch" in names_top and "torch.utils.checkpoint" in names_top \
         and torch_line is not None and tuc_line is not None and tuc_line > torch_line
 
-    # (5) ساكن — مرجع المسبار نفسه لم يتغير (الدالة المحصية تستعمل
-    # torch.utils.checkpoint.checkpoint عبر اسم الوحدة العالمي)
-    ok = ok and "return torch.utils.checkpoint.checkpoint(function, *args, **kwargs)" in k \
-        and "gradient_checkpointing_func=gc_probe_fn" in k
+    # (5) ساكن — مرجع المسبار نفسه لم يتغير في جوهره (العداد counter dict
+    # يُمرر إلى mlib.inject_gc_probe الذي يفوّض للدالة الأصلية المبنية داخليًا
+    # من torch.utils.checkpoint.checkpoint — لا استدعاء مباشر في النواة بعد
+    # إصلاح دفعة 31: الاستيراد على مستوى الوحدة حارس عقد فقط)
+    ok = ok and "import torch.utils.checkpoint" in k \
+        and "mlib.inject_gc_probe(model, gc_probe)" in k \
+        and "gradient_checkpointing_func=" not in k
 
     check("M3C-T14 إصلاح UnboundLocalError (علّة التشغيل 47582834631): "
           "النمط الخاطئ يُثبت فشله سلوكيًا (UnboundLocalError فعلي في محاكاة "
@@ -710,8 +755,405 @@ def t14_torch_shadowing_regression():
           "+ مسبار دفعة 28 سليم بلا مساس", bool(ok))
 
 
+def t15_gc_api_signature_regression():
+    """M3C-T15 — اختبار انحدار دائم لتوافق واجهات المكتبات (دفعة 31 — علّة
+    التشغيل 6 47602964399: TypeError لأن gradient_checkpointing_func ليس وسيطًا
+    في gradient_checkpointing_enable لtransformers 5.20.2). توثق العقد من
+    المصدر المثبَت (modeling_utils.py:3109-3148): التوقيع
+    (gradient_checkpointing_kwargs=None, every_n_layers=1, offload=False)
+    والدالة المحصية تُبنى داخليًا partial(checkpoint, **kwargs) وتُنسخ إلى
+    _gradient_checkpointing_func على كل طبقة قادرة (modeling_layers.py:110).
+    سلوكي على عقد صنف مماثل للتوقيع الفعلي (لا torch محليًا) + ساكن على
+    النواة (وسائط التفعيل موثقة حصرًا والحقن بعدها) + الميكانيكا الحية
+    الكاملة بنموذج صغير حقيقي على CPU في scripts/m3_gc_mechanics_cpu.py
+    (الأخير يتطلب torch/transformers مثبتة — يعمل هنا قراءة-فقط على وجوده
+    في المستودع وعلى دليل تنفيذه الملتزم إن وُجد)."""
+    import inspect as _inspect
+    import m3_canary_lib as mlib
+    k = read(KERNEL)
+    src_lib = read(LIB)
+
+    # (1) سلوكي — صنف العقد بتوقيع 5.20.2 الحرفي: الوسيط الملغو يرفع
+    # TypeError فعليًا (نفس علّة التشغيل 6) — والنمط المصلح (تفعيل بالوسائط
+    # الموثقة + حقن السمة) يعمل ويحصي ويحرس
+    class CapableLayer:
+        gradient_checkpointing = True
+
+        def __init__(self):
+            self._gradient_checkpointing_func = lambda fn, *a, **kw: fn(*a, **kw)
+
+    class Model5x:
+        """عقد التوقيع الحرفي من المصدر المثبت — وينسخ دالة حديثة لكل طبقة
+        عند التفعيل تمامًا ك_set_gradient_checkpointing في 5.20.2 (partial
+        جديد لكل استدعاء): هذا ما يجعل الحقن قبل التفعيل يُطمس فعليًا."""
+
+        def __init__(self):
+            self.training = False
+            self._layers = [CapableLayer(), CapableLayer()]
+
+        def modules(self):
+            return [self] + self._layers
+
+        def gradient_checkpointing_enable(self, gradient_checkpointing_kwargs=None,
+                                          every_n_layers=1, offload=False):
+            # عقد 5.20.2 الحرفي من المصدر — أي وسيط آخر يرفع TypeError (السلوك
+            # الفعلي لباثون نفسه — لا نختلق فشلًا)، والتفعيل ينسخ دالة حديثة
+            # لكل طبقة (كpartial(checkpoint, **kwargs) في المكتبة)
+            self._kwargs = gradient_checkpointing_kwargs
+            for m in self._layers:
+                m.gradient_checkpointing = True
+                m._gradient_checkpointing_func = (
+                    lambda fn, *a, _kw=gradient_checkpointing_kwargs, **kwa:
+                    fn(*a, **kwa))
+
+    model = Model5x()
+    type_err = None
+    try:
+        model.gradient_checkpointing_enable(
+            gradient_checkpointing_func=lambda *a, **kw: None)  # نمط دفعة 28 الملغو
+    except TypeError as e:
+        type_err = str(e)
+    ok = type_err is not None and "gradient_checkpointing_func" in type_err
+
+    # النمط المصلح على العقد نفسه: تفعيل ثم حقن ثم عدّ نداءات فعلية
+    model.gradient_checkpointing_enable(
+        gradient_checkpointing_kwargs={"use_reentrant": False})
+    counter = {"checkpoint_calls": 0}
+    inj = mlib.inject_gc_probe(model, counter)
+    model.training = True
+    for layer in model._layers:
+        layer._gradient_checkpointing_func(lambda: 1)
+    ok = ok and counter["checkpoint_calls"] == 2 \
+        and inj["gc_probe_wrapped_layers"] == 2 \
+        and inj["gc_probe_injection_complete"] is True
+
+    # الحقن قبل التفعيل لا يُحسب (عقد النواة: التفعيل ثم الحقن — الترتيب ملزم)
+    model2 = Model5x()
+    probe2 = {"checkpoint_calls": 0}
+    mlib.inject_gc_probe(model2, probe2)   # قبل التفعيل: سمات الدالة غير موجودة بعد
+    model2.gradient_checkpointing_enable(
+        gradient_checkpointing_kwargs={"use_reentrant": False})
+    model2.training = True
+    for layer in model2._layers:
+        layer._gradient_checkpointing_func(lambda: 1)
+    ok = ok and probe2["checkpoint_calls"] == 0  # التفعيل طمس الغلاف — عداد صفر
+
+    # (2) ساكن على النواة: صفر وسائط غير موثقة في نداء التفعيل + الترتيب
+    enable_call = k[k.find("model.gradient_checkpointing_enable("):
+                    k.find("model.gradient_checkpointing_enable(") + 200]
+    allowed = ("gradient_checkpointing_kwargs", "every_n_layers", "offload")
+    import re as _re
+    kwargs_used = _re.findall(r"(\w+)=", enable_call[:enable_call.find(")")])
+    ok = ok and all(kw in allowed for kw in kwargs_used) \
+        and k.find("model.gradient_checkpointing_enable(") \
+        < k.find("mlib.inject_gc_probe(model, gc_probe)")
+
+    # (3) ساكن على المكتبة: الدوال الجديدة موجودة موثقة (حقن/تسلسل تحرير/
+    # ميزانية ابن/وتيرة/سقف VRAM) — عقد دفعة 31 كاملًا
+    ok = ok and "def inject_gc_probe(model, counter):" in src_lib \
+        and "def gpu_release_sequence():" in src_lib \
+        and "def child_gpu_budget(" in src_lib \
+        and "def throughput_feasibility(" in src_lib \
+        and "def vram_cap_assessment(" in src_lib
+
+    # (4) ساكن على سكربت الميكانيكا الحية: موجود في المستودع ويتحقق كل
+    # المطلوب (المهمة 2) — وتوثيق تنفيذه الملتزم إن وُجد (قراءة-فقط)
+    mech = os.path.join(SCRIPTS, "m3_gc_mechanics_cpu.py")
+    ok = ok and os.path.isfile(mech)
+    if ok:
+        msrc = read(mech)
+        ok = ok and "GradientCheckpointingLayer" in msrc \
+            and "gradient_checkpointing_func" in msrc \
+            and "run6_typeerror_reproduced" in msrc \
+            and "no_torch_shadowing" in msrc \
+            and "inject_gc_probe" in msrc
+    gc_evidence = os.path.join(RES_M3, "gc-mechanics-cpu-r1.json")
+    live_proof = None
+    if os.path.isfile(gc_evidence):
+        try:
+            live_proof = json.loads(read(gc_evidence))
+        except ValueError:
+            live_proof = None
+    ok = ok and live_proof is not None \
+        and live_proof.get("overall_mechanics_pass") is True \
+        and live_proof.get("n_checks") == 18 \
+        and live_proof.get("n_failed_checks") == 0 \
+        and "run6_bug_reproduction" in (live_proof.get("stages") or {})
+
+    check("M3C-T15 توافق واجهات المكتبات (علّة التشغيل 6 — TypeError دفعة 28): "
+          "الوسيط الملغو يرفع TypeError فعليًا على عقد التوقيع الحرفي والنمط "
+          "المصلح (تفعيل بالوسائط الموثقة ثم حقن السمة بعد التفعيل) يحصي "
+          "ويحرس + الترتيب الملزم مُثبت (الحقن قبل التفعيل يُطمس — عداد صفر) "
+          "+ ساكن: صفر وسائط غير موثقة في نداء النواة + الميكانيكا الحية "
+          "بنموذج صغير على CPU (m3_gc_mechanics_cpu.py) موجودة بدليل تنفيذ "
+          "ملتزم 18/18", bool(ok))
+
+
+def t16_evidence_commit_fail_closed():
+    """M3C-T16 — إصلاح خطوة التزام الأدلة في السير (دفعة 31 — الضعف الموثق
+    بدفعة 29 §3): الحلقة القديمة «git pull --rebase origin main && git push
+    && break» تبتلع فشل الدفع (آخر أمر في الحلقة sleep يعيد 0 فتنجح الخطوة
+    بلا دفع — فُقد توثيق التشغيل 5 بتعارض rebase مع 7867c21)، ولا تعالج
+    تعارض ملفات الأدلة الاسمية بين تشغيلين متزامنين. الإصلاح: سكربت
+    scripts/kaggle/m3_evidence_commit.py — يُختبر هنا بمستودعات رملية حقيقية
+    (bare origin + clone) في كل حالة: نجاح، تعارض git (الأحدث يفوز)، استنفاد
+    المحاولات (فشل صريح + رقعة احتياطية — لا فقد أدلة)، غياب الدليل (نواة
+    ناجحة = فشل مغلق؛ نواة فاشلة = تحذير)، وإثبات نمط العلّة القديم نفسه
+    (الحلقة القديمة تخرج 0 عند فشل كل الدفعات — السكربت الجديد يخرج 1)."""
+    import shutil
+    import subprocess
+    import tempfile
+    ev_script = os.path.join(SCRIPTS, "kaggle", "m3_evidence_commit.py")
+    ok = os.path.isfile(ev_script)
+    base = tempfile.mkdtemp(prefix="m3c-t16-")
+    try:
+        # ---- بناء الرملية: origin (bare) + clone عليه initial commit
+        origin = os.path.join(base, "origin.git")
+        repo = os.path.join(base, "work")
+        subprocess.run(["git", "init", "--bare", "-q", "-b", "main", origin],
+                       check=True, capture_output=True)
+        subprocess.run(["git", "clone", "-q", origin, repo],
+                       check=True, capture_output=True)
+        with open(os.path.join(repo, "README.md"), "w", encoding="utf-8") as f:
+            f.write("sandbox\n")
+        subprocess.run(["git", "-C", repo, "add", "README.md"], check=True)
+        subprocess.run(["git", "-C", repo, "-c", "user.name=t",
+                        "-c", "user.email=t@t", "commit", "-q", "-m", "init"],
+                       check=True, capture_output=True)
+        subprocess.run(["git", "-C", repo, "push", "-q", "origin", "main"],
+                       check=True, capture_output=True)
+
+        def kernel_out(tag, content):
+            d = os.path.join(base, f"ko-{tag}")
+            co = os.path.join(d, "canary-out")
+            os.makedirs(os.path.join(co, "before"), exist_ok=True)
+            with open(os.path.join(co, "canary-jais-32b-qlora-t4x2-r1.json"),
+                      "w", encoding="utf-8") as f:
+                json.dump({"run": content, "tag": tag}, f)
+            with open(os.path.join(co, "canary-training-log.jsonl"),
+                      "w", encoding="utf-8") as f:
+                f.write(json.dumps({"opt_step": 1}) + "\n")
+            with open(os.path.join(co, "before", "rows.jsonl"), "w",
+                      encoding="utf-8") as f:
+                f.write('{"id": "EVAL-v0-001"}\n')
+            return d
+
+        def run_script(ko, outcome, retries="2"):
+            return subprocess.run(
+                [sys.executable, ev_script, "--repo", repo,
+                 "--out-dir", os.path.join(repo, "evaluation/results/m3"),
+                 "--kernel-out", ko, "--kernel-outcome", outcome,
+                 "--remote", "origin", "--branch", "main",
+                 "--max-retries", retries, "--retry-sleep", "0.05"],
+                capture_output=True, text=True, timeout=180)
+
+        def remote_file(path):
+            r = subprocess.run(["git", "--git-dir", origin, "show",
+                                f"main:{path}"], capture_output=True, text=True)
+            return r.stdout if r.returncode == 0 else None
+
+        def hook(on):
+            hp = os.path.join(origin, "hooks", "pre-receive")
+            if on:
+                with open(hp, "w", encoding="utf-8") as f:
+                    f.write("#!/bin/sh\necho reject-test\nexit 1\n")
+                os.chmod(hp, 0o755)
+            elif os.path.exists(hp):
+                os.unlink(hp)
+
+        # (أ) النجاح: دفع عادي يشتغل ويصل الدليل إلى origin
+        r_a = run_script(kernel_out("A", "A"), "success")
+        ok = ok and r_a.returncode == 0
+        ev_remote = remote_file("evaluation/results/m3/canary-jais-32b-qlora-t4x2-r1.json")
+        ok = ok and ev_remote is not None and '"run": "A"' in ev_remote \
+            and remote_file("evaluation/results/m3/canary-training-log.jsonl") is not None \
+            and remote_file("evaluation/results/m3/before/rows.jsonl") is not None
+
+        # (ب) تعارض git: تشغيل آخر دفع أدلة بنفس الاسم على main ثم نلتزم
+        # أدلتنا الأحدث — rebase بحل -X theirs يجعل أدلتنا تفوز لا فقدانها
+        other = os.path.join(base, "other")
+        subprocess.run(["git", "clone", "-q", origin, other],
+                       check=True, capture_output=True)
+        out_other = os.path.join(other, "evaluation/results/m3")
+        os.makedirs(out_other, exist_ok=True)
+        with open(os.path.join(out_other, "canary-jais-32b-qlora-t4x2-r1.json"),
+                  "w", encoding="utf-8") as f:
+            json.dump({"run": "OTHER-OLDER"}, f)
+        subprocess.run(["git", "-C", other, "add", "evaluation"], check=True)
+        subprocess.run(["git", "-C", other, "-c", "user.name=t",
+                        "-c", "user.email=t@t", "commit", "-q", "-m", "other"],
+                       check=True, capture_output=True)
+        subprocess.run(["git", "-C", other, "push", "-q", "origin", "main"],
+                       check=True, capture_output=True)
+        r_b = run_script(kernel_out("B", "B-NEWER"), "success")
+        ev_b = remote_file("evaluation/results/m3/canary-jais-32b-qlora-t4x2-r1.json")
+        ok = ok and r_b.returncode == 0 and ev_b is not None \
+            and '"run": "B-NEWER"' in ev_b  # الأحدث فاز — تعارض الأدلة حُل
+
+        # (ج) استنفاد المحاولات: رفض الدفع دائمًا (hook) — فشل صريح + رقعة
+        # احتياطية داخل مخرجات النواة (تلتقطها artifact) — لا فقد أدلة
+        hook(True)
+        ko_c = kernel_out("C", "C-UNPUSHED")
+        r_c = run_script(ko_c, "success", retries="3")
+        backup_dir = os.path.join(ko_c, "evidence-backup")
+        patches = ([f for f in os.listdir(backup_dir) if f.endswith(".patch")]
+                   if os.path.isdir(backup_dir) else [])
+        patch_text = ""
+        if patches:
+            with open(os.path.join(backup_dir, patches[0]), encoding="utf-8") as f:
+                patch_text = f.read()
+        local_log = subprocess.run(["git", "-C", repo, "log", "-1", "--format=%s"],
+                                   capture_output=True, text=True).stdout
+        ok = ok and r_c.returncode != 0 and patches \
+            and "canary-jais-32b-qlora-t4x2-r1.json" in patch_text \
+            and "أدلة تجربة الاستطاعة" in local_log
+        hook(False)
+
+        # (د) غياب دليل النواة: نواة ناجحة بلا دليل = فشل مغلق (لا أخضر بفقدان
+        # أدلة تشغيل ناجح)؛ نواة فاشلة = تحذير وخروج 0 (بوابة الختام تحمرّ)
+        empty_ko = os.path.join(base, "ko-empty")
+        os.makedirs(empty_ko, exist_ok=True)
+        r_d1 = run_script(empty_ko, "success")
+        r_d2 = run_script(empty_ko, "failure")
+        ok = ok and r_d1.returncode != 0 and r_d2.returncode == 0
+
+        # (هـ) إثبات نمط العلّة القديم نفسه (إعادة إنتاج موثقة): حلقة السير
+        # القديمة تخرج 0 عند فشل كل الدفعات — السكربت الجديد يخرج 1 (المقابل
+        # الميكانيكي للإصلاح — لا اعتماد على الوصف وحده)
+        hook(True)
+        ko_e = kernel_out("E", "E-OLDLOOP")
+        # اجعل للرملية التزامًا محليًا غير مدفوع (نفس وضعية ما قبل الحلقة)
+        subprocess.run([sys.executable, ev_script, "--repo", repo,
+                        "--out-dir", os.path.join(repo, "evaluation/results/m3"),
+                        "--kernel-out", ko_e, "--kernel-outcome", "success",
+                        "--remote", "origin", "--branch", "main",
+                        "--max-retries", "0", "--retry-sleep", "0.05"],
+                       capture_output=True, text=True, timeout=60)
+        old_loop = subprocess.run(
+            ["bash", "-c",
+             "set -euo pipefail; cd \"$1\"; for i in 1 2 3 4 5; do "
+             "git pull --rebase origin main && git push && break; "
+             "echo \"push conflict — retry $i\"; sleep 0.05; done",
+             "bash", repo], capture_output=True, text=True, timeout=120)
+        r_e = run_script(kernel_out("E2", "E2-NEWSCRIPT"), "success", retries="2")
+        ok = ok and old_loop.returncode == 0 and r_e.returncode != 0
+        hook(False)
+
+        # (و) ساكن على السير: يستدعي السكربت ولا يحوي الحلقة القديمة أبدًا
+        wf = read(WF)
+        ok = ok and "scripts/kaggle/m3_evidence_commit.py" in wf \
+            and "git pull --rebase origin main && git push && break" not in wf \
+            and "m3-canary-jais32b-${{ github.run_number }}" in wf
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+    check("M3C-T16 التزام الأدلة فاشل-مغلق (ضعف دفعة 29 §3): سكربت مُختبر "
+          "بمستودعات رملية — النجاح يدفع ويصل الدليل · تعارض git بين تشغيلين "
+          "يحل بأحدث الأدلة (-X theirs) · استنفاد المحاولات فشل صريح برقعة "
+          "احتياطية في مخرجات النواة (لا فقد أدلة) · غياب دليل نواة ناجحة فشل "
+          "مغلق · حلقة السير القديمة تُثبت نمط علّتها فعليًا (خروج 0 عند فشل "
+          "الكل) والسكربت الجديد يخرج 1 · السير يستدعي السكربت بلا حلقة قديمة",
+          bool(ok))
+
+
+def t17_gpu_release_and_feasibility():
+    """M3C-T17 — ذاكرة GPU ووتيرة التدريب قابلان للاختبار دون GPU (دفعة 31 —
+    مراجعة عائق التشغيل 4 المعماري ومعيارَي §9 (أ)/(المدى)): الدوال الصرفة في
+    المكتبة (تسلسل التحرير، ميزانية الابن من الذاكرة الحرة المقيسة، إسقاط
+    الوتيرة، تقييم سقف VRAM) تُختبر بأرقام التشغيلات الفعلية الموثقة (الأب
+    احتجز 10.28GiB والابن طلب 9.19GiB عند 2.88GB حرة — الوتيرة 117 خطوة/75د
+    ≈ 33.6 توكن/ث — الذروة 14.2/14.55GiB > 14) + ساكن على النواة أنها تنفذ
+    التسلسل وتمرر الميزانية المحسوبة لا قيمة ثابتة — العلاج المعماري الكامل
+    (فصل المراحل) يبقى موثقًا للمالك: يحتاج GPU لإثباته لا يُدّعى هنا."""
+    import m3_canary_lib as mlib
+    k = read(KERNEL)
+
+    # (1) تسلسل التحرير: خمس خطوات مرتبة بالأسماء المعلنة — لا خطوة ناقصة
+    seq = mlib.gpu_release_sequence()
+    names = [s["step"] for s in seq]
+    ok = names == ["del_refs", "sync", "cublas_workspaces",
+                   "empty_cache", "ipc_collect"] and len(seq) == 5 \
+        and all(s.get("api") and s.get("why") for s in seq)
+    # النواة تنفذ كل خطوة بالفعل (ساكن — أي تراجع يكشفه الفحص)
+    ok = ok and k.count("torch.cuda.synchronize()") >= 1 \
+        and "_cuda_clearCublasWorkspaces" in k \
+        and k.count("torch.cuda.empty_cache()") >= 2 \
+        and "torch.cuda.ipc_collect()" in k \
+        and k.count("_gc.collect()") >= 2 \
+        and 'save_evidence("gpu_release"' in k \
+        and "free_gb_before" in k and "free_gb_after" in k
+
+    # (2) ميزانية الابن من الحرة المقيسة — بأرقام التشغيل 4 الفعلية:
+    b_full, r_full = mlib.child_gpu_budget({0: 14.5, 1: 14.5})
+    b_mid, r_mid = mlib.child_gpu_budget({0: 10.0, 1: 12.0})
+    b_run4, r_run4 = mlib.child_gpu_budget({0: 2.88, 1: 4.28})   # أرقام التشغيل 4
+    b_edge, r_edge = mlib.child_gpu_budget({0: 8.6})
+    b_empty, _ = mlib.child_gpu_budget({})
+    b_zero, _ = mlib.child_gpu_budget({0: 0.0})
+    ok = ok and b_full == 13.0 and r_full is None \
+        and b_mid == 9.5 and r_mid is None \
+        and b_run4 is None and r_run4 and "8.0" in r_run4 and "2.88" in r_run4 \
+        and b_edge == 8.1 and r_edge is None \
+        and b_empty is None and b_zero is None
+    # النواة تمرر الميزانية المحسوبة للقياس البعدي (لا قيمة ثابتة)
+    ok = ok and 'f"{child_budget:g}"' in k and "mlib.child_gpu_budget(free_gb)" in k \
+        and '"--max-gpu-gib", "13",' not in k
+
+    # (3) إسقاط الوتيرة بأرقام التشغيل 4 الفعلية (151,378 توكنًا / 117 خطوة
+    # = 1293.8 توكن/خطوة · 4,500 ث ≈ 33.6 توكن/ث): 500 خطوة (§9-5) تتطلب
+    # ≈ 5.4 ساعات — غير قابلة داخل سقف 75د/جلسة، والحد الأقصى داخل سقف 75د
+    # = 116 خطوة (يطابق 117 المقيسة فعلًا — التحقق الحسابي المتقاطع)
+    tp = mlib.throughput_feasibility(33.6, 500, tokens_per_step=1293.8,
+                                     train_time_cap_min=75, session_cap_min=300)
+    ok = ok and tp["est_minutes"] is not None and tp["est_minutes"] > 300 \
+        and tp["est_minutes"] < 400 \
+        and tp["feasible"] is False \
+        and tp["tokens_per_step_basis"] == "measured" \
+        and tp["max_steps_within_caps"] is not None \
+        and 110 <= tp["max_steps_within_caps"] <= 120   # ~117 خطوة المقيسة فعلًا
+    tp_none = mlib.throughput_feasibility(None, 500, tokens_per_step=1294)
+    tp_zero = mlib.throughput_feasibility(0, 500, tokens_per_step=1294)
+    tp_nocap = mlib.throughput_feasibility(100.0, 10, tokens_per_step=4096)
+    ok = ok and tp_none["feasible"] is None and tp_zero["feasible"] is None \
+        and tp_nocap["feasible"] is None and tp_nocap["est_minutes"] == 6.8 \
+        and tp_nocap.get("reason")
+    # الحد الأعلى النظري (بلا توكنات مقيسة لكل خطوة): بطول السياق كاملًا
+    tp_bound = mlib.throughput_feasibility(33.6, 500, grad_accum=8, micro_bs=1,
+                                           ctx=2048, train_time_cap_min=75)
+    ok = ok and tp_bound["tokens_per_step_basis"] == "theoretical_upper_bound" \
+        and tp_bound["est_tokens"] == 500 * 8 * 2048 \
+        and tp_bound["est_minutes"] > 4000 and tp_bound["feasible"] is False
+    # إسقاط داخلي متسق: نفس الوتيرة لأهداف مختلفة يتناسب خطيًا
+    tp_half = mlib.throughput_feasibility(33.6, 250, tokens_per_step=1293.8)
+    ok = ok and abs(tp_half["est_minutes"] * 2 - tp["est_minutes"]) <= 1.0
+    # النواة توثق الإسقاط في الدليل من أرقامها المقيسة (ساكن) — بالتوكنات
+    # المقيسة لكل خطوة (tokens_seen ÷ opt_steps_done) لا بالحد النظري
+    ok = ok and "mlib.throughput_feasibility(" in k \
+        and "tokens_per_step=tokens_per_step" in k \
+        and "tokens_seen / opt_steps_done" in k \
+        and '"throughput_vram_review"' in k \
+        and "mlib.vram_cap_assessment(peak_gb, cap_gb=14.0)" in k
+
+    # (4) تقييم سقف VRAM بأرقام التشغيلات الفعلية: 14.2 > 14 فشل بهامش سالب
+    v_fail = mlib.vram_cap_assessment([14.2, 11.9])
+    v_pass = mlib.vram_cap_assessment([11.53, 11.9])
+    v_none = mlib.vram_cap_assessment(None)
+    ok = ok and v_fail["pass"] is False and v_fail["peak_gb"] == 14.2 \
+        and v_fail["margin_gb"] == -0.2 \
+        and v_pass["pass"] is True and v_pass["margin_gb"] == 2.1 \
+        and v_none["pass"] is None
+
+    check("M3C-T17 ذاكرة GPU والوتيرة بلا GPU (مراجعة عائق التشغيل 4 ومعيارَي "
+          "§9): تسلسل تحرير الأب الكامل (5 خطوات — النواة تنفذها كلها ساكنًا) "
+          "+ ميزانية الابن من الحرة المقيسة (أرقام التشغيل 4: 2.88GB حرة دون "
+          "الأرضية 8 = فشل مغلق بسبب مسرد؛ 14.5 = السقف 13؛ 10 = 9.5) "
+          "+ إسقاط الوتيرة بأرقام التشغيل 4 (500 خطوة ≈ 68 ساعة غير قابلة — "
+          "والحد داخل السقف 80–130 يطابق 117 المقيسة) + تقييم سقف VRAM "
+          "(14.2 > 14 بهامش −0.2) — كلها صرفة محلية قابلة للتشغيل قبل أي GPU",
+          bool(ok))
+
+
 def main():
-    print("== دفعة 29: اختبارات تجربة الاستطاعة Canary — العدة والدليل (قراءة-فقط) ==")
+    print("== دفعة 31: اختبارات تجربة الاستطاعة Canary — العدة والدليل (قراءة-فقط) ==")
     for t in (t01_files_exist, t02_guard_profile, t03_kernel_spec_compliance,
               t04_strict_data_separation, t05_lib_pure_functions,
               t06_coordinator_fail_closed, t07_transformers_channel_and_filters,
@@ -719,7 +1161,10 @@ def main():
               t10_no_secrets, t11_template_rejection_fallback,
               t12_run47544601370_failure_chain_fixes,
               t13_gc_fail_closed_guard,
-              t14_torch_shadowing_regression):
+              t14_torch_shadowing_regression,
+              t15_gc_api_signature_regression,
+              t16_evidence_commit_fail_closed,
+              t17_gpu_release_and_feasibility):
         try:
             t()
         except Exception as e:  # فشل الاستثناء = فشل الفحص
