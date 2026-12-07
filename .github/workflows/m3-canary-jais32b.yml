@@ -229,20 +229,22 @@ jobs:
           sys.path.insert(0, "scripts/kaggle")
           import m3_canary_lib as mlib
           adapter_dir = "/tmp/kernel-out/canary-out/adapter-r8"
-          readme = os.path.join(adapter_dir, "README.md")
-          if os.path.exists(readme):
-              with open(readme, encoding="utf-8") as f:
-                  card = f.read()
-              fixed, did = mlib.fix_adapter_card_base_model(card, "inception42/Jais-3-32B")
-              if did:
-                  with open(readme, "w", encoding="utf-8") as f:
-                      f.write(fixed)
-                  print("حُرست بطاقة المحول: base_model = inception42/Jais-3-32B")
-              with open(readme, encoding="utf-8") as f:
-                  value = mlib.adapter_card_base_model(f.read())
-              if value != "inception42/Jais-3-32B":
-                  print("::error::بطاقة المحول base_model غير صالحة بعد الحارس (%r) — لا رفع (فشل مغلق)" % (value,))
+          # (دفعة 32 — الحرس الموحّد mlib.sanitize_dir_model_card لكلا دليلي
+          # الرفع: علّة التشغيل 47754398100 — بطاقة دليل نقطة التحقق من
+          # model.save_pretrained الدورية حملت base_model قائمة بمسار محلي
+          # فنجح رفع المحول وفشل رفع نقطة التحقق بـ400 من validate-yaml.
+          # نفس مسار دفعة 28: تصحيح كلا الشكلين + تحقق حرفي من الملف بعد
+          # الكتابة، وأي عدم تطابق = خروج 1 لا رفع)
+          def guard_card(dirpath):
+              try:
+                  _, fixed = mlib.sanitize_dir_model_card(dirpath, "inception42/Jais-3-32B")
+              except ValueError as e:
+                  print("::error::%s — لا رفع (فشل مغلق)" % (e,))
                   raise SystemExit(1)
+              if fixed:
+                  print("حُرست بطاقة %s: base_model = inception42/Jais-3-32B"
+                        % os.path.basename(dirpath.rstrip("/")))
+          guard_card(adapter_dir)
           token = os.environ["HF_TOKEN"]
           api = HfApi(token=token)
           base_path = "train-jais-3-32b-qlora-r8-v1"
@@ -263,6 +265,12 @@ jobs:
                   ptr = json.load(f)
               ckpt_dir = os.path.join("/tmp/kernel-out/canary-out", ptr.get("dir", ""))
               if ptr.get("dir") and os.path.isfile(os.path.join(ckpt_dir, "trainer_state.json")):
+                  # (دفعة 32 — علّة التشغيل 47754398100: حرس البطاقة نفسه قبل
+                  # رفع نقطة التحقق — بطاقة دليل ckpt من model.save_pretrained
+                  # حملت base_model قائمة بمسار محلي فرفضها validate-yaml بـ400
+                  # ورُفع المحول وحده. الفشل مغلق: بطاقة غير قابلة للتصحيح =
+                  # خروج 1 بلا رفع والنقطة تبقى على Kaggle لاسترداد collect_only)
+                  guard_card(ckpt_dir)
                   api.upload_folder(
                       repo_id="Alkemos/alkemosai-weights",
                       repo_type="model",

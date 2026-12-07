@@ -517,6 +517,32 @@ def fix_adapter_card_base_model(card, repo_id):
     return "".join(out), True
 
 
+def sanitize_dir_model_card(directory, repo_id):
+    """حارس بطاقة دليل رفع HF موحّد (دفعة 32 — علّة التشغيل 47754398100):
+    بطاقة دليل نقطة التحقق (model.save_pretrained الدورية بلا حارس) حملت
+    base_model بقائمة «/tmp/jais32b-local» فنجح رفع المحول (حارس دفعة 27/28
+    على دليله حصرًا) وفشل رفع نقطة التحقق بـ400 من validate-yaml. هذه الدالة
+    تطبق نفس مسار دفعة 28 (تصحيح كلا الشكلين عبر fix_adapter_card_base_model
+    ثم تحقق حرفي من الملف بعد الكتابة) لأي دليل رفع: بلا README = (None,
+    False) ويمضي الرفع (البطاقة اختيارية)؛ أي قيمة غير متطابقة بعد التصحيح
+    ترفع ValueError (فشل مغلق قبل أي رفع — لا رفع بطاقة فاسدة أبدًا)."""
+    readme = os.path.join(directory, "README.md")
+    if not os.path.isfile(readme):
+        return None, False
+    with open(readme, encoding="utf-8") as f:
+        card = f.read()
+    fixed, did = fix_adapter_card_base_model(card, repo_id)
+    if did:
+        with open(readme, "w", encoding="utf-8") as f:
+            f.write(fixed)
+    with open(readme, encoding="utf-8") as f:
+        value = adapter_card_base_model(f.read())
+    if value != repo_id:
+        raise ValueError("بطاقة base_model غير صالحة بعد الحارس: %r ≠ %r "
+                         "— لا رفع (فشل مغلق)" % (value, repo_id))
+    return value, did
+
+
 # ---------------- استخراج أهداف LoRA من تعريف النموذج الفعلي (دفعة 32) ----------------
 # (أمر المالك: «استخراج أسماء طبقات LoRA من تعريف النموذج الفعلي، وعدم افتراض
 # أسماء غير مثبتة» — القائمة المفترضة (q/k/v/o/gate/up/down_proj) كانت تُكتب

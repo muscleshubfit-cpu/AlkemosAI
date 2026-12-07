@@ -137,6 +137,16 @@ M3C-T23 بنية السير: فصل الجمع عن الانتظار (مراجع
         أرتيفاكت + بوابة) في وظيفة الجمع حصرًا باحتياطي 30د (≥ 12× أسوأ
         ذيل مقيس من السجلات الخام ~2.4د).
 
+M3C-T24 حرس بطاقة دليلي الرفع الموحّد (علّة التشغيل 47754398100):
+        بطاقة دليل نقطة التحقق من model.save_pretrained الدورية حملت
+        base_model بقائمة «/tmp/jais32b-local» فنجح رفع المحول (حارس
+        دفعة 27/28 على دليله حصرًا) وفشل رفع نقطة التحقق بـ400 من
+        validate-yaml — رُفع المحول فعلاً (السطر 30 تم ثم فشل السطر 47).
+        الإصلاح: mlib.sanitize_dir_model_card (نفس مسار دفعة 28 لكلا
+        الشكلين + تحقق حرفي من الملف بعد الكتابة) مطبّق على دليل المحول
+        ودليل نقطة التحقق في السير — بلا README يمضي الرفع، وأي قيمة
+        غير متطابقة بعد التصحيح ValueError فشل مغلق لا رفع.
+
 
 قراءة-فقط · بلا شبكة · بلا GPU · بلا تدريب · بلا أسرار.
 """
@@ -621,13 +631,14 @@ def t12_run47544601370_failure_chain_fixes():
         [sys.executable, os.path.join(SCRIPTS, "m2_run_battery.py"), "--help"],
         capture_output=True, text=True, timeout=60).stdout
     ok = ok and "--max-gpu-gib" in help_out
-    # (3) الحرس في السير: تصحيح المكتبة الصرفة نفسها (كلا الشكلين) بتحقق
-    # مقروء ورفع عند عدم التطابق — يحمي جمع نواة قديمة بcollect_only
+    # (3) الحرس في السير: الحرس الموحّد (دفعة 32 — علّة التشغيل 47754398100)
+    # عبر المكتبة الصرفة لكلا دليلي الرفع (المحول ونقطة التحقق) بتحقق مقروء
+    # ورفع عند عدم التطابق — يحمي جمع نواة قديمة بcollect_only
     wf = read(WF)
-    ok = ok and "mlib.fix_adapter_card_base_model" in wf \
-        and "mlib.adapter_card_base_model" in wf \
-        and "بطاقة المحول base_model غير صالحة" in wf \
-        and "حُرست بطاقة المحول" in wf
+    ok = ok and "mlib.sanitize_dir_model_card" in wf \
+        and "guard_card(adapter_dir)" in wf \
+        and "guard_card(ckpt_dir)" in wf \
+        and "حُرست بطاقة" in wf
     # التوافق الخلفي: القناتان القديمتان لم تُمسا (سلوك افتراضي بلا وسيط)
     ok = ok and "class GGUFChannel" in src_b and "class ZaiChannel" in src_b
     check("M3C-T12 إصلاح سلسلة 47544601370 + الفصل الحقيقي (دفعة 32): وضع training "
@@ -1751,6 +1762,79 @@ def t23_workflow_collect_separation():
           "باحتياطي 30د", bool(ok))
 
 
+def t24_upload_dirs_card_guard():
+    """M3C-T24 — حرس بطاقة دليلي الرفع الموحّد (علّة التشغيل 47754398100):
+    سلوكي على mlib.sanitize_dir_model_card (كلا شكلي base_model الفاسد +
+    السليمة أصلًا بلا مساس + لا README يمضي + بلا حقل فشل مغلق) وساكن على
+    السير: الحرس على دليل المحول قبل الرفع الأول وعلى دليل نقطة التحقق
+    بعد فحص trainer_state وقبل رفعها مباشرة (السطر 47 الفاشل سابقًا)."""
+    import tempfile
+    import m3_canary_lib as mlib
+
+    def w(d, txt):
+        with open(os.path.join(d, "README.md"), "w", encoding="utf-8") as f:
+            f.write(txt)
+
+    def r(d):
+        with open(os.path.join(d, "README.md"), encoding="utf-8") as f:
+            return f.read()
+
+    RID = "inception42/Jais-3-32B"
+    ok = True
+    # (1) سطر واحد فاسد — شكل بطاقة PEFT الذاتية
+    with tempfile.TemporaryDirectory() as d:
+        w(d, "---\nbase_model: /tmp/jais32b-local\nlibrary_name: peft\n---\n")
+        v, did = mlib.sanitize_dir_model_card(d, RID)
+        ok = ok and did and v == RID and mlib.adapter_card_base_model(r(d)) == RID
+    # (2) كتلة قائمة فاسدة — الشكل المرصود فعليًا في خطأ التشغيل
+    #     47754398100 («base_model.0» with value /tmp/jais32b-local)
+    with tempfile.TemporaryDirectory() as d:
+        w(d, "---\nbase_model:\n- /tmp/jais32b-local\nlibrary_name: peft\n---\n")
+        v, did = mlib.sanitize_dir_model_card(d, RID)
+        body = r(d)
+        ok = ok and did and v == RID \
+            and mlib.adapter_card_base_model(body) == RID and "/tmp" not in body
+    # (3) سليمة أصلًا: بلا كتابة وبلا تغيير بايت واحد
+    good = "---\nbase_model: " + RID + "\nlibrary_name: peft\n---\n"
+    with tempfile.TemporaryDirectory() as d:
+        w(d, good)
+        v, did = mlib.sanitize_dir_model_card(d, RID)
+        ok = ok and (not did) and v == RID and r(d) == good
+    # (4) لا README: الرفع يمضي (البطاقة اختيارية)
+    with tempfile.TemporaryDirectory() as d:
+        v, did = mlib.sanitize_dir_model_card(d, RID)
+        ok = ok and v is None and did is False
+    # (5) بلا حقل base_model: فشل مغلق (لا اختلاق حقل — نفس عقد دفعة 28)
+    with tempfile.TemporaryDirectory() as d:
+        w(d, "---\nlibrary_name: peft\n---\n")
+        raised = False
+        try:
+            mlib.sanitize_dir_model_card(d, RID)
+        except ValueError:
+            raised = True
+        ok = ok and raised
+    # (6) ساكن على السير: الحرس على الدليلين في مواضعهما الصحيحة —
+    #     دليل المحول قبل الرفع الأول، ودليل النقطة بعد فحص trainer_state
+    #     وقبل رفعها مباشرة، وتعريف واحد ونداءان حصرًا
+    wf = read(WF)
+    i_ad = wf.find("guard_card(adapter_dir)")
+    i_tok = wf.find("token = os.environ[\"HF_TOKEN\"]")
+    i_up1 = wf.find("folder_path=adapter_dir")
+    i_ptr = wf.find('os.path.join(ckpt_dir, "trainer_state.json")')
+    i_ck = wf.find("guard_card(ckpt_dir)")
+    i_up2 = wf.find("folder_path=ckpt_dir")
+    ok = ok and 0 < i_ad < i_tok < i_up1 \
+        and 0 < i_ptr < i_ck < i_up2 \
+        and "def guard_card(dirpath):" in wf \
+        and wf.count("guard_card(adapter_dir)") == 1 \
+        and wf.count("guard_card(ckpt_dir)") == 1
+    check("M3C-T24 حرس بطاقة دليلي الرفع الموحّد (علّة 47754398100): كتلة "
+          "القائمة المرصودة والسطر الواحد يُصححان ويُتحقق من الملف بعد "
+          "الكتابة · السليمة بلا مساس · لا README يمضي · بلا حقل فشل مغلق "
+          "ValueError · السير: الحرس على دليلي المحول ونقطة التحقق في "
+          "مواضعهما قبل كل رفع", bool(ok))
+
+
 def main():
     print("== دفعة 32: اختبارات التدريب الفعلي المُستأنف — العدة والدليل (قراءة-فقط) ==")
     for t in (t01_files_exist, t02_guard_profile, t03_kernel_spec_compliance,
@@ -1769,7 +1853,8 @@ def main():
               t20_checkpoint_state_contract,
               t21_time_budget_deadline_math,
               t22_coordinator_time_budget_modes,
-              t23_workflow_collect_separation):
+              t23_workflow_collect_separation,
+              t24_upload_dirs_card_guard):
         try:
             t()
         except Exception as e:  # فشل الاستثناء = فشل الفحص
