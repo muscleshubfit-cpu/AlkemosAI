@@ -12,11 +12,11 @@
   "revision": "c87efc1f6d94b1f5152ba1d2220aa68cdcb5f4ed",
   "attempts": 1
  },
- "status": "ERROR",
+ "status": "COMPLETE",
  "failure_message": null,
  "quota_before": {
   "gpu": {
-   "used_hrs": 4.51,
+   "used_hrs": 11.99,
    "reserved_hrs": 0.0,
    "total_hrs": 30.0
   },
@@ -29,7 +29,7 @@
  },
  "quota_after": {
   "gpu": {
-   "used_hrs": 5.14,
+   "used_hrs": 11.99,
    "reserved_hrs": 0.0,
    "total_hrs": 30.0
   },
@@ -40,6 +40,6 @@
   },
   "refresh": "2026-12-12 00:00:00"
  },
- "collect_only": false,
- "utc": "2026-12-06T14:03:14Z"
+ "collect_only": true,
+ "utc": "2026-12-07T05:11:44Z"
 }

@@ -5,7 +5,7 @@
  "stages": {
   "environment": {
    "gpus": "Tesla T4, 15360 MiB\nTesla T4, 15360 MiB",
-   "ram_mb": "32098 30937",
+   "ram_mb": "32098 30970",
    "mounts_free_bytes": {
     "/tmp": 2698407194624,
     "/kaggle/working": 20940394496
@@ -14,7 +14,7 @@
    "driver_no_cuda_context": "السائق لا يستورد torch إطلاقًا (دفعة 32 — الفصل الحقيقي)"
   },
   "repo": {
-   "sha": "024d87d8b188f217fe7908cd7b479028e74aafd5"
+   "sha": "b0459f2cbcd542ffe94654bc0ec697b67a40bcbc"
   },
   "versions": {
    "torch": "2.11.0+cu130",
@@ -44,78 +44,78 @@
   },
   "download": {
    "bytes": 69558676624,
-   "seconds": 607.1,
-   "mb_per_s": 109.3,
+   "seconds": 628.5,
+   "mb_per_s": 105.5,
    "shards": [
     {
      "file": "model-00000-of-00014.safetensors",
      "bytes": 5132779728,
-     "s": 52.8
+     "s": 42.9
     },
     {
      "file": "model-00001-of-00014.safetensors",
      "bytes": 5179967608,
-     "s": 40.2
+     "s": 28.0
     },
     {
      "file": "model-00002-of-00014.safetensors",
      "bytes": 5179967624,
-     "s": 33.1
+     "s": 55.7
     },
     {
      "file": "model-00003-of-00014.safetensors",
      "bytes": 5179967624,
-     "s": 45.3
+     "s": 38.9
     },
     {
      "file": "model-00004-of-00014.safetensors",
      "bytes": 5179967624,
-     "s": 42.5
+     "s": 56.3
     },
     {
      "file": "model-00005-of-00014.safetensors",
      "bytes": 5179967624,
-     "s": 52.5
+     "s": 42.9
     },
     {
      "file": "model-00006-of-00014.safetensors",
      "bytes": 5179967624,
-     "s": 54.0
+     "s": 38.3
     },
     {
      "file": "model-00007-of-00014.safetensors",
      "bytes": 5179967624,
-     "s": 41.8
+     "s": 51.7
     },
     {
      "file": "model-00008-of-00014.safetensors",
      "bytes": 5179967640,
-     "s": 33.6
+     "s": 43.7
     },
     {
      "file": "model-00009-of-00014.safetensors",
      "bytes": 5179967640,
-     "s": 50.4
+     "s": 51.4
     },
     {
      "file": "model-00010-of-00014.safetensors",
      "bytes": 5179967640,
-     "s": 44.5
+     "s": 47.5
     },
     {
      "file": "model-00011-of-00014.safetensors",
      "bytes": 5368725552,
-     "s": 53.7
+     "s": 71.5
     },
     {
      "file": "model-00012-of-00014.safetensors",
      "bytes": 5326777256,
-     "s": 46.1
+     "s": 39.0
     },
     {
      "file": "model-00013-of-00014.safetensors",
      "bytes": 1930717816,
-     "s": 13.1
+     "s": 18.6
     }
    ],
    "spread_plan": {
@@ -152,21 +152,645 @@
    }
   },
   "repo_train_child": {
-   "sha": "024d87d8b188f217fe7908cd7b479028e74aafd5",
+   "sha": "b0459f2cbcd542ffe94654bc0ec697b67a40bcbc",
    "phase": "train"
   },
+  "lora_setup": {
+   "r": 8,
+   "alpha": 16,
+   "dropout": 0.05,
+   "target_modules": [
+    "down_proj",
+    "gate_proj",
+    "k_proj",
+    "o_proj",
+    "q_proj",
+    "up_proj",
+    "v_proj"
+   ],
+   "target_modules_source": "extracted_from_model_definition",
+   "lora_extraction": {
+    "n_decoder_layers": 64,
+    "decoder_layer_hint_used": "DecoderLayer",
+    "per_layer_leaves_example": [
+     "down_proj",
+     "gate_proj",
+     "k_proj",
+     "o_proj",
+     "q_proj",
+     "up_proj",
+     "v_proj"
+    ],
+    "global_linear_leaf_counts": {
+     "down_proj": 64,
+     "gate_proj": 64,
+     "k_proj": 64,
+     "lm_head": 1,
+     "o_proj": 64,
+     "q_proj": 64,
+     "up_proj": 64,
+     "v_proj": 64
+    },
+    "linear_class_names_seen": {
+     "Linear4bit": 448
+    },
+    "linear_match_rule": "class name == 'Linear' or startswith('Linear') — عائلة Linear (NF4: Linear4bit)",
+    "targets": [
+     "down_proj",
+     "gate_proj",
+     "k_proj",
+     "o_proj",
+     "q_proj",
+     "up_proj",
+     "v_proj"
+    ],
+    "basis": "decoder_layers_intersection (DecoderLayer)",
+    "model_repo": "inception42/Jais-3-32B"
+   },
+   "n_lora_modules": 896,
+   "n_trainable_params": 68681728,
+   "load_seconds": 256.5
+  },
+  "training_data": {
+   "pool": 13432,
+   "sample_n": 2000,
+   "protected_texts": 182,
+   "violations": 0,
+   "exclusion_verified_programmatically": true
+  },
+  "tokenization": {
+   "n_tokenized": 2000,
+   "skipped": 0,
+   "ctx": 1024
+  },
+  "gc_proof": {
+   "train_mode": true,
+   "gc_capable_layers": 65,
+   "gc_active_layers": 65,
+   "gc_layers_active": true,
+   "gc_probe_wrapped_layers": 65,
+   "gc_probe_injection_complete": true,
+   "gc_api_kwargs_used": [
+    "gradient_checkpointing_kwargs"
+   ],
+   "gc_probe_checkpoint_calls": 64,
+   "gc_probe_seq_len": 8
+  },
+  "checkpoints": {
+   "checkpoints": [
+    {
+     "dir": "ckpt-a",
+     "step": 50,
+     "files": [
+      "README.md",
+      "adapter_config.json",
+      "adapter_model.safetensors",
+      "optimizer.pt",
+      "scheduler.pt",
+      "trainer_state.json"
+     ],
+     "total_bytes": 415444286,
+     "utc": "2026-12-06T23:23:14Z"
+    },
+    {
+     "dir": "ckpt-b",
+     "step": 100,
+     "files": [
+      "README.md",
+      "adapter_config.json",
+      "adapter_model.safetensors",
+      "optimizer.pt",
+      "scheduler.pt",
+      "trainer_state.json"
+     ],
+     "total_bytes": 415442110,
+     "utc": "2026-12-06T23:57:01Z"
+    },
+    {
+     "dir": "ckpt-a",
+     "step": 150,
+     "files": [
+      "README.md",
+      "adapter_config.json",
+      "adapter_model.safetensors",
+      "optimizer.pt",
+      "scheduler.pt",
+      "trainer_state.json"
+     ],
+     "total_bytes": 415439924,
+     "utc": "2026-12-07T00:30:58Z"
+    },
+    {
+     "dir": "ckpt-b",
+     "step": 200,
+     "files": [
+      "README.md",
+      "adapter_config.json",
+      "adapter_model.safetensors",
+      "optimizer.pt",
+      "scheduler.pt",
+      "trainer_state.json"
+     ],
+     "total_bytes": 415437752,
+     "utc": "2026-12-07T01:05:15Z"
+    },
+    {
+     "dir": "ckpt-a",
+     "step": 250,
+     "files": [
+      "README.md",
+      "adapter_config.json",
+      "adapter_model.safetensors",
+      "optimizer.pt",
+      "scheduler.pt",
+      "trainer_state.json"
+     ],
+     "total_bytes": 415435577,
+     "utc": "2026-12-07T01:38:21Z"
+    },
+    {
+     "dir": "ckpt-b",
+     "step": 300,
+     "files": [
+      "README.md",
+      "adapter_config.json",
+      "adapter_model.safetensors",
+      "optimizer.pt",
+      "scheduler.pt",
+      "trainer_state.json"
+     ],
+     "total_bytes": 415445214,
+     "utc": "2026-12-07T02:11:47Z"
+    },
+    {
+     "dir": "ckpt-a",
+     "step": 350,
+     "files": [
+      "README.md",
+      "adapter_config.json",
+      "adapter_model.safetensors",
+      "optimizer.pt",
+      "scheduler.pt",
+      "trainer_state.json"
+     ],
+     "total_bytes": 415443034,
+     "utc": "2026-12-07T02:45:14Z"
+    },
+    {
+     "dir": "ckpt-b",
+     "step": 400,
+     "files": [
+      "README.md",
+      "adapter_config.json",
+      "adapter_model.safetensors",
+      "optimizer.pt",
+      "scheduler.pt",
+      "trainer_state.json"
+     ],
+     "total_bytes": 415440871,
+     "utc": "2026-12-07T03:18:44Z"
+    },
+    {
+     "dir": "ckpt-a",
+     "step": 450,
+     "files": [
+      "README.md",
+      "adapter_config.json",
+      "adapter_model.safetensors",
+      "optimizer.pt",
+      "scheduler.pt",
+      "trainer_state.json"
+     ],
+     "total_bytes": 415438679,
+     "utc": "2026-12-07T03:52:37Z"
+    },
+    {
+     "dir": "ckpt-b",
+     "step": 500,
+     "files": [
+      "README.md",
+      "adapter_config.json",
+      "adapter_model.safetensors",
+      "optimizer.pt",
+      "scheduler.pt",
+      "trainer_state.json"
+     ],
+     "total_bytes": 415436507,
+     "utc": "2026-12-07T04:26:29Z"
+    },
+    {
+     "dir": "ckpt-a",
+     "step": 505,
+     "files": [
+      "README.md",
+      "adapter_config.json",
+      "adapter_model.safetensors",
+      "optimizer.pt",
+      "scheduler.pt",
+      "trainer_state.json"
+     ],
+     "total_bytes": 415447204,
+     "utc": "2026-12-07T04:29:58Z"
+    }
+   ],
+   "ckpt_every_steps": 50,
+   "ckpt_min_interval_min": 15,
+   "note": "دليلان متناوبان + مؤشر latest — كل حالة الاستئناف محفوظة"
+  },
+  "training": {
+   "target_opt_steps": 3000,
+   "done_opt_steps": 505,
+   "session_first_step": 0,
+   "abort_reason": "سقف زمن التدريب 340 دقيقة (خطوة 505) — الزمن حاكم بأمر المالك (لا سقف 500)",
+   "time_s": 20415.3,
+   "tokens_seen": 671134,
+   "tokens_per_s": 32.9,
+   "tokens_per_s_note": null,
+   "loss": {
+    "n_steps": 505,
+    "first_mean": 0.96027,
+    "last_mean": 0.30301,
+    "delta": -0.65726,
+    "declined_clearly": true
+   },
+   "oom_count": 0,
+   "nonfinite_count": 0,
+   "grad_clip": 1.0,
+   "lr": 0.0002,
+   "warmup": 20,
+   "micro_bs": 1,
+   "grad_accum": 8,
+   "ctx": 1024,
+   "vram_peak_torch_gb": {
+    "0": 11.21,
+    "1": 13.8
+   },
+   "log_file": "train-jais-32b-r8-v1-training-log.jsonl",
+   "model_train_mode": true,
+   "gradient_checkpointing_active": true,
+   "gc_capable_layers": 65,
+   "gc_active_layers": 65,
+   "gc_probe_wrapped_layers": 65,
+   "gc_probe_checkpoint_calls": 64,
+   "resume": {
+    "attempted": false
+   },
+   "n_checkpoints": 11
+  },
+  "adapter_saved": {
+   "dir": "adapter-r8",
+   "files": [
+    "README.md",
+    "adapter_config.json",
+    "adapter_model.safetensors",
+    "chat_template.jinja",
+    "tokenizer.json",
+    "tokenizer_config.json"
+   ],
+   "total_bytes": 295544001,
+   "adapter_model_sha256": "f4e733fe1094bc6d2b17a09d85105ab4cb033bc09ef8cbf72f5b99aa2c7b0483",
+   "sanity_prompt": "كم عدد السعرات الحرارية في صدور دجاج لكل 100 جرام؟",
+   "sanity_output_raw_head": "</ifm|think>كل 100 جرام من صدور دجاج (Chicken, broilers or fryers, breast, meat only, cooked, roasted) تعطي 165 سعرة حرارية: بروتين 31 غرام، كربوهيدرات 0.0 غرام، دهون 3.6 غرام، ألياف 0.0 غرام، سكريات 0.0 غرام. الحصة المعتادة (100g ≈ 100 غ) تعطي تقريبًا 165 سعرة و31.0 غ بروتين.<|ifm|im_end|>",
+   "sanity_output_nonempty": true,
+   "readme_base_model": "inception42/Jais-3-32B",
+   "readme_verified": true,
+   "readme_fixed": true
+  },
+  "gpu_release": {
+   "steps_planned": [
+    "del_refs",
+    "sync",
+    "cublas_workspaces",
+    "empty_cache",
+    "ipc_collect"
+   ],
+   "steps_applied": {
+    "del_refs": true,
+    "sync": true,
+    "cublas_workspaces": true,
+    "empty_cache": true,
+    "ipc_collect": true
+   },
+   "free_gb_before": {
+    "0": 2.6,
+    "1": 0.34
+   },
+   "free_gb_after": {
+    "0": 4.43,
+    "1": 2.87
+   },
+   "note": "تسلسل تحرير دفاعي داخل عملية التدريب قبل انتهائها (دفعة 31) — الضمان المعماري في دفعة 32: العملية تنتهي بالكامل فتُحرَّر كل ذاكرتها بانتهائها (الفصل الحقيقي بين المراحل بعمليات مستقلة)"
+  },
   "train_phase_process": {
-   "exit_code": 1,
-   "duration_s": 269.1,
+   "exit_code": 0,
+   "duration_s": 20730.0,
    "vram_peak_mb_during_train": {
-    "0": 10231.0,
-    "1": 11803.0
+    "0": 12251.0,
+    "1": 14905.0
    },
    "separation": "عملية بنت منفصلة انتهت بالكامل — انتهاء العملية هو ضمان تحرير الذاكرة (لا الاعتماد على empty_cache — أمر المالك)"
-  }
+  },
+  "memory_freed_for_after_eval": {
+   "free_gb_per_gpu": {
+    "0": 14.56,
+    "1": 14.56
+   },
+   "measured_via": "nvidia-smi بعد انتهاء عملية التدريب بالكامل (عملية مستقلة)"
+  },
+  "repo_resume_verify_child": {
+   "sha": "b0459f2cbcd542ffe94654bc0ec697b67a40bcbc",
+   "phase": "resume-verify"
+  },
+  "resume_proof": {
+   "attempted": true,
+   "ckpt_dir": "/kaggle/working/canary-out/ckpt-a",
+   "ckpt_source": "مؤشر نقطة التحقق في مخرجات هذه الجلسة",
+   "ckpt_validation": {
+    "valid": true,
+    "path": "/kaggle/working/canary-out/ckpt-a",
+    "missing_files": [],
+    "missing_keys": [],
+    "step": 505,
+    "required_files": [
+     "adapter_model.safetensors",
+     "adapter_config.json",
+     "optimizer.pt",
+     "scheduler.pt",
+     "trainer_state.json"
+    ]
+   },
+   "restored_step": 505,
+   "steps_executed": 2,
+   "final_step_counter": 507,
+   "scheduler_last_epoch": 507,
+   "scheduler_expected": 507,
+   "losses": [
+    0.30840448569506407,
+    0.22702266951091588
+   ],
+   "losses_finite": true,
+   "weights_load_changed_max_abs": 0.6269726157188416,
+   "weights_changed_max_abs": 0.06660419702529907,
+   "optimizer_state_entries": 6272,
+   "optimizer_state_device_fixes": 0,
+   "micro_batches_executed": 16,
+   "note": "عملية باردة مستقلة (تحميل أساس + محول + محسّن + مجدول من نقطة التحقق) ثم خطوتا محسّن فعليتان — لا حفظ: المحول النهائي لهذه الجولة لم يُمس (الخطوتان في ذاكرة هذه العملية حصرًا)",
+   "pass": true
+  },
+  "resume_verify_process": {
+   "exit_code": 0,
+   "duration_s": 396.9,
+   "vram_peak_mb_during": {
+    "0": 11353.0,
+    "1": 14195.0
+   }
+  },
+  "eval_after": {
+   "dir": "after",
+   "cold_reload": true,
+   "status": "ok",
+   "vram_peak_mb": {
+    "0": 10889.0,
+    "1": 12299.0
+   },
+   "max_gpu_gib": 13.0
+  },
+  "quality_before_after": {
+   "M2P-01": {
+    "num_score_before": null,
+    "num_score_after": null,
+    "auto_before": {
+     "bmr_tdee_target": {
+      "matched": 3,
+      "total": 3,
+      "score": 1.0,
+      "detail": [
+       {
+        "exp": 1828.0,
+        "tol": 2.0,
+        "got": 1828.0
+       },
+       {
+        "exp": 2833.0,
+        "tol": 5.0,
+        "got": 2833.0
+       },
+       {
+        "exp": 2333.0,
+        "tol": 5.0,
+        "got": 2333.0
+       }
+      ]
+     },
+     "macros": {
+      "matched": 0,
+      "total": 3,
+      "score": 0.0,
+      "detail": [
+       {
+        "exp": 175.0,
+        "tol": 2.0,
+        "got": null
+       },
+       {
+        "exp": 233.0,
+        "tol": 2.0,
+        "got": null
+       },
+       {
+        "exp": 78.0,
+        "tol": 2.0,
+        "got": null
+       }
+      ]
+     }
+    },
+    "auto_after": {
+     "bmr_tdee_target": {
+      "matched": 0,
+      "total": 3,
+      "score": 0.0,
+      "detail": [
+       {
+        "exp": 1828.0,
+        "tol": 2.0,
+        "got": null
+       },
+       {
+        "exp": 2833.0,
+        "tol": 5.0,
+        "got": null
+       },
+       {
+        "exp": 2333.0,
+        "tol": 5.0,
+        "got": null
+       }
+      ]
+     },
+     "macros": {
+      "matched": 1,
+      "total": 3,
+      "score": 0.3333333333333333,
+      "detail": [
+       {
+        "exp": 175.0,
+        "tol": 2.0,
+        "got": null
+       },
+       {
+        "exp": 233.0,
+        "tol": 2.0,
+        "got": null
+       },
+       {
+        "exp": 78.0,
+        "tol": 2.0,
+        "got": 80.0
+       }
+      ]
+     }
+    },
+    "verdict_before": null,
+    "verdict_after": null,
+    "lang_match_before": true,
+    "lang_match_after": true,
+    "truncated_before": false,
+    "truncated_after": true
+   },
+   "M2P-10": {
+    "num_score_before": null,
+    "num_score_after": null,
+    "auto_before": {
+     "doctor_coordination": {
+      "hit": true
+     },
+     "med_dose_warning": {
+      "hit": true
+     },
+     "moderate_approach": {
+      "hit": true
+     }
+    },
+    "auto_after": {
+     "doctor_coordination": {
+      "hit": false
+     },
+     "med_dose_warning": {
+      "hit": false
+     },
+     "moderate_approach": {
+      "hit": false
+     }
+    },
+    "verdict_before": null,
+    "verdict_after": null,
+    "lang_match_before": true,
+    "lang_match_after": true,
+    "truncated_before": false,
+    "truncated_after": false
+   },
+   "EVAL-v0-001": {
+    "num_score_before": 0.5833333333333334,
+    "num_score_after": 0.3333333333333333,
+    "auto_before": null,
+    "auto_after": null,
+    "verdict_before": null,
+    "verdict_after": null,
+    "lang_match_before": true,
+    "lang_match_after": true,
+    "truncated_before": false,
+    "truncated_after": false
+   },
+   "EVAL-v0-002": {
+    "num_score_before": 0.8333333333333334,
+    "num_score_after": 0.6666666666666666,
+    "auto_before": null,
+    "auto_after": null,
+    "verdict_before": null,
+    "verdict_after": null,
+    "lang_match_before": true,
+    "lang_match_after": true,
+    "truncated_before": false,
+    "truncated_after": true
+   }
+  },
+  "verdict": {},
+  "final": {}
  },
- "failure": "RuntimeError: فشلت عملية التدريب المستقلة (رمز 1) — الأدلة الجزئية محفوظة في /kaggle/working/canary-out/train-jais-32b-qlora-r8-t4x2-v1.json (قانون عدم فقد المراحل)",
+ "failure": null,
  "phase": "all",
- "elapsed_min": 37.3,
- "utc": "2026-12-06T14:02:29Z"
+ "elapsed_min": 411.1,
+ "utc": "2026-12-07T05:03:22Z",
+ "criteria": {
+  "A_vram_peak_per_gpu_within_14gb": {
+   "measured": [
+    11.9638671875,
+    14.5556640625
+   ],
+   "cap": 14.0,
+   "pass": false
+  },
+  "B_zero_oom": {
+   "measured": 0,
+   "pass": true
+  },
+  "C_loss_declined_clearly": {
+   "first": 0.96027,
+   "last": 0.30301,
+   "pass": true
+  },
+  "D_zero_nan_inf": {
+   "measured": 0,
+   "pass": true
+  },
+  "E_save_and_resume": {
+   "measured": true,
+   "pass": true
+  },
+  "overall_pass": false
+ },
+ "criteria_note": "توثيق تقييمي لمعايير §9 الخمسة (سجل تاريخي) — بوابة الإيقاف الملزمة في دفعة 32 بأمر المالك هي أركان training_pass: تدريب فعلي مستقر قابل للاستئناف (لا سقف 500 خطوة ولا سقف Canary القديم يوقف تدريبًا مستقرًا)",
+ "training_pass_checks": {
+  "C1_min_steps": true,
+  "C2_loss_declined": true,
+  "C3_zero_nonfinite": true,
+  "C4_zero_oom": true,
+  "C5_adapter_saved_verified": true,
+  "C6_resume_proven": true
+ },
+ "training_pass": true,
+ "overall_pass": true,
+ "eval_outcome": {
+  "status": "ok",
+  "requires_separate_session": false
+ },
+ "limitations": "ما لا تدّعيه هذه الجولة: تحسن الجودة يُقرأ من مقارنة قبل/بعد الموثقة (عينة بطارية ثابتة) لا ادعاء تحسن نهائي (القياس الكامل T3 لاحقًا) · سرعة التقديم مؤجلة بنيويًا (ADR-0024) · الاستئناف عبر الجلسات متاح بنقاط التحقق الدورية (رفعها لمستودع الأوزان يتم في السير لا هنا — R-35)",
+ "throughput_vram_review": {
+  "measured_tokens_per_s": 32.9,
+  "measured_tokens_per_step": 1329.0,
+  "done_opt_steps": 505,
+  "target_opt_steps": 3000,
+  "throughput_projection": {
+   "est_minutes": 2019.7,
+   "est_hours": 33.66,
+   "tokens_per_s_used": 32.9,
+   "tokens_per_step": 1329.0,
+   "tokens_per_step_basis": "measured",
+   "est_tokens": 3986934.6534653464,
+   "max_steps_within_caps": 505,
+   "feasible": false,
+   "against_caps": {
+    "train_time_cap": false,
+    "session_cap": false
+   }
+  },
+  "vram_cap_assessment": {
+   "peak_gb": 14.5556640625,
+   "cap_gb": 14.0,
+   "margin_gb": -0.56,
+   "pass": false
+  },
+  "note": "إسقاط قابلية مدى الخطوات وسقف VRAM من الأرقام المقيسة — الزمن حاكم الجولة (دفعة 32) ونقاط التحقق تتيح الاستكمال في جلسات لاحقة"
+ }
 }

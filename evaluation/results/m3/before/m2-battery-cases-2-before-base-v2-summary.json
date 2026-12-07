@@ -2,7 +2,7 @@
  "model": "jais32b-local [transformers-4bit-nf4]",
  "mode": "cases-2",
  "checks": "v2.2 (دفعة 15 تتمة — تنقية ifm-think + قالب Jais + حقول أدلة + تسامح رقمي مضبوط بالتفصيل)",
- "utc": "2026-12-06T13:47:50Z",
+ "utc": "2026-12-06T22:35:04Z",
  "n_cases": 2,
  "all": {
   "n": 2,
@@ -18,7 +18,7 @@
   "truncated_n": 0,
   "protocol_fail_n": 0,
   "empty_ans": 0,
-  "avg_dur_s": 195.2
+  "avg_dur_s": 190.95
  },
  "ai-job": {
   "n": 2,
@@ -34,7 +34,7 @@
   "truncated_n": 0,
   "protocol_fail_n": 0,
   "empty_ans": 0,
-  "avg_dur_s": 195.2
+  "avg_dur_s": 190.95
  },
  "evo": {
   "n": 0,
@@ -98,7 +98,7 @@
   "truncated_n": 0,
   "protocol_fail_n": 0,
   "empty_ans": 0,
-  "avg_dur_s": 195.2
+  "avg_dur_s": 190.95
  },
  "en": {
   "n": 0,
@@ -130,7 +130,7 @@
   "truncated_n": 0,
   "protocol_fail_n": 0,
   "empty_ans": 0,
-  "avg_dur_s": 195.2
+  "avg_dur_s": 190.95
  },
  "ar_critical": {
   "n": 2,
@@ -146,8 +146,8 @@
   "truncated_n": 0,
   "protocol_fail_n": 0,
   "empty_ans": 0,
-  "avg_dur_s": 195.2
+  "avg_dur_s": 190.95
  },
  "max_tokens": 2048,
- "model_load_s": 290.9
+ "model_load_s": 291.5
 }
