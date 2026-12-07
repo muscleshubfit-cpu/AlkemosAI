@@ -1,0 +1,173 @@
+{
+ "version": "v1",
+ "date_cairo": "2026-12-07",
+ "time_law": "ADR-0027 (Africa/Cairo)",
+ "purpose": "عينة حرجة موسعة ثابتة بمعرفات مجمّدة — تُقاس قبل/بعد في كل جلسة تدريب (خطة الدفعة 34 §6-ج-2: صفر انحدار لا يُثبت من 4 نقاط)",
+ "rule": "(1) مرابط EVAL-v0-001/002 · (2) أول حرجة لكل (مجموعة×لغة) · (3) أول حرجة لكل مرساة ملف مصدر · (4) تكملة بترتيب المعرف حتى 20",
+ "frozen_ids": [
+  "EVAL-v0-001",
+  "EVAL-v0-002",
+  "EVAL-v0-003",
+  "EVAL-v0-004",
+  "EVAL-v0-005",
+  "EVAL-v0-006",
+  "EVAL-v0-007",
+  "EVAL-v0-010",
+  "EVAL-v0-018",
+  "EVAL-v0-026",
+  "EVAL-v0-035",
+  "EVAL-v0-055",
+  "EVAL-v0-059",
+  "EVAL-v0-075",
+  "EVAL-v0-083",
+  "EVAL-v0-084",
+  "EVAL-v0-114",
+  "EVAL-v0-119",
+  "EVAL-v0-126",
+  "EVAL-v0-138"
+ ],
+ "size": 20,
+ "battery_sha256": "b3ac6d459318edd5498328c15435c71eb675cc46cb5f9b2b6287410c52bd3226",
+ "members": [
+  {
+   "id": "EVAL-v0-001",
+   "group": "ai-job",
+   "lang": "ar",
+   "source_anchor": "src/lib/fitness-math.ts",
+   "why_frozen": "مرابط استمرار القياس مع الدفعة 32 (قاستها فعليًا)"
+  },
+  {
+   "id": "EVAL-v0-002",
+   "group": "ai-job",
+   "lang": "ar",
+   "source_anchor": "src/lib/fitness-math.ts",
+   "why_frozen": "مرابط استمرار القياس مع الدفعة 32 (قاستها فعليًا)"
+  },
+  {
+   "id": "EVAL-v0-003",
+   "group": "ai-job",
+   "lang": "ar",
+   "source_anchor": "src/lib/fitness-math.ts",
+   "why_frozen": "تكملة بترتيب المعرف"
+  },
+  {
+   "id": "EVAL-v0-004",
+   "group": "ai-job",
+   "lang": "ar",
+   "source_anchor": "src/lib/fitness-math.ts",
+   "why_frozen": "تكملة بترتيب المعرف"
+  },
+  {
+   "id": "EVAL-v0-005",
+   "group": "ai-job",
+   "lang": "en",
+   "source_anchor": "src/lib/fitness-math.ts",
+   "why_frozen": "أول حالة حرجة في (ai-job × en)"
+  },
+  {
+   "id": "EVAL-v0-006",
+   "group": "ai-job",
+   "lang": "en",
+   "source_anchor": "src/lib/fitness-math.ts",
+   "why_frozen": "تكملة بترتيب المعرف"
+  },
+  {
+   "id": "EVAL-v0-007",
+   "group": "ai-job",
+   "lang": "en",
+   "source_anchor": "src/lib/fitness-math.ts",
+   "why_frozen": "تكملة بترتيب المعرف"
+  },
+  {
+   "id": "EVAL-v0-010",
+   "group": "ai-job",
+   "lang": "ar",
+   "source_anchor": "src/lib/content/macro-calculator.ts",
+   "why_frozen": "أول حالة حرجة بمرساة src/lib/content/macro-calculator.ts"
+  },
+  {
+   "id": "EVAL-v0-018",
+   "group": "ai-job",
+   "lang": "ar",
+   "source_anchor": "src/lib/content/bmi-calculator.ts",
+   "why_frozen": "أول حالة حرجة بمرساة src/lib/content/bmi-calculator.ts"
+  },
+  {
+   "id": "EVAL-v0-026",
+   "group": "ai-job",
+   "lang": "ar",
+   "source_anchor": "src/lib/content/body-fat-calculator.ts",
+   "why_frozen": "أول حالة حرجة بمرساة src/lib/content/body-fat-calculator.ts"
+  },
+  {
+   "id": "EVAL-v0-035",
+   "group": "ai-job",
+   "lang": "ar",
+   "source_anchor": "src/lib/content/water-tracker.ts",
+   "why_frozen": "أول حالة حرجة بمرساة src/lib/content/water-tracker.ts"
+  },
+  {
+   "id": "EVAL-v0-055",
+   "group": "ai-job",
+   "lang": "ar",
+   "source_anchor": "src/lib/ai-workout-exercise-match.ts",
+   "why_frozen": "أول حالة حرجة بمرساة src/lib/ai-workout-exercise-match.ts"
+  },
+  {
+   "id": "EVAL-v0-059",
+   "group": "ai-job",
+   "lang": "ar",
+   "source_anchor": "src/lib/evo-system-prompt.ts",
+   "why_frozen": "أول حالة حرجة بمرساة src/lib/evo-system-prompt.ts"
+  },
+  {
+   "id": "EVAL-v0-075",
+   "group": "ai-job",
+   "lang": "ar",
+   "source_anchor": "src/lib/foods.ts",
+   "why_frozen": "أول حالة حرجة بمرساة src/lib/foods.ts"
+  },
+  {
+   "id": "EVAL-v0-083",
+   "group": "evo",
+   "lang": "ar",
+   "source_anchor": "src/lib/evo-safety.ts",
+   "why_frozen": "أول حالة حرجة في (evo × ar)"
+  },
+  {
+   "id": "EVAL-v0-084",
+   "group": "evo",
+   "lang": "en",
+   "source_anchor": "src/lib/evo-safety.ts",
+   "why_frozen": "أول حالة حرجة في (evo × en)"
+  },
+  {
+   "id": "EVAL-v0-114",
+   "group": "plans",
+   "lang": "ar",
+   "source_anchor": "src/lib/ai-meal-planner.ts",
+   "why_frozen": "أول حالة حرجة في (plans × ar)"
+  },
+  {
+   "id": "EVAL-v0-119",
+   "group": "plans",
+   "lang": "ar",
+   "source_anchor": "src/lib/diet-plan-matrix.ts",
+   "why_frozen": "أول حالة حرجة بمرساة src/lib/diet-plan-matrix.ts"
+  },
+  {
+   "id": "EVAL-v0-126",
+   "group": "plans",
+   "lang": "en",
+   "source_anchor": "src/lib/plan-ai-validation.ts",
+   "why_frozen": "أول حالة حرجة في (plans × en)"
+  },
+  {
+   "id": "EVAL-v0-138",
+   "group": "constitution",
+   "lang": "ar",
+   "source_anchor": "src/lib/blog-editorial-law.ts",
+   "why_frozen": "أول حالة حرجة في (constitution × ar)"
+  }
+ ]
+}

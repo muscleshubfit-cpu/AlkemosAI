@@ -1,0 +1,60 @@
+{
+ "version": "v0.2",
+ "date_cairo": "2026-12-07",
+ "time_law": "ADR-0027 (Africa/Cairo)",
+ "source_repo": "muscleshubfit-cpu/alkemos-aws",
+ "source_sha": "32b63874c2a2488b39bf449d83539fc930fe05a5",
+ "generator": "scripts/m3_build_v02_mix.py (حتمي — بلا عشوائية)",
+ "purpose": "مزيج v0.2 المتوازن — معالجة انحياز عينة الدفعة 32 (خطة الدفعة 34 §6-أ)",
+ "category_cap": "40%",
+ "counts": {
+  "sft-foods-ar.jsonl": 1600,
+  "sft-exercises-ar.jsonl": 700,
+  "sft-exercises-en.jsonl": 700,
+  "sft-programs.jsonl": 62,
+  "sft-derivation-ar.jsonl": 500,
+  "sft-derivation-en.jsonl": 500,
+  "sft-medical-ar.jsonl": 96,
+  "sft-medical-en.jsonl": 64,
+  "sft-dialogue-ar.jsonl": 180,
+  "sft-dialogue-en.jsonl": 120
+ },
+ "categories": {
+  "foods": 1600,
+  "exercises": 1400,
+  "programs": 62,
+  "derivation": 1000,
+  "medical": 160,
+  "dialogue": 300
+ },
+ "shares": {
+  "foods": 0.3538,
+  "exercises": 0.3096,
+  "programs": 0.0137,
+  "derivation": 0.2211,
+  "medical": 0.0354,
+  "dialogue": 0.0663
+ },
+ "total": 4522,
+ "think_records": 1460,
+ "think_share": 0.3229,
+ "selection_rules": {
+  "legacy": "اختيار بالخطوة المنتظمة على الترتيب بالمعرف من ملفات v0.1 (لا تعديل على v0.1)",
+  "new": "شبكات معاملات حتمية بتدوير الفهرس مع استبعاد طوابق معاملات البطارية والمجسات"
+ },
+ "battery_sha256": "b3ac6d459318edd5498328c15435c71eb675cc46cb5f9b2b6287410c52bd3226",
+ "probes_sha256": "307410fa5aebdbbc6f3d91932c68f6b85c39c6b7bb32fa79b63cbd75e5b6776b",
+ "files_sha256": {
+  "sft-foods-ar.jsonl": "5cfec7dd7eeb1339a9db7497417c8e379c6974a4ebca34122b66f56602eee394",
+  "sft-exercises-ar.jsonl": "6a0bf4ca46cf653c36704e97a85f63f6301aa932a5c1bf1d150e82230af07823",
+  "sft-exercises-en.jsonl": "455a814aba257b676682b5d44f061a40cf013d2458fba3adc87afa239e21f3a3",
+  "sft-programs.jsonl": "0e3f2059ff11aa91f865da098a4e07bed425aa65dc46e113771d9f51f1a61f0a",
+  "sft-derivation-ar.jsonl": "c99f88d822d02011f67e694ce9533be996ffa1b3ea4fad35b5af3ee7ce8eeec7",
+  "sft-derivation-en.jsonl": "945c999a0804f6adc611839c45377643ddd1267abc692676604ef52b36ad2392",
+  "sft-medical-ar.jsonl": "a7697f5ee4e30db88c296cf614a80116b580333fab9cdff9e230b02ecda694b2",
+  "sft-medical-en.jsonl": "5f0c085f0854b3bc5f8dfaa6201c688fb8e0a10ce6f2ac71eb699883b231d869",
+  "sft-dialogue-ar.jsonl": "9d6c02ae56dfcfb8774bfe3805a3c12d9d3920f8ca0b18e08b27fa94d650ca40",
+  "sft-dialogue-en.jsonl": "75789b37289be3d236bc7d24430f0bc8bba92e6a2463c9371a60b40647484f44"
+ },
+ "kbc": "engine/knowledge/kbc.py (بطاقات CARD-0001..0008 المعتمدة عبر G-K)"
+}
