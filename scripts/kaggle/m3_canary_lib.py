@@ -463,6 +463,124 @@ def vram_cap_assessment(vram_peak_per_gpu_gb, cap_gb=14.0):
     }
 
 
+# ============ سلامة بيانات الجلسة العلاجية (دفعة 36 — خطة الدفعة 34 §6) =======
+# (قرار المالك — دفعة 36: اعتماد الجلسة العلاجية بتصميم §6 كاملًا: مزيج v0.2
+#  + أفق كوزيني مكتمل داخل الجلسة + LR 1e-4 + حقبة واحدة + أساس نظيف لا
+#  استئناف للمحول القديم + العينة الحرجة الموسعة المجمّدة + فحص ذاتي خارج
+#  التوزيع + مؤشرات truncated_n وطول التفكير + إزالة ازدواج الحكم.)
+
+def sha256_file(path):
+    """بصمة sha256 لملف (تُستخدم لربط الأصول المجمدة بمصادرها قبل أي GPU)."""
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def verify_dataset_manifest(manifest_path):
+    """التحقق من بصمات مزيج v0.2 قبل أي تدريب (فشل مغلق — خطة §6-هـ-3).
+
+    يعيد تقريرًا: كل ملف بيانات في MANIFEST يجب أن يطابق بصمة sha256 المسجلة
+    له وقت التجميد (دفعة 35) — أي عدم تطابق يعني أن المزيج عُدّل بعد الاعتماد
+    فتُرفض الجلسة قبل استهلاك أي GPU. لا يعدل شيئًا — قراءة وتحقق حصرًا."""
+    with open(manifest_path, encoding="utf-8") as f:
+        manifest = json.load(f)
+    files_sha = manifest.get("files_sha256") or {}
+    if not files_sha:
+        return {"ok": False, "reason": "MANIFEST بلا بصمات files_sha256 (فشل مغلق)"}
+    base = os.path.dirname(os.path.abspath(manifest_path))
+    report = {"version": manifest.get("version"), "checked": 0,
+              "mismatched": [], "missing": []}
+    for name, expected in sorted(files_sha.items()):
+        p = os.path.join(base, name)
+        if not os.path.isfile(p):
+            report["missing"].append(name)
+            continue
+        report["checked"] += 1
+        if sha256_file(p) != expected:
+            report["mismatched"].append(name)
+    report["ok"] = bool(report["checked"]) and not report["mismatched"] and not report["missing"]
+    return report
+
+
+def frozen_critical_ids(critical_sample_path, battery_path):
+    """معرفات العينة الحرجة المجمّدة (خطة §6-ج-2) مع ربطها بالبطارية (فاشل-مغلق).
+
+    تقرأ evaluation/critical-sample-v1.json وتتحقق أن بصمة البطارية المسجلة
+    فيه تطابق بصمة ملف البطارية الفعلي — أي انحراف يعني أن العينة فقدت
+    مرساة تجميدها فتُرفض. تعيد (قائمة المعرفات، تقرير الربط)."""
+    with open(critical_sample_path, encoding="utf-8") as f:
+        sample = json.load(f)
+    frozen = [str(x) for x in (sample.get("frozen_ids") or [])]
+    expected = str(sample.get("battery_sha256") or "")
+    actual = sha256_file(battery_path)
+    binding = {"size": len(frozen),
+               "expected_battery_sha256": expected,
+               "actual_battery_sha256": actual,
+               "battery_binding_ok": bool(expected) and expected == actual}
+    if not binding["battery_binding_ok"] or not frozen:
+        raise ValueError(
+            "العينة الحرجة المجمّدة غير مربوطة بالبطارية (فشل مغلق — خطة §6-ج-2): "
+            f"{binding}")
+    return frozen, binding
+
+
+# (فحص ذاتي خارج التوزيع — خطة §6-ج-3: سؤال عام/تحية يكشف أسر الأسلوب فورًا،
+#  يُقاس قبل/بعد إلى جنب فحص التوليد القائم داخل التوزيع.)
+OOD_PROBE_IDS = ("M2-OOD-01", "M2-OOD-02")
+
+IFM_THINK_EMPTY_RE = re.compile(
+    r"^\s*<ifm\|think(?:_(?:fast|faster))?>\s*</ifm\|think(?:_(?:fast|faster))?>")
+
+
+def think_liveness_summary(rows):
+    """مقاييس حيوية التفكير والبتر (خطة §6-ج-4 — إلزامية في الجلسة العلاجية).
+
+    من صفوف نتائج التقييم (البطارية/المجسات/OOD) يحسب:
+    - truncated_n: إجابات انتهت بfinish_reason=length (حلقات التكرار/البتر)؛
+    - think_tagged_n: مخرجات تحمل وسوم تفكير خام (think_leak)؛
+    - immediate_closure_n: مخرجات يبدأ خامها بوسم تفكير يُغلق فورًا بلا محتوى —
+      توقيع انحدار إعدام التفكير الموثق في الدفعة 32؛
+    - median_raw_len: وسيط طول الخام (هل بقي التفكير حيًّا؟)."""
+    lens = sorted(int(r.get("raw_len") or 0) for r in rows)
+    n = len(lens)
+    median = (lens[n // 2] if n % 2 else (lens[n // 2 - 1] + lens[n // 2]) / 2) if n else None
+    return {
+        "n": n,
+        "truncated_n": sum(1 for r in rows if r.get("finish_reason") == "length"),
+        "think_tagged_n": sum(1 for r in rows if r.get("think_leak")),
+        "immediate_closure_n": sum(
+            1 for r in rows
+            if IFM_THINK_EMPTY_RE.match(str(r.get("raw") or ""))),
+        "median_raw_len": median,
+    }
+
+
+def merge_probes_files(base_probes_path, ood_probes_path, out_path):
+    """دمج ملف المجسات المعتمد مع ملف فحص OOD في ملف تشغيل واحد (قراءة-تكوين).
+
+    الأصلان المجمدان لا يُمسان — الدمج يُكتب إلى مخرجات الجلسة ويُوثق
+    ببصمتيهما (نمط عزل الأصول: أصل OOD مستقل بمعرفات غرضه ood-selfcheck-only)."""
+    base_rows = [json.loads(l) for l in open(base_probes_path, encoding="utf-8") if l.strip()]
+    ood_rows = [json.loads(l) for l in open(ood_probes_path, encoding="utf-8") if l.strip()]
+    base_ids = {r.get("id") for r in base_rows}
+    ood_ids = {r.get("id") for r in ood_rows}
+    if base_ids & ood_ids:
+        raise ValueError(f"تعارض معرفات بين ملف المجسات وملف OOD (فشل مغلق): {sorted(base_ids & ood_ids)}")
+    merged = base_rows + ood_rows
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+    with open(out_path, "w", encoding="utf-8") as f:
+        for r in merged:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    return {
+        "base_probes_sha256": sha256_file(base_probes_path),
+        "ood_probes_sha256": sha256_file(ood_probes_path),
+        "n_base": len(base_rows), "n_ood": len(ood_rows), "n_merged": len(merged),
+    }
+
+
 # ------------------ بطاقة المحول: base_model بمعرف صالح (دفعة 28 — تحقق مغلق)
 # (خطأ الرفع الفعلي في التشغيل 47544601370 كان «base_model.0 with value
 # /tmp/jais32b-local» — أي أن البطاقة تحمل قيمة/قائمة غير صالحة ورفضتها

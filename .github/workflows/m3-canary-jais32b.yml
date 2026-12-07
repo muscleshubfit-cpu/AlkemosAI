@@ -31,6 +31,18 @@
 #   الجلسات يتم بربط مخرجات النواة السابقة كمدخل (--resume-kernel في المنسّق)
 #   لا بتنزيل من مستودع الأوزان الخاص بلا توكن.)
 #
+# (دفعة 36 — الجلسة العلاجية بأمر المالك = حسم قرار المزيج، خطة الدفعة 34 §6:
+#   النواة صارت تدرب من أساس نظيف حصرًا (حارس THERAPEUTIC_CLEAN_BASE يرفض
+#   فاشل-مغلقًا أي مصدر استئناف قبل بدء التدريب — لا استئناف للمحول القديم
+#   ckpt-a@505) على مزيج v0.2 المعتمد (تحقق بصمات MANIFEST قبل أي توكنة) بأفق
+#   250 خطوة = حقبة واحدة كاملة داخل الجلسة وLR 1e-4، والقياس قبل/بعد توسع
+#   إلى العينة الحرجة المجمّدة 20 + فحصا OOD + مؤشرات حيوية التفكير
+#   (truncated_n/الإغلاق الفوري/وسيط طول الخام)، والحكم بمفتاح أعلى واحد
+#   training_pass (أزيل ازدواج overall_pass). المسار الجديد بمستودع الأوزان:
+#   train-jais-3-32b-qlora-r8-v2-therapeutic والأدلة بأسماء v2-therapeutic —
+#   أدلة الدفعة 32 (v1) باقية لم تُمس. لا يُطلق هذا السير إلا بأمر المالك بعد
+#   تجدد حصة Kaggle 2026-12-12 — هذه الدفعة تجهيز وتحقق فقط بلا GPU.)
+#
 # (مراجعة ميزانية الوقت المستقلة 2026-12-06 — دفعة 32: فصل الجمع عن الانتظار
 #   + موعد نهائي مُرتكز ببدء الوظيفة. حد تنفيذ المهمة على مشغلات GitHub
 #   المستضافة 6س/360د **من بدء الوظيفة** (توثيق GitHub: «Each job in a workflow
@@ -228,7 +240,7 @@ jobs:
           # قراءة القيمة من الملف بعد الكتابة — أي عدم تطابق = خروج 1 لا رفع)
           sys.path.insert(0, "scripts/kaggle")
           import m3_canary_lib as mlib
-          adapter_dir = "/tmp/kernel-out/canary-out/adapter-r8"
+          adapter_dir = "/tmp/kernel-out/canary-out/adapter-r8-therapeutic"
           # (دفعة 32 — الحرس الموحّد mlib.sanitize_dir_model_card لكلا دليلي
           # الرفع: علّة التشغيل 47754398100 — بطاقة دليل نقطة التحقق من
           # model.save_pretrained الدورية حملت base_model قائمة بمسار محلي
@@ -247,13 +259,13 @@ jobs:
           guard_card(adapter_dir)
           token = os.environ["HF_TOKEN"]
           api = HfApi(token=token)
-          base_path = "train-jais-3-32b-qlora-r8-v1"
+          base_path = "train-jais-3-32b-qlora-r8-v2-therapeutic"
           api.upload_folder(
               repo_id="Alkemos/alkemosai-weights",
               repo_type="model",
               folder_path=adapter_dir,
               path_in_repo=f"{base_path}/adapter",
-              commit_message="train v1 (دفعة 32): LoRA adapter r=8 ctx=1024 for Jais-3-32B (QLoRA NF4, process separation) — training evidence: evaluation/results/m3/train-jais-32b-qlora-r8-t4x2-v1.json",
+              commit_message="train v2-therapeutic (دفعة 36): الجلسة العلاجية — أساس نظيف · مزيج v0.2 · أفق 250 خطوة كامل داخل الجلسة · LR 1e-4 — training evidence: evaluation/results/m3/train-jais-32b-qlora-r8-t4x2-v2-therapeutic.json",
           )
           # (دفعة 32 — رفع نقطة التحقق الأحدث (محول + محسّن + مجدول + حالة) بعد
           # المؤشر ckpt-latest.json: يتيح استئناف التدريب عبر الجلسات اللاحقة —
@@ -276,7 +288,7 @@ jobs:
                       repo_type="model",
                       folder_path=ckpt_dir,
                       path_in_repo=f"{base_path}/ckpt-latest",
-                      commit_message="train v1 (دفعة 32): latest resumable checkpoint (adapter+optimizer+scheduler+state) — step " + str(ptr.get("step")),
+                      commit_message="train v2-therapeutic (دفعة 36): latest resumable checkpoint (adapter+optimizer+scheduler+state) — step " + str(ptr.get("step")),
                   )
                   ckpt_uploaded = {"dir": ptr.get("dir"), "step": ptr.get("step"),
                                    "path_in_repo": f"{base_path}/ckpt-latest"}

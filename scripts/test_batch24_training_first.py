@@ -165,21 +165,26 @@ def t08_governance_updated():
     sl = read(SLOG) if os.path.exists(SLOG) else ""
     first = st.splitlines()[0] if st else ""
     second = st.splitlines()[1] if st else ""
-    # (دفعة 32 ختام) الرأس الحالي دفعة 32 ختام (الاستلام النهائي والمآل المقيس) بتاريخه الصحيح 2026-12-07
-    # ودفعة 32 (استئناف) محفوظة سطر «سابقًا (1)» ثانيًا ودفعة 31 ثالثًا — السلسلة التاريخية قائمة
+    # (دفعة 36 — تحديث التوقعات بأمر المالك دون تخفيض المعايير) الرأس الحالي
+    # دفعة 36 (قرارات وتجهيز) ودفعة 35 (جاهزية v0.2) ثانيًا ودفعة 34 ثالثًا
+    # ودفعة 33 رابعًا والسلسلة التاريخية كاملة بعدها (32 ختام · 32 استئناف · 31 · …)
     third = st.splitlines()[2] if st else ""
-    ok = ("دفعة 32" in first and "المآل المقيس" in first and first.startswith("> **آخر تحديث:** 2026-12-07")
-          and "دفعة 32 (استئناف" in second and second.startswith("> **سابقًا (1):** 2026-12-06")
-          and "دفعة 31" in third and third.startswith("> **سابقًا (1):** 2026-12-06")
-          and "v2.21.0" in rd and "دفعة 32" in rd and "دفعة 31" in rd and "دفعة 30" in rd and "دفعة 29" in rd
+    fourth = st.splitlines()[3] if st else ""
+    ok = ("دفعة 36" in first and "قرارات وتجهيز" in first and first.startswith("> **آخر تحديث:** 2026-12-07")
+          and "دفعة 35" in second and second.startswith("> **سابقًا (1):** 2026-12-07")
+          and "دفعة 34" in third and third.startswith("> **سابقًا (1):** 2026-12-07")
+          and "دفعة 33" in fourth and fourth.startswith("> **سابقًا (1):** 2026-12-07")
+          and "دفعة 32 ختام" in st.splitlines()[4] and "دفعة 32 (استئناف" in st.splitlines()[5]
+          and "v2.23.0" in rd and "دفعة 36" in rd and "دفعة 35" in rd and "دفعة 32" in rd and "دفعة 31" in rd and "دفعة 30" in rd and "دفعة 29" in rd
           and "ADR-0024" in dec_read() and "ADR-0025" in dec_read()
+          and "D-15" in dec_read() and "D-17" in dec_read()
           and "docs/11-training-first-reselection/reselection-report-v1.md" in pl
           and "## 23. تحقق دفعة 24" in sl and "## 24. تحقق دفعة 25" in sl
           and "## 25. تحقق دفعة 26" in sl and "## 26. تحقق دفعة 27" in sl
           and "## 27. تحقق دفعة 28" in sl and "## 28. تحقق دفعة 29" in sl
           and "## 29. تحقق دفعة 30" in sl and "## 30. تحقق دفعة 31" in sl
           and "## 31. تحقق دفعة 32" in sl)
-    check("B24-T08 الحوكمة محدثة: STATE (الرأس دفعة 32 ختام — المآل المقيس + سابقًا دفعة 32 استئناف + سابقًا دفعة 31) + ROADMAP ‏(v2.21.0 بدفعات 32/31/30/29) + DECISIONS (ADR-0024 + ADR-0025 مفهرسان + D-5 محدث) + PLAN (مسار م محدث) + sources-log §23 حتى §31", bool(ok))
+    check("B24-T08 الحوكمة محدثة: STATE (الرأس دفعة 36 — قرارات وتجهيز: حسم D-15/D-17 واعتماد الجلسة العلاجية + سابقًا دفعة 35 جاهزية v0.2 + دفعة 34 + دفعة 33 + السلسلة 32 ختام/32 استئناف/31 محفوظة) + ROADMAP ‏(v2.23.0 بدفعات 36/35/32/31/30/29) + DECISIONS (ADR-0024 + ADR-0025 مفهرسان + D-15/D-17 صادرا الدفعة 36) + PLAN (مسار م محدث) + sources-log §23 حتى §31", bool(ok))
 
 
 def dec_read():

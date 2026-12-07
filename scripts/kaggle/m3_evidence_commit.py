@@ -35,15 +35,15 @@ import subprocess
 import sys
 import time
 
-EVIDENCE_JSON = "train-jais-32b-qlora-r8-t4x2-v1.json"
-TRAINING_LOG = "train-jais-32b-r8-v1-training-log.jsonl"
+EVIDENCE_JSON = "train-jais-32b-qlora-r8-t4x2-v2-therapeutic.json"
+TRAINING_LOG = "train-jais-32b-r8-v2-therapeutic-training-log.jsonl"
 CKPT_POINTER = "ckpt-latest.json"
 COMMIT_MESSAGE = (
-    "train(M3 آلي — قناة Kaggle، دفعة 32): أدلة التدريب الفعلي المُستأنف لJais-3-32B — "
-    "QLoRA NF4 r=8 · سياق 1024 على T4×2 بفصل عمليات مستقلة (تدريب ينتهي بالكامل "
-    "ثم استئناف-إثبات ثم تقييم مستقل) + نقاط تحقق دورية للاستئناف عبر الجلسات + "
-    "قياس قبل/بعد على EVAL-v0-001/002 + M2P-01/M2P-10 + محول ونقاط تحقق بمستودع "
-    "الأوزان — سير m3-canary-jais32b، بلا أسرار)")
+    "train(M3 آلي — قناة Kaggle، دفعة 36 — الجلسة العلاجية): أدلة التدريب من أساس نظيف لJais-3-32B — "
+    "QLoRA NF4 r=8 · سياق 1024 على T4×2 بفصل عمليات مستقلة · مزيج v0.2 المعتمد (سقف فئة 40% + تفكير حقيقي) "
+    "· أفق كوزيني مكتمل داخل الجلسة 250 خطوة = حقبة واحدة من عينة 2000 · LR 1e-4 · أساس نظيف (حارس يرفض أي مصدر استئناف) "
+    "+ قياس قبل/بعد على العينة الحرجة المجمّدة 20 + M2P-01/M2P-10 + فحصا OOD + مؤشرات حيوية التفكير "
+    "+ محول ونقاط تحقق بمستودع الأوزان — سير m3-canary-jais32b، بلا أسرار)")
 
 
 def sh(cmd, cwd=None, check=True, capture=False):
@@ -94,8 +94,8 @@ def collect_evidence(out_dir, kernel_out):
     for src_name, dst_name in (
             ("kaggle-run-evidence.json", "kaggle-run-evidence-train-v1.json"),
             ("hf-upload.json", "hf-upload-train-v1.json"),
-            ("canary-out/adapter-r8/adapter_config.json",
-             "adapter-r8-adapter-config.json")):
+            ("canary-out/adapter-r8-therapeutic/adapter_config.json",
+             "adapter-r8-therapeutic-adapter-config.json")):
         src = os.path.join(kernel_out, src_name)
         if os.path.isfile(src):
             shutil.copyfile(src, os.path.join(out_dir, dst_name))

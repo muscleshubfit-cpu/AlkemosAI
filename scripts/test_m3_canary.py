@@ -220,17 +220,19 @@ def t03_kernel_spec_compliance():
         # فشل-مغلق قبل التنزيل
         "LICENSE_ALLOWED" in k and "فشل تحقق الترخيص" in k
         and k.find("license_ok") < k.find("resolve/main")
-        # مواصفة §9-8 المخففة + أمر المالك (دفعة 32) حرفيًا
+        # مواصفة §9-8 + إعدادات الجلسة العلاجية (دفعة 36 — قرار المزيج) حرفيًا
         and "LORA_R, LORA_ALPHA, LORA_DROPOUT = 8, 16, 0.05" in k
         and "MICRO_BS, GRAD_ACCUM = 1, 8" in k
-        and "LR, WARMUP_STEPS = 2e-4, 20" in k
+        and "LR, WARMUP_STEPS = 1e-4, 20" in k
         and "CTX = 1024" in k
-        and "TARGET_OPT_STEPS = 3000" in k
+        and "TARGET_OPT_STEPS = 250" in k
+        and "DATASET_VERSION = \"v0.2\"" in k
         and "TRAIN_TIME_CAP_MIN = 340" in k
         and "TIME_BUDGET_MIN = 510" in k
         and "CKPT_EVERY_STEPS = 50" in k
-        and "EVAL_CASE_IDS = \"EVAL-v0-001,EVAL-v0-002\"" in k
+        and 'CRITICAL_SAMPLE_REL = "evaluation/critical-sample-v1.json"' in k
         and 'EVAL_PROBE_IDS = "M2P-01,M2P-10"' in k
+        and 'OOD_PROBE_IDS = "M2-OOD-01,M2-OOD-02"' in k
         and "EVAL_MAX_TOKENS = 2048" in k
         # استخراج أهداف LoRA من تعريف النموذج الفعلي — لا قائمة مفترضة
         and "mlib.extract_lora_targets(model)" in k
@@ -238,18 +240,24 @@ def t03_kernel_spec_compliance():
         and "target_modules=lora_targets" in k
         # فصل صارم + معايير موثقة + نقاط تحقق دورية + أسماء أدلة الجولة الجديدة
         and "exclusion_violations" in k and "فصل صارم منتهك" in k
-        and "evaluate_criteria" in k and "overall_pass" in k
+        and "evaluate_criteria" in k and "criteria" in k
         and "load_peft_weights" in k and "def save_checkpoint(" in k
         and "def load_checkpoint_into(" in k and "validate_ckpt_dir" in k
-        and 'ADAPTER_DIR_NAME = "adapter-r8"' in k
-        and 'EVID_NAME = "train-jais-32b-qlora-r8-t4x2-v1.json"' in k
+        and 'ADAPTER_DIR_NAME = "adapter-r8-therapeutic"' in k
+        and 'EVID_NAME = "train-jais-32b-qlora-r8-t4x2-v2-therapeutic.json"' in k
         and "save_pretrained" in k
         and "فشلت أركان التدريب الفعلي" in k
         # أدلة التشغيلات السابقة لا تُستبدل (أسماء الجولة الجديدة مستقلة)
         and 'EVID_NAME = "canary-' not in k
         and 'TRAIN_LOG_NAME = "canary-' not in k
+        and 'EVID_NAME = "train-jais-32b-qlora-r8-t4x2-v1.json"' not in k
+        # (دفعة 36 — خطة §6-ج-1) مفتاح حكم أعلى واحد بمعنى واحد: لا overall_pass
+        # أعلى الملف أبدًا (criteria.overall_pass الداخلي التوثيقي جائز حصرًا)
+        and 'ev["overall_pass"]' not in k
+        and 'ev["training_pass"] = training_pass' in k
+        and 'ev["verdict_schema"]' in k
     )
-    check("M3C-T03 النواة: ترخيص فاشل-مغلق قبل التنزيل + إعدادات §9-8 وأمر المالك حرفيًا (r8α16 · تراكم 8 · lr 2e-4 · سياق 1024 · الزمن حاكم 340د/3000 خطوة) + أهداف LoRA مستخرجة من التعريف الفعلي + فصل صارم برمجي + نقاط تحقق دورية + أسماء أدلة الجولة الجديدة (لا مساس بأدلة سابقة)", bool(ok))
+    check("M3C-T03 النواة: ترخيص فاشل-مغلق قبل التنزيل + إعدادات §9-8 والجلسة العلاجية حرفيًا (r8α16 · تراكم 8 · lr 1e-4 · سياق 1024 · أفق 250 خطوة كامل داخل الجلسة · مزيج v0.2) + أهداف LoRA مستخرجة من التعريف الفعلي + فصل صارم برمجي + نقاط تحقق دورية + أسماء أدلة الجولة الجديدة (لا مساس بأدلة سابقة) + حكم أعلى واحد training_pass (لا ازدواج overall_pass)", bool(ok))
 
 
 def t04_strict_data_separation():
@@ -1014,10 +1022,10 @@ def t16_evidence_commit_fail_closed():
             os.makedirs(os.path.join(co, "before"), exist_ok=True)
             # (دفعة 32 — أسماء أدلة الجولة الجديدة train-*: السكربت يجمعها،
             # وأدلة التشغيلات السابقة canary-* تبقى في الشجرة لا تُمس)
-            with open(os.path.join(co, "train-jais-32b-qlora-r8-t4x2-v1.json"),
+            with open(os.path.join(co, "train-jais-32b-qlora-r8-t4x2-v2-therapeutic.json"),
                       "w", encoding="utf-8") as f:
                 json.dump({"run": content, "tag": tag}, f)
-            with open(os.path.join(co, "train-jais-32b-r8-v1-training-log.jsonl"),
+            with open(os.path.join(co, "train-jais-32b-r8-v2-therapeutic-training-log.jsonl"),
                       "w", encoding="utf-8") as f:
                 f.write(json.dumps({"opt_step": 1}) + "\n")
             with open(os.path.join(co, "before", "rows.jsonl"), "w",
@@ -1051,9 +1059,9 @@ def t16_evidence_commit_fail_closed():
         # (أ) النجاح: دفع عادي يشتغل ويصل الدليل إلى origin
         r_a = run_script(kernel_out("A", "A"), "success")
         ok = ok and r_a.returncode == 0
-        ev_remote = remote_file("evaluation/results/m3/train-jais-32b-qlora-r8-t4x2-v1.json")
+        ev_remote = remote_file("evaluation/results/m3/train-jais-32b-qlora-r8-t4x2-v2-therapeutic.json")
         ok = ok and ev_remote is not None and '"run": "A"' in ev_remote \
-            and remote_file("evaluation/results/m3/train-jais-32b-r8-v1-training-log.jsonl") is not None \
+            and remote_file("evaluation/results/m3/train-jais-32b-r8-v2-therapeutic-training-log.jsonl") is not None \
             and remote_file("evaluation/results/m3/before/rows.jsonl") is not None
 
         # (ب) تعارض git: تشغيل آخر دفع أدلة بنفس الاسم على main ثم نلتزم
@@ -1063,7 +1071,7 @@ def t16_evidence_commit_fail_closed():
                        check=True, capture_output=True)
         out_other = os.path.join(other, "evaluation/results/m3")
         os.makedirs(out_other, exist_ok=True)
-        with open(os.path.join(out_other, "train-jais-32b-qlora-r8-t4x2-v1.json"),
+        with open(os.path.join(out_other, "train-jais-32b-qlora-r8-t4x2-v2-therapeutic.json"),
                   "w", encoding="utf-8") as f:
             json.dump({"run": "OTHER-OLDER"}, f)
         subprocess.run(["git", "-C", other, "add", "evaluation"], check=True)
@@ -1073,7 +1081,7 @@ def t16_evidence_commit_fail_closed():
         subprocess.run(["git", "-C", other, "push", "-q", "origin", "main"],
                        check=True, capture_output=True)
         r_b = run_script(kernel_out("B", "B-NEWER"), "success")
-        ev_b = remote_file("evaluation/results/m3/train-jais-32b-qlora-r8-t4x2-v1.json")
+        ev_b = remote_file("evaluation/results/m3/train-jais-32b-qlora-r8-t4x2-v2-therapeutic.json")
         ok = ok and r_b.returncode == 0 and ev_b is not None \
             and '"run": "B-NEWER"' in ev_b  # الأحدث فاز — تعارض الأدلة حُل
 
@@ -1092,8 +1100,8 @@ def t16_evidence_commit_fail_closed():
         local_log = subprocess.run(["git", "-C", repo, "log", "-1", "--format=%s"],
                                    capture_output=True, text=True).stdout
         ok = ok and r_c.returncode != 0 and patches \
-            and "train-jais-32b-qlora-r8-t4x2-v1.json" in patch_text \
-            and "أدلة التدريب الفعلي المُستأنف" in local_log
+            and "train-jais-32b-qlora-r8-t4x2-v2-therapeutic.json" in patch_text \
+            and "أدلة التدريب من أساس نظيف" in local_log
         hook(False)
 
         # (د) غياب دليل النواة: نواة ناجحة بلا دليل = فشل مغلق (لا أخضر بفقدان
@@ -1751,7 +1759,7 @@ def t23_workflow_collect_separation():
     for marker in ("Upload adapter + latest checkpoint", "m3_evidence_commit.py",
                    "Upload artifacts", "Outcome gate",
                    "m3-canary-jais32b-${{ github.run_number }}",
-                   "ckpt-latest.json", "train-jais-3-32b-qlora-r8-v1"):
+                   "ckpt-latest.json", "train-jais-3-32b-qlora-r8-v2-therapeutic"):
         ok = ok and marker in col_part
     ok = ok and "m3_evidence_commit.py" not in mon_part and "Outcome gate" not in mon_part
     check("M3C-T23 بنية السير (فصل الجمع عن الانتظار): وظيفتان لكل منهما "
@@ -1835,8 +1843,118 @@ def t24_upload_dirs_card_guard():
           "مواضعهما قبل كل رفع", bool(ok))
 
 
+def t25_therapeutic_session_readiness():
+    """M3C-T25 — (دفعة 36) جاهزية الجلسة العلاجية القابلة للتحقق قبل أي GPU:
+    (1) بصمات مزيج v0.2 تتحقق فعليًا من MANIFEST (فاشل-مغلق عند أي تلاعب بعد
+    الاعتماد) · (2) العينة الحرجة المجمّدة مربوطة بالبطارية بصمة-بصمة ومعرفاتها
+    العشرون هي ما تقيسه النواة (لا قائمة يدوية) · (3) أصل OOD مستقل بمعرفات
+    ood-selfcheck-only بلا أي تداخل مع البطارية/المجسات/الدخان (قانون عزل
+    الأصول) ودمجه لا يمس الأصلين المجمدين · (4) حارس الأساس النظيف في النواة
+    يرفض أي مصدر استئناف قبل بدء التدريب (THERAPEUTIC_CLEAN_BASE) · (5) مقاييس
+    حيوية التفكير تحسب truncated_n والإغلاق الفوري ووسيط طول الخام · (6) لا
+    دليل جلسة علاجية مختلق في المستودع قبل التشغيل الفعلي (لا اختلاق)."""
+    import tempfile
+    import m3_canary_lib as mlib
+    ok = True
+    # (1) بصمات MANIFEST — تحقق فعلي من ملفات v0.2 الحقيقية
+    rep = mlib.verify_dataset_manifest(
+        os.path.join(ROOT, "datasets", "v0.2", "MANIFEST.json"))
+    ok = ok and rep["ok"] and rep["checked"] >= 10
+    # فشل-مغلق: بصمة معدلة تُكشف (محاكاة تلاعب بعد الاعتماد)
+    with tempfile.TemporaryDirectory() as d:
+        tampered = os.path.join(d, "MANIFEST.json")
+        m = json.load(open(os.path.join(ROOT, "datasets", "v0.2", "MANIFEST.json"),
+                           encoding="utf-8"))
+        first = sorted(m["files_sha256"])[0]
+        m["files_sha256"][first] = "0" * 64
+        json.dump(m, open(tampered, "w", encoding="utf-8"))
+        bad = mlib.verify_dataset_manifest(tampered)
+        # الملف المعدل نفسه يحمل البصمة المزورة فلا يطابق الموجود تحتها
+        ok = ok and (not bad["ok"])
+    # (2) العينة الحرجة المجمّدة — الربط بالبطارية + مطابقة ما تستخدمه النواة
+    ids, binding = mlib.frozen_critical_ids(
+        os.path.join(ROOT, "evaluation", "critical-sample-v1.json"),
+        os.path.join(ROOT, "evaluation", "alkemos-eval-v0.jsonl"))
+    k = read(KERNEL)
+    ok = ok and len(ids) == 20 and binding["battery_binding_ok"] \
+        and "frozen_eval_case_ids()" in k \
+        and 'CRITICAL_SAMPLE_REL = "evaluation/critical-sample-v1.json"' in k
+    # فشل-مغلق: فك الربط يُرفض (بصمة بطارية مغايرة)
+    with tempfile.TemporaryDirectory() as d:
+        cs = os.path.join(d, "critical.json")
+        sample = json.load(open(os.path.join(ROOT, "evaluation",
+                                             "critical-sample-v1.json"),
+                                encoding="utf-8"))
+        sample["battery_sha256"] = "f" * 64
+        json.dump(sample, open(cs, "w", encoding="utf-8"))
+        raised = False
+        try:
+            mlib.frozen_critical_ids(cs, os.path.join(
+                ROOT, "evaluation", "alkemos-eval-v0.jsonl"))
+        except ValueError:
+            raised = True
+        ok = ok and raised
+    # (3) أصل OOD مستقل ومعزول — صفر تداخل معرفات مع البطارية/المجسات/الدخان
+    def _ids(path):
+        return {json.loads(l)["id"] for l in open(path, encoding="utf-8") if l.strip()}
+    ood_path = os.path.join(ROOT, "evaluation", "m2", "m2-ood-selfcheck-v1.jsonl")
+    ok = ok and os.path.isfile(ood_path)
+    if ok:
+        ood = [json.loads(l) for l in open(ood_path, encoding="utf-8") if l.strip()]
+        battery_ids = _ids(os.path.join(ROOT, "evaluation", "alkemos-eval-v0.jsonl"))
+        probe_ids = _ids(os.path.join(
+            ROOT, "evaluation", "m2", "m2-trainer-probes-v1.3.jsonl"))
+        smoke_ids = _ids(os.path.join(
+            ROOT, "evaluation", "m2", "m2-speed-smoke-v1.jsonl"))
+        ood_ids = {r["id"] for r in ood}
+        ok = ok and len(ood) == 2 \
+            and all(r.get("purpose") == "ood-selfcheck-only" for r in ood) \
+            and all("auto_check" not in r for r in ood) \
+            and not (ood_ids & battery_ids) and not (ood_ids & probe_ids) \
+            and not (ood_ids & smoke_ids) \
+            and set(mlib.OOD_PROBE_IDS) == ood_ids
+        # الدمج لا يمس الأصلين المجمدين ويوثق بصمتيهما
+        with tempfile.TemporaryDirectory() as d:
+            merged = os.path.join(d, "merged.jsonl")
+            mrep = mlib.merge_probes_files(
+                os.path.join(ROOT, "evaluation", "m2", "m2-trainer-probes-v1.3.jsonl"),
+                ood_path, merged)
+            ok = ok and mrep["n_base"] == 14 and mrep["n_ood"] == 2 \
+                and mrep["n_merged"] == 16 and len(mrep["base_probes_sha256"]) == 64 \
+                and len(mrep["ood_probes_sha256"]) == 64
+    # (4) حارس الأساس النظيف في النواة — يسبق اكتشاف الاستئناف ويرفض كل المصادر
+    i_guard = k.find("if THERAPEUTIC_CLEAN_BASE:")
+    i_find = k.find("resume_dir, resume_source = find_resume_ckpt()")
+    ok = ok and 0 < i_guard < i_find and "THERAPEUTIC_CLEAN_BASE = True" in k \
+        and "لا تستأنف المحول القديم" in k
+    # (5) مقاييس حيوية التفكير — سلوكية (فاشل-مغلق في المعنى لا أرقام مختلقة)
+    rows = [
+        {"finish_reason": "length", "think_leak": True,
+         "raw": "<ifm|think>\n</ifm|think>جواب", "raw_len": 30},
+        {"finish_reason": "stop", "think_leak": False,
+         "raw": "The user wants to calculate", "raw_len": 3400},
+        {"finish_reason": "stop", "think_leak": True,
+         "raw": "<ifm|think_fast>x=1</ifm|think_fast>ok", "raw_len": 100},
+    ]
+    live = mlib.think_liveness_summary(rows)
+    ok = ok and live["n"] == 3 and live["truncated_n"] == 1 \
+        and live["think_tagged_n"] == 2 and live["immediate_closure_n"] == 1 \
+        and live["median_raw_len"] == 100
+    ok = ok and "think_liveness_summary" in k and "ood_selfcheck" in k \
+        and "truncated_n" in k
+    # (6) لا دليل جلسة علاجية مختلق قبل التشغيل الفعلي (لا اختلاق)
+    therapeutic_ev = os.path.join(
+        RES_M3, "train-jais-32b-qlora-r8-t4x2-v2-therapeutic.json")
+    ok = ok and not os.path.exists(therapeutic_ev)
+    # السير رُفع لمسار الأوزان العلاجي الجديد (لا يطابق مسار الدفعة 32)
+    wf = read(WF)
+    ok = ok and 'train-jais-3-32b-qlora-r8-v2-therapeutic' in wf \
+        and 'adapter-r8-therapeutic' in wf
+    check("M3C-T25 (دفعة 36) جاهزية الجلسة العلاجية قبل أي GPU: بصمات v0.2 تتحقق فعليًا من MANIFEST (والتلاعب يُكشف) · العينة الحرجة المجمّدة 20 مربوطة بالبطارية وهي مصدر قياس النواة (وفك الربط يُرفض) · أصل OOD معزول بمعرفات ood-selfcheck-only (صفر تداخل + دمج موثق البصمات) · حارس الأساس النظيف يرفض أي مصدر استئناف قبل التدريب · مقاييس حيوية التفكير سلوكية · لا دليل علاجي مختلق قبل التشغيل · السير بمسارات الأوزان العلاجية الجديدة", bool(ok))
+
+
 def main():
-    print("== دفعة 32: اختبارات التدريب الفعلي المُستأنف — العدة والدليل (قراءة-فقط) ==")
+    print("== دفعة 32/36: اختبارات التدريب الفعلي والجلسة العلاجية — العدة والدليل (قراءة-فقط) ==")
     for t in (t01_files_exist, t02_guard_profile, t03_kernel_spec_compliance,
               t04_strict_data_separation, t05_lib_pure_functions,
               t06_coordinator_fail_closed, t07_transformers_channel_and_filters,
@@ -1854,7 +1972,8 @@ def main():
               t21_time_budget_deadline_math,
               t22_coordinator_time_budget_modes,
               t23_workflow_collect_separation,
-              t24_upload_dirs_card_guard):
+              t24_upload_dirs_card_guard,
+              t25_therapeutic_session_readiness):
         try:
             t()
         except Exception as e:  # فشل الاستثناء = فشل الفحص

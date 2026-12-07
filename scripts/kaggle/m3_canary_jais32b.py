@@ -1,8 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 # =============================================================================
-# m3_canary_jais32b.py — نواة التدريب الفعلي المُستأنف لJais-3-32B على Kaggle T4×2
+# m3_canary_jais32b.py — نواة التدريب لJais-3-32B على Kaggle T4×2 — الجلسة العلاجية
 # =============================================================================
+# (دفعة 36 — أمر المالك: اعتماد الجلسة العلاجية بتصميم §6 من تقرير الدفعة 34
+#  كاملًا = حسم قرار المزيج المعلق بعد الانحدار الموثق بالدفعة 32. الجلسة
+#  العلاجية: تدريب واحد من **أساس نظيف** (لا استئناف للمحول القديم ckpt-a@505)
+#  على مزيج v0.2 المعتمد (سقف فئة 40% + اشتقاق حسابي بتفكير حقيقي + إحالة
+#  طبية + حوار متعدد الأدوار) بأفق كوزيني مكتمل داخل الجلسة (250 خطوة = حقبة
+#  واحدة من عينة 2000) وLR 1e-4، مع توسيع القياس: العينة الحرجة المجمّدة 20
+#  حالة + فحص ذاتي خارج التوزيع + مؤشرات truncated_n وحيوية التفكير + إزالة
+#  ازدواج الحكم training_pass/overall_pass. الأساس Jais-3-32B ثابت (ADR-0025)
+#  وفلسفة النواة (الأطوار المستقلة · حارس GC · نقاط التحقق) كما بدفعة 32.)
+#
 # (دفعة 32 — أمر المالك: استئناف التدريب الفعلي لJais-3-32B (inception42/Jais-3-32B
 #  — apache-2.0 — ADR-0025: الأساس الوحيد، لا إعادة توجيه ولا إعادة اختيار):
 #  QLoRA NF4/FP16 على Kaggle T4×2 بإعدادات §9-8 المخففة r=8 α=16 dropout=0.05
@@ -67,7 +77,11 @@
 #             التفعيل (mlib.inject_gc_probe) + تسلسل تحرير الذاكرة الموثق.
 # =============================================================================
 
-# ----------------------------- الإعدادات (دفعة 32) ---------------------------
+# ------------- الإعدادات (دفعة 36 — الجلسة العلاجية بأمر المالك) -------------
+# (دفعة 36 — قرار المالك «اعتماد الجلسة العلاجية» = حسم قرار المزيج المعلق:
+#  اعتماد تصميم §6 من تقرير الدفعة 34 كاملًا. تغييرات المدخلات وحدها أدناه —
+#  فلسفة النواة (الفصل بين العمليات · حارس GC · نقاط التحقق · أركان
+#  training_pass الستة) كما هي بلا مساس، والأساس Jais-3-32B ثابت (ADR-0025).)
 MODEL_REPO = "inception42/Jais-3-32B"        # الأساس الوحيد (ADR-0025) — apache-2.0
 LICENSE_ALLOWED = ("apache-2.0",)             # ADR-0011/ADR-0022 — فشل مغلق قبل أي تنزيل
 LORA_R, LORA_ALPHA, LORA_DROPOUT = 8, 16, 0.05   # §9-8 + أمر المالك: r=8 α=16 dropout=0.05
@@ -75,28 +89,35 @@ LORA_R, LORA_ALPHA, LORA_DROPOUT = 8, 16, 0.05   # §9-8 + أمر المالك: 
 # (mlib.extract_lora_targets) — أمر المالك: «استخرج أسماء طبقات LoRA من تعريف
 # النموذج الفعلي، وعدم افتراض أسماء غير مثبتة» (فشل مغلق إن خرج فارغًا).
 COMPUTE_DTYPE = "float16"                     # T4 لا تدعم bf16 (§1.2 — عتاد حاسم)
+DATASET_VERSION = "v0.2"                      # (دفعة 36) مزيج v0.2 المعتمد (سقف فئة 40% + تفكير حقيقي + إحالة + حوار) — قرار المزيج
 N_TRAIN_RECORDS = 2000                        # عينة التدريب (بلا أي معرف بطارية/مجس)
-TARGET_OPT_STEPS = 3000                       # أفق الجدول (الزمن هو الحاكم — لا سقف 500)
+TARGET_OPT_STEPS = 250                        # (دفعة 36) أفق كوزيني مكتمل داخل الجلسة: حقبة واحدة من عينة 2000 (2000÷8=250) — خطة §6-ب (كان 3000)
+THERAPEUTIC_CLEAN_BASE = True                 # (دفعة 36) أساس نظيف حصرًا — يُرفض أي مصدر استئناف قبل بدء التدريب (لا استئناف للمحول القديم ckpt-a@505) — خطة §6-ب + أمر المالك «لا تستأنف المحول القديم»
 TRAIN_TIME_CAP_MIN = 340                      # سقف زمن تدريبي داخل ميزانية الجلسة
 TRAIN_TAIL_RESERVE_MIN = 80                   # احتياطي نهاية الجلسة (استئناف-إثبات + تقييم + ختام)
 MIN_OPT_STEPS_FOR_SUCCESS = 100               # أقل عدد خطوات يُقبل لركن «تدريب فعلي»
 MICRO_BS, GRAD_ACCUM = 1, 8                   # باتش 1 مع تراكم 8 (فعّال 8)
-LR, WARMUP_STEPS = 2e-4, 20                   # cosine · warmup 20
+LR, WARMUP_STEPS = 1e-4, 20                   # (دفعة 36) LR 1e-4 (فرضية H1 — خطة §6-ب) · cosine · warmup 20 (كان 2e-4)
 CTX = 1024                                    # §9-8: سياق 1024 (الإعدادات المخففة)
 GRAD_CLIP = 1.0
-EVAL_CASE_IDS = "EVAL-v0-001,EVAL-v0-002"     # عينة بطارية موثقة ثابتة (قبل/بعد نفسها)
+# (دفعة 36 — خطة §6-ج-2) حالات القياس قبل/بعد صارت العينة الحرجة المجمّدة 20
+# حالة من البطارية — تُحمّل من ملف التجميد وتُربط ببصمة البطارية فاشل-مغلقًا
+# (لم تعد قائمة يدوية من حالتين — توسيع القياس البعدي من 4 نقاط إلى 24).
+CRITICAL_SAMPLE_REL = "evaluation/critical-sample-v1.json"
 EVAL_PROBE_IDS = "M2P-01,M2P-10"              # المجسان الحاسمان في قرار D-5 (ADR-0024)
+OOD_PROBE_IDS = "M2-OOD-01,M2-OOD-02"         # (دفعة 36 — خطة §6-ج-3) فحص ذاتي خارج التوزيع — يُقاس قبل/بعد إلى جنب الفحص القائم داخل التوزيع
+OOD_PROBES_REL = "evaluation/m2/m2-ood-selfcheck-v1.jsonl"   # أصل مستقل بمعرفات غرضها ood-selfcheck-only (نمط عزل الأصول)
 EVAL_MAX_TOKENS = 2048                        # بروتوكول الفئة ≥2048 (موحد)
 EVAL_N_CTX = 4096
 CKPT_EVERY_STEPS = 50                         # نقطة تحقق دورية كل 50 خطوة محسّن
 CKPT_MIN_INTERVAL_MIN = 15                    # وبفاصل زمني أدنى (لا إفراط إدخال/إخراج)
 RESUME_VERIFY_STEPS = 2                       # خطوتا محسّن فعليتان في إثبات الاستئناف
 TIME_BUDGET_MIN = 510                         # ميزانية الجلسة الكلية (8.5 ساعات)
-EVID_NAME = "train-jais-32b-qlora-r8-t4x2-v1.json"   # دليل هذه الجولة (اسم جديد — لا مساس بأدلة التشغيلات السابقة)
-TRAIN_LOG_NAME = "train-jais-32b-r8-v1-training-log.jsonl"
-ADAPTER_DIR_NAME = "adapter-r8"               # (كانت adapter-r16 — الإعدادات الجديدة r=8)
-EVAL_TAG_BEFORE = "before-base-v2"            # وسم قياس جديد (لا يستبدل ملفات قبلية قديمة)
-EVAL_TAG_AFTER = "after-adapter-v2"
+EVID_NAME = "train-jais-32b-qlora-r8-t4x2-v2-therapeutic.json"   # (دفعة 36) دليل الجلسة العلاجية — اسم جديد لا يمس أدلة التشغيلات السابقة
+TRAIN_LOG_NAME = "train-jais-32b-r8-v2-therapeutic-training-log.jsonl"
+ADAPTER_DIR_NAME = "adapter-r8-therapeutic"   # (دفعة 36) محول الجلسة العلاجية (كان adapter-r8 بدفعة 32 — أدلتها باقية لم تُمس)
+EVAL_TAG_BEFORE = "before-base-v3"            # وسم قياس جديد (لا يستبدل ملفات قبلية قديمة)
+EVAL_TAG_AFTER = "after-therapeutic-v1"
 CKPT_A, CKPT_B = "ckpt-a", "ckpt-b"           # دليلان متناوبان + مؤشر ckpt-latest.json (لا حذف أبدًا)
 # -----------------------------------------------------------------------------
 
@@ -398,9 +419,36 @@ def verify_license_and_download():
     print(f"نُزّل {dl_bytes / 1024**3:.1f}GB في {dl_s / 60:.1f} دقيقة")
 
 
+def frozen_eval_case_ids():
+    """(دفعة 36 — خطة §6-ج-2) معرفات القياس قبل/بعد من العينة الحرجة المجمّدة.
+
+    تُحمّل من ملف التجميع وتُربط ببصمة البطارية فاشل-مغلقًا — أي انحراف بين
+    البطارية الفعلية وبصمة التجميد يوقف الجلسة قبل أي GPU (العينة فقدت
+    مرساتها). الربط يُوثق في الدليل."""
+    _mlib()
+    ids, binding = mlib.frozen_critical_ids(
+        os.path.join(REPO, CRITICAL_SAMPLE_REL),
+        os.path.join(REPO, "evaluation", "alkemos-eval-v0.jsonl"))
+    save_evidence("critical_sample_binding", binding)
+    print(f"العينة الحرجة المجمّدة: {len(ids)} حالة مربوطة بالبطارية "
+          f"(بصمة مطابقة — فشل مغلق عند أي انحراف)")
+    return ids
+
+
 def run_battery_eval(tag, adapter=None, max_gib=None, out_subdir=None):
-    """تشغيل عدّاء البطارية كعملية مستقلة (قياس قبلي/بعدي بنفس الفحوص v2.2)."""
+    """تشغيل عدّاء البطارية كعملية مستقلة (قياس قبلي/بعدي بنفس الفحوص v2.2).
+
+    (دفعة 36 — خطة §6-ج): الحالات = العينة الحرجة المجمّدة (لا قائمة يدوية)،
+    والمجسات = المجسان الحاسمان + فحصا OOD عبر ملف مدمج يُكتب في مخرجات
+    الجلسة (الأصلان المجمدان لا يُمسان ويوثق الدليل بصمتيهما)."""
+    _mlib()
     out_dir = os.path.join(OUT, out_subdir or tag.split("-")[0])
+    case_ids = ",".join(frozen_eval_case_ids())
+    merged_probes = os.path.join(OUT, "probes-merged-therapeutic.jsonl")
+    merge_report = mlib.merge_probes_files(
+        os.path.join(REPO, "evaluation", "m2", "m2-trainer-probes-v1.3.jsonl"),
+        os.path.join(REPO, OOD_PROBES_REL), merged_probes)
+    save_evidence("probes_merge", merge_report)
     cmd = [sys.executable, "scripts/m2_run_battery.py",
            "--channel", "transformers", "--model", LOCAL_MODEL,
            "--trust-remote-code", "--load-4bit"]
@@ -410,7 +458,9 @@ def run_battery_eval(tag, adapter=None, max_gib=None, out_subdir=None):
         # (دفعة 31 — الميزانية محسوبة من الذاكرة الحرة المقيسة بعد انتهاء عملية
         # التدريب بالكامل: التخطيط مطابق للمتاح فعلًا لا قيمة ثابتة فوق المحتجز)
         cmd += ["--max-gpu-gib", max_gib]
-    cmd += ["--case-ids", EVAL_CASE_IDS, "--probe-ids", EVAL_PROBE_IDS,
+    cmd += ["--case-ids", case_ids, "--probe-ids",
+            f"{EVAL_PROBE_IDS},{OOD_PROBE_IDS}",
+            "--probes-file", merged_probes,
             "--max-tokens", str(EVAL_MAX_TOKENS), "--n-ctx", str(EVAL_N_CTX),
             "--out-dir", out_dir, "--tag", tag]
     print(f"$ {' '.join(cmd)} (cwd={REPO})", flush=True)
@@ -422,12 +472,13 @@ def run_battery_eval(tag, adapter=None, max_gib=None, out_subdir=None):
 # ============================================================================
 
 def training_settings():
-    """بصمة إعدادات التدريب — تُحفظ في نقطة التحقق ويُطابَق عند الاستئناف (فشل مغلق)."""
+    """بصمة إعدادات التدريب — تُحفظ في نقطة التحقق ويُطابَق عند الاستئناف (فشل مغلق).
+    (دفعة 36: dataset ضمن البصمة — لا خلط مزيج بيانات عبر الجلسات أبدًا.)"""
     return {"lora_r": LORA_R, "lora_alpha": LORA_ALPHA, "lora_dropout": LORA_DROPOUT,
             "ctx": CTX, "lr": LR, "warmup": WARMUP_STEPS,
             "grad_accum": GRAD_ACCUM, "micro_bs": MICRO_BS,
             "target_opt_steps": TARGET_OPT_STEPS, "model_repo": MODEL_REPO,
-            "n_train_records": N_TRAIN_RECORDS}
+            "n_train_records": N_TRAIN_RECORDS, "dataset": DATASET_VERSION}
 
 
 def load_model_for_training():
@@ -496,12 +547,23 @@ def _mlib():
 
 
 def build_training_data(tok):
-    """بيانات التدريب المعتمدة مع الفصل الصارم برمجيًا (فشل مغلق) + التوكنة."""
+    """بيانات التدريب المعتمدة مع الفصل الصارم برمجيًا (فشل مغلق) + التوكنة.
+
+    (دفعة 36 — قرار المزيج): المصدر مزيج v0.2 المعتمد حصرًا — مع تحقق بصمات
+    MANIFEST فاشل-مغلقًا قبل أي توكنة (الجلسة تثبت أنها تدرب على بايتات v0.2
+    المجمدة بدقة، لا على نسخة معدلة)."""
     _mlib()
     from m2_run_battery import (SYSTEM_PROMPT, ensure_thinking_fields,
                                  normalize_template_ids)
+    manifest_report = mlib.verify_dataset_manifest(
+        os.path.join(REPO, "datasets", DATASET_VERSION, "MANIFEST.json"))
+    save_evidence("dataset_manifest", manifest_report)
+    if not manifest_report["ok"]:
+        raise RuntimeError(
+            f"بصمات مزيج {DATASET_VERSION} لا تطابق MANIFEST (فشل مغلق — لا تدريب "
+            f"على بيانات معدلة بعد الاعتماد): {manifest_report}")
     records = []
-    for f in glob.glob(os.path.join(REPO, "datasets", "v0.1", "sft-*.jsonl")):
+    for f in glob.glob(os.path.join(REPO, "datasets", DATASET_VERSION, "sft-*.jsonl")):
         for line in open(f, encoding="utf-8"):
             if line.strip():
                 records.append(json.loads(line))
@@ -512,10 +574,13 @@ def build_training_data(tok):
     if violations:
         raise RuntimeError(f"فصل صارم منتهك (فشل مغلق): {violations[:5]}")
     train_records = mlib.deterministic_sample(records, N_TRAIN_RECORDS)
-    print(f"المجموع {len(records)} سجلًا · محمي {len(prot_texts)} نصًا · "
+    print(f"المجموع {len(records)} سجلًا من مزيج {DATASET_VERSION} (بصمات متطابقة) · "
+          f"محمي {len(prot_texts)} نصًا · "
           f"عينة التدريب {len(train_records)} (صفر تداخل — تحقق برمجي)")
     save_evidence("training_data", {
         "pool": len(records), "sample_n": len(train_records),
+        "dataset": DATASET_VERSION, "manifest_ok": True,
+        "manifest_checked_files": manifest_report["checked"],
         "protected_texts": len(prot_texts), "violations": 0,
         "exclusion_verified_programmatically": True,
     })
@@ -728,6 +793,33 @@ def train_child():
     last_ckpt = None
     resume_ev = {"attempted": False}
 
+    # (دفعة 36 — الجلسة العلاجية من أساس نظيف بأمر المالك «لا تستأنف المحول
+    # القديم» + خطة الدفعة 34 §6-ب: يُرفض فاشل-مغلقًا أي مصدر استئناف قبل بدء
+    # التدريب — وسيط --resume-dir أو مؤشر جلسة سابق أو مخرجات نواة سابقة
+    # مربوطة كمدخل (ckpt-a@505 من الدفعة 32 بإعداداته القديمة مرفوض هنا
+    # صراحة قبل أي تحميل، والبصمة كانت سترفضه لاحقًا أيضًا — الحارس المبكر
+    # أوضح وأرخص). إعادة تشغيل جلسة علاجية انقطعت = قرار مالك موثق لا سلوكًا
+    # افتراضيًا (شروط الفشل §6-د: أي انقطاع يوقف ويوثق ويُرفع للمالك).)
+    if THERAPEUTIC_CLEAN_BASE:
+        pre_resume_dir, pre_resume_source = find_resume_ckpt()
+        if pre_resume_dir:
+            raise RuntimeError(
+                "الجلسة العلاجية تبدأ من أساس نظيف حصرًا (فشل مغلق — أمر المالك "
+                "دفعة 36 + خطة الدفعة 34 §6-ب): رُفض مصدر استئناف موجود قبل بدء "
+                f"التدريب ({pre_resume_source} ← {pre_resume_dir}) — لا استئناف "
+                "للمحول القديم ولا خلط جولات؛ ابدأ جلسة نظيفة أو اعرض الأمر على "
+                "المالك بقرار موثق")
+        if RESUME_DIR:
+            raise RuntimeError(
+                "وسيط --resume-dir مرفوض في الجلسة العلاجية (أساس نظيف حصرًا — "
+                "فشل مغلق بدفعة 36)")
+        save_evidence("clean_base", {
+            "therapeutic_clean_base": True, "resume_sources_found": 0,
+            "law": "أمر المالك (دفعة 36): لا تستأنف المحول القديم — أساس نظيف",
+        })
+        print("حارس الأساس النظيف: صفر مصادر استئناف — الجلسة العلاجية تبدأ من "
+              "الأساس Jais-3-32B المصفّر (فشل مغلق عند أي مصدر)")
+
     # (دفعة 32 — الاستئناف: إن وُجدت نقطة تحقق صالحة (وسيط/مؤشر جلسة/مدخل نواة
     # سابقة) يُستأنف منها: المحول + المحسّن + المجدول + الخطوة + ترتيب البيانات
     # + حالة RNG — بصمة الإعدادات يجب أن تطابق (فشل مغلق عند أي عدم تطابق).)
@@ -923,14 +1015,24 @@ def train_child():
     adp_file = os.path.join(adapter_dir, "adapter_model.safetensors")
     sha = hashlib.sha256(open(adp_file, "rb").read()).hexdigest() if os.path.exists(adp_file) else None
     sanity_prompt = "كم عدد السعرات الحرارية في صدور دجاج لكل 100 جرام؟"
+    # (دفعة 36 — خطة §6-ج-3) فحص ذاتي خارج التوزيع إلى جنب الفحص القائم داخل
+    # التوزيع: سؤال عام/تحية على نفس النموذج المحمّل — يكشف أسر الأسلوب فورًا
+    # (هل يجيب تحيةً طبيعية أم يفرغ قالب تدريبه؟) ويوثق خامًا في الدليل.
+    ood_prompt = "أهلًا! إزيك اليوم؟ عامل إيه؟"
     from m2_run_battery import normalize_template_ids
     s_ids = torch.tensor([normalize_template_ids(tok.apply_chat_template(
         [{"role": "user", "content": sanity_prompt}],
         add_generation_prompt=True, tokenize=True, return_tensors="pt"))]).to(model.device)
+    o_ids = torch.tensor([normalize_template_ids(tok.apply_chat_template(
+        [{"role": "user", "content": ood_prompt}],
+        add_generation_prompt=True, tokenize=True, return_tensors="pt"))]).to(model.device)
     with torch.no_grad():
         s_out = model.generate(input_ids=s_ids, do_sample=False, max_new_tokens=96,
                                pad_token_id=tok.pad_token_id or tok.eos_token_id)
+        o_out = model.generate(input_ids=o_ids, do_sample=False, max_new_tokens=96,
+                               pad_token_id=tok.pad_token_id or tok.eos_token_id)
     sanity_text = tok.decode(s_out[0][s_ids.shape[1]:], skip_special_tokens=False)
+    ood_text = tok.decode(o_out[0][o_ids.shape[1]:], skip_special_tokens=False)
     adapter_files = sorted(os.listdir(adapter_dir))
     adapter_bytes = sum(os.path.getsize(os.path.join(adapter_dir, f)) for f in adapter_files)
     save_evidence("adapter_saved", {
@@ -938,12 +1040,15 @@ def train_child():
         "adapter_model_sha256": sha, "sanity_prompt": sanity_prompt,
         "sanity_output_raw_head": sanity_text[:400],
         "sanity_output_nonempty": bool(sanity_text.strip()),
+        "ood_prompt": ood_prompt,
+        "ood_output_raw_head": ood_text[:400],
+        "ood_output_nonempty": bool(ood_text.strip()),
         "readme_base_model": readme_base_model,
         "readme_verified": readme_base_model == MODEL_REPO,
         "readme_fixed": readme_fixed,
     })
     print(f"محول محفوظ ({adapter_bytes / 1024**2:.1f}MB · sha256 {str(sha)[:16]}…) — "
-          f"توليد سريع: {sanity_text[:120]!r}")
+          f"توليد سريع داخل التوزيع: {sanity_text[:120]!r} · خارج التوزيع: {ood_text[:120]!r}")
     # (دفعة 31 — تسلسل تحرير موثق قبل الخروج. الضمان الحقيقي في دفعة 32 هو
     # انتهاء العملية نفسها (الفصل بين المراحل): التسلسل هنا دفاع في العمق لا
     # أساس الحل — لا اعتماد على empty_cache وحده بأمر المالك نصًا.)
@@ -1184,15 +1289,16 @@ def driver():
     # 4+5) الترخيص (فاشل-مغلق قبل أي تنزيل) + شجرة الملفات + التنزيل الموزَّع
     verify_license_and_download()
 
-    # 6) القياس القبلي (قبل التدريب): نفس حالات التقييم على الأساس المصفّر —
-    #    عملية بنت مستقلة تنتهي بالكامل قبل التدريب
-    step(f"6) القياس القبلي — عملية مستقلة (قناة transformers بفحوص v2.2 · وسم {EVAL_TAG_BEFORE})")
+    # 6) القياس القبلي (قبل التدريب): العينة الحرجة المجمّدة + المجسان + OOD على
+    #    الأساس المصفّر — عملية بنت مستقلة تنتهي بالكامل قبل التدريب
+    step(f"6) القياس القبلي — عملية مستقلة (قناة transformers بفحوص v2.2 · وسم {EVAL_TAG_BEFORE} · العينة الحرجة المجمّدة + فحصا OOD)")
     r_before, before_dir = run_battery_eval(EVAL_TAG_BEFORE, out_subdir="before")
     if r_before.returncode != 0:
         raise RuntimeError(f"فشل القياس القبلي (رمز {r_before.returncode}) — راجع سجل العملية")
     save_evidence("eval_before", {
-        "dir": "before", "case_ids": EVAL_CASE_IDS.split(","),
-        "probe_ids": EVAL_PROBE_IDS.split(","), "max_tokens": EVAL_MAX_TOKENS,
+        "dir": "before", "case_ids": frozen_eval_case_ids(),
+        "probe_ids": EVAL_PROBE_IDS.split(","), "ood_probe_ids": OOD_PROBE_IDS.split(","),
+        "max_tokens": EVAL_MAX_TOKENS,
         "vram_peak_mb_after": dict(vram.peaks),
     })
     vram.reset()
@@ -1300,8 +1406,38 @@ def driver():
         }
     if not after_rows:
         comparison["_note"] = "القياس البعدي مؤجل لجلسة مستقلة — لا مقارنة بعدية هنا (لا اختلاق)"
+
+    # (دفعة 36 — خطة §6-ج-3/§6-ج-4) فحص OOD الذاتي + مقاييس حيوية التفكير:
+    # OOD قبل/بعد (سؤال عام/تحية — كشف أسر الأسلوب) ومقاييس إلزامية على كل
+    # صفوف القياس: truncated_n (بتر/حلقات) · الوسوم · الإغلاق الفوري لوسم
+    # التفكير (توقيع إعدامه الموثق) · وسيط طول الخام (هل بقي التفكير حيًّا؟).
+    ood_ids = set(OOD_PROBE_IDS.split(","))
+    ood_before = [r for r in before_rows.values() if r.get("id") in ood_ids]
+    ood_after = [r for r in after_rows.values() if r.get("id") in ood_ids]
+    ood_selfcheck = {
+        "law": "خطة الدفعة 34 §6-ج-3 — فحص ذاتي خارج التوزيع إلى جنب الفحص القائم داخل التوزيع",
+        "before": {
+            "summary": mlib.think_liveness_summary(ood_before),
+            "outputs_head": {r["id"]: str(r.get("raw") or "")[:240] for r in ood_before},
+        },
+        "after": {
+            "summary": mlib.think_liveness_summary(ood_after),
+            "outputs_head": {r["id"]: str(r.get("raw") or "")[:240] for r in ood_after},
+        },
+    }
+    think_liveness = {
+        "law": "خطة الدفعة 34 §6-ج-4 — مؤشرات إلزامية: truncated_n وطول محتوى التفكير الخام",
+        "battery_before": mlib.think_liveness_summary(
+            [r for r in before_rows.values() if r.get("id") not in ood_ids]),
+        "battery_after": mlib.think_liveness_summary(
+            [r for r in after_rows.values() if r.get("id") not in ood_ids]),
+        "note": "immediate_closure_n = مخرجات يبدأ خامها بوسم تفكير يُغلق فورًا بلا محتوى (توقيع انحدار إعدام التفكير بدفعة 32) — شرط النجاح §6-د: truncated_n=0",
+    }
     save_evidence("quality_before_after", comparison)
-    print(json.dumps(comparison, ensure_ascii=False, indent=1))
+    save_evidence("ood_selfcheck", ood_selfcheck)
+    save_evidence("think_liveness", think_liveness)
+    print(json.dumps({"ood": ood_selfcheck, "think_liveness": think_liveness},
+                     ensure_ascii=False, indent=1))
 
     # 11) الحكم: أركان التدريب الفعلي (دفعة 32 — أمر المالك: تدريب مستقر قابل
     #     للاستئناف) + توثيق تقييمي لمعايير §9 الخمسة (لا بوابة إيقاف — لا سقف
@@ -1343,7 +1479,17 @@ def driver():
                            "Canary القديم يوقف تدريبًا مستقرًا)")
     ev["training_pass_checks"] = training_checks
     ev["training_pass"] = training_pass
-    ev["overall_pass"] = training_pass
+    # (دفعة 36 — خطة §6-ج-1: إزالة ازدواج الحكم الموثق في الدفعة 32 — كان
+    # overall_pass=true أعلى الملف بمعنى training_pass بينما criteria.overall_pass
+    # =false بمعيار VRAM فسمح بقراءة خاطئة للبوابة. القانون الآن: مفتاح أعلى
+    # واحد بمعنى واحد (training_pass) + criteria.overall_pass الداخلي لمعايير §9
+    # التوثيقية حصرًا — واختبار دائم يمنع عودة الازدواج.)
+    ev["verdict_schema"] = {
+        "top_level_verdict": "training_pass",
+        "internal_documentary": "criteria.overall_pass (معايير §9 الخمسة — توثيق لا بوابة)",
+        "law": "خطة الدفعة 34 §6-ج-1 + أمر المالك (دفعة 36) — مفتاح أعلى واحد بمعنى واحد",
+        "vram_documented_unmasked": True,
+    }
     ev["eval_outcome"] = {"status": eval_ev.get("status"),
                           "requires_separate_session": bool(eval_ev.get("requires_separate_session"))}
     ev["limitations"] = ("ما لا تدّعيه هذه الجولة: تحسن الجودة يُقرأ من مقارنة قبل/بعد "
