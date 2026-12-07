@@ -165,10 +165,12 @@ def t08_governance_updated():
     sl = read(SLOG) if os.path.exists(SLOG) else ""
     first = st.splitlines()[0] if st else ""
     second = st.splitlines()[1] if st else ""
-    # (دفعة 32) الرأس الحالي صار دفعة 32 (استئناف التدريب الفعلي بأمر المالك)
-    # وترويسة دفعة 31 محفوظة سطر «سابقًا (1)» ثانيًا — السلسلة التاريخية قائمة
-    ok = ("دفعة 32" in first and first.startswith("> **آخر تحديث:** 2026-12-06")
-          and "دفعة 31" in second and second.startswith("> **سابقًا (1):** 2026-12-06")
+    # (دفعة 32 ختام) الرأس الحالي دفعة 32 ختام (الاستلام النهائي والمآل المقيس) بتاريخه الصحيح 2026-12-07
+    # ودفعة 32 (استئناف) محفوظة سطر «سابقًا (1)» ثانيًا ودفعة 31 ثالثًا — السلسلة التاريخية قائمة
+    third = st.splitlines()[2] if st else ""
+    ok = ("دفعة 32" in first and "المآل المقيس" in first and first.startswith("> **آخر تحديث:** 2026-12-07")
+          and "دفعة 32 (استئناف" in second and second.startswith("> **سابقًا (1):** 2026-12-06")
+          and "دفعة 31" in third and third.startswith("> **سابقًا (1):** 2026-12-06")
           and "v2.21.0" in rd and "دفعة 32" in rd and "دفعة 31" in rd and "دفعة 30" in rd and "دفعة 29" in rd
           and "ADR-0024" in dec_read() and "ADR-0025" in dec_read()
           and "docs/11-training-first-reselection/reselection-report-v1.md" in pl
@@ -177,7 +179,7 @@ def t08_governance_updated():
           and "## 27. تحقق دفعة 28" in sl and "## 28. تحقق دفعة 29" in sl
           and "## 29. تحقق دفعة 30" in sl and "## 30. تحقق دفعة 31" in sl
           and "## 31. تحقق دفعة 32" in sl)
-    check("B24-T08 الحوكمة محدثة: STATE (الرأس دفعة 32 + سابقًا دفعة 31) + ROADMAP ‏(v2.21.0 بدفعات 32/31/30/29) + DECISIONS (ADR-0024 + ADR-0025 مفهرسان + D-5 محدث) + PLAN (مسار م محدث) + sources-log §23 حتى §31", bool(ok))
+    check("B24-T08 الحوكمة محدثة: STATE (الرأس دفعة 32 ختام — المآل المقيس + سابقًا دفعة 32 استئناف + سابقًا دفعة 31) + ROADMAP ‏(v2.21.0 بدفعات 32/31/30/29) + DECISIONS (ADR-0024 + ADR-0025 مفهرسان + D-5 محدث) + PLAN (مسار م محدث) + sources-log §23 حتى §31", bool(ok))
 
 
 def dec_read():
