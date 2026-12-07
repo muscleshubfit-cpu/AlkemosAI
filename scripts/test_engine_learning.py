@@ -8,6 +8,12 @@ evo-followup.test.ts و evo-feedback.test.ts @ 500ed1f — نفس الحالات
 - مجهولية بالبناء: النص الحر (overview/notes) لا يدخل التجميعات أبدًا.
 - حاجز الهدف المجهول + حتمية الاختيار (المعتمد أولًا ثم الاكتمال ثم الحداثة).
 - لا اختراع أرقام: الغائب = None.
+
+استثناء موثق (المراجعة التصحيحية للدفعة 36 — 2026-12-07): دلو meal_count صار
+محجوبًا دون 3 خطط خلافًا لسلوك EVO الأصلي (يُخرجه بلا أرضية) — عقد D-15/D-17
+يلزم كل مخرجات جسر مصادر الخطط بأرضية ≥3 بلا استثناء، والفحوص السلبية أدناه
+تثبته. دوال E2 نقل مرجعي من EVO لفحص الوحدة حصرًا — خارج الجسر قطعًا
+(D-15/D-17 + خطة تجميع المعرفة §5-ب) ولا يستدعيها أي مسار بيانات.
 """
 import os
 import sys
@@ -109,8 +115,14 @@ def main():
     drafts = nut.aggregate_nutrition_patterns([src(1600), src(1500), src(1700)])
     cal_bucket = next((d for d in drafts if d["bucket"] == "calories_by_goal" and d["key"] == "fat-loss"), None)
     check("E1: دلو السعرات عند بلوغ الأرضية (3 خطط)", cal_bucket is not None and cal_bucket["sample_size"] == 3 and cal_bucket["payload"]["avg"] == 1600 and cal_bucket["payload"]["min"] == 1500 and cal_bucket["payload"]["max"] == 1700)
+    mc_bucket = next((d for d in drafts if d["bucket"] == "meal_count"), None)
+    check("E1: دلو عدد الوجبات عند بلوغ الأرضية (3 خطط × وجبتان)", mc_bucket is not None and mc_bucket["key"] == "2" and mc_bucket["sample_size"] == 3)
     drafts = nut.aggregate_nutrition_patterns([src(1600), src(1500)])
     check("E1: دون الأرضية (خطتان) يُحجب — لا ضجيج كمعرفة", not any(d["bucket"] == "calories_by_goal" for d in drafts))
+    check("E1: دون الأرضية — كل الدلاء الأخرى تحجب أيضًا (meal_count وfood_frequency عند خطتين — D-15/D-17)",
+          not any(d["bucket"] in ("meal_count", "food_frequency") for d in drafts))
+    check("E1: خطة واحدة = صفر مسودات إطلاقًا (الأرضية على كل دلو بلا استثناء)",
+          nut.aggregate_nutrition_patterns([src(1600)]) == [])
     drafts = nut.aggregate_nutrition_patterns([src(None, content=MEAL_PLANNER_DATA), src(None, content=MEAL_PLANNER_DATA), src(None, content=MEAL_PLANNER_DATA)])
     check("E1: حاجز الهدف المجهول — بلا هدف لا تدخل عائلات الهدف", not any(d["bucket"].endswith("_by_goal") for d in drafts))
     three = [src(1600, goal="تخسيس"), src(1500, goal="تخسيس"), src(1700, goal="تخسيس")]

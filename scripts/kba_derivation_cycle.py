@@ -78,7 +78,7 @@ DERIVATION_CLASSES = [
     ("src/lib/meal-ideas", "يحتاج-تحقق-ترخيص", "أفكار الوجبات", "أصل جديد — يحسم بقرار مالك"),
     # EVO — E1 فقط عبر الجسر وخلف القرارات
     ("src/lib/evo-nutrition-learning", "E1-فقط-خلف-D-15/D-17", "تعلم اليوميات E1 (تجميعات)",
-     "جسر m4_learning_cycle جاهز (9/9) — لا يشتق قبل D-15 + D-17-ب؛ E2 exemplar مستبعد (تصحيح الدفعة 33)"),
+     "جسر m4_learning_cycle جاهز (22/22 — E1 فقط وأرضية ≥3 على كل المخرجات بعد المراجعة التصحيحية للدفعة 36) — لا يشتق قبل D-15 + D-17-ب؛ E2 exemplar مستبعد قطعًا (تصحيح الدفعة 33 + خطة التجميع §5-ب)"),
     ("supabase/migrations/0080", "E1-فقط-خلف-D-15/D-17", "جدول evo_nutrition_patterns",
      "جداول محتوى بلا PII مرشحة (D-15) — التجميع عبر m4_learning_cycle فقط"),
     # محظور مطلقًا
@@ -222,8 +222,9 @@ def build_candidate_md(from_sha: str, to_sha: str, classified: list, url: str) -
                      "(الكتالوج المفتوح: OFF/USDA/CNF).")
     if gated:
         lines.append(f"- **E1 فقط خلف القرارات ({len(gated)}):** الجسر جاهز "
-                     "(`m4_learning_cycle.py` — 9/9) ولا يُفتح إلا بعد D-15 + D-17-ب؛ "
-                     "E2 exemplar مستبعد صراحة (تصحيح الدفعة 33).")
+                     "(`m4_learning_cycle.py` — 22/22، E1 فقط وأرضية ≥3 على كل المخرجات — "
+                     "المراجعة التصحيحية للدفعة 36) ولا يُفتح إلا بعد D-15 + D-17-ب؛ "
+                     "E2 exemplar مستبعد قطعًا (تصحيح الدفعة 33 + خطة التجميع §5-ب).")
     if forbidden:
         lines.append(f"- **محظور ({len(forbidden)}):** بيانات عملاء — لا تدخل AlkemosAI "
                      "إطلاقًا؛ يُنقل النمط/الكود فقط (منقول فعلًا إلى engine/).")

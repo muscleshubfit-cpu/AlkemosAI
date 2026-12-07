@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""M4 — دورة التعلم المرشحة: تشغيل E1+E2+E3 فوق مصادر خطط JSONL (مرشحون فقط).
+"""M4 — دورة التعلم المرشحة: تجميع E1 + إشارات استبدال E3 مجمعة، فوق مصادر خطط JSONL.
 
-الخطوة 2-3 من دورة التعلم السبعية (الخطة §4): تجميع حتمي بلا LLM + استخلاص
-النموذج المرجعي + إشارات الاستبدال — والمخرجات «مرشحة» حصرًا: لا تدخل المعرفة
-العامة (المستوى ب) إلا عبر بوابة G-K (للأنماط) أو بوابة G-EX (للنموذج المرجعي
-وأمثلة التدريب) بتوقيع المالك — لا اعتماد تلقائي أبدًا.
+الخطوة 2-3 من دورة التعلم السبعية (الخطة §4) — محكومة بعقد D-15/D-17 (دفعة 36):
+مصادر الخطط مدخلات تجميع E1 حصرًا، والمخرجات bucket/key/payload/sample_size
+حصرًا بأرضية ≥ 3، والنواتج «مرشحة» حصرًا: لا تدخل المعرفة العامة (المستوى ب)
+إلا عبر بوابة G-K بتوقيع المالك — لا اعتماد تلقائي أبدًا.
+
+E2 (النموذج المرجعي الفردي) خارج هذا الجسر قطعًا (D-15/D-17 + خطة تجميع
+المعرفة §5-ب — تصحيح الدفعة 33 النافذ): لا يُنتج من مصادر الخطط في هذا
+المسار إطلاقًا — دوال E2 في engine/learning/nutrition.py نقل مرجعي من EVO
+لفهم سلوكه وفحصه حصرًا ولا توصل بأي مسار بيانات هنا (اختبار سلبي دائم
+في scripts/test_m4_learning_cycle.py يثبت عدم إنتاجها).
 
 المدخل:
   --input   ملف JSONL لصفوف المصادر (شكل NutritionPlanSource):
@@ -16,8 +22,14 @@
 
 حدود الأمان:
 - أداة قراءة-فقط فوق ملفات يعدها المتصل — لا تلمس EVO ولا أي قاعدة بيانات.
-- أرضية الصدق محكومة داخل الوحدات النقية (sample_size ≥ 3 للتجميعات).
-- النص الحر (overview/notes) لا يدول أبدًا — مجهولية بالبناء (تدقيق §3).
+- أرضية الصدق على كل المخرجات بلا استثناء (sample_size ≥ 3): عائلات الهدف
+  وعدد الوجبات وتكرار الأصناف في engine/learning/nutrition.py، وإشارات
+  الاستبدال هنا بالتجميع داخل التشغيل ثم أرضية EVO_SWAP_MIN_COUNT = 3 —
+  إشارة من حدث واحد لا تُعرض أبدًا.
+- النص الحر (overview/notes/goalText الخام) لا يدول أبدًا — الهدف يصنّف
+  حصرًا إلى (fat-loss/muscle-gain/maintain) — مجهولية بالبناء (تدقيق §3).
+- أسماء الوجبات لا تخرج من هذه الدورة إطلاقًا (كانت تخرج مع هيكل E2 قبل
+  المراجعة التصحيحية للدفعة 36 — أُغلق المسار).
 
 الخروج: 0 نظيف (مع أو بلا مرشحين) · 1 خطأ مدخل.
 """
@@ -51,33 +63,81 @@ def _read_jsonl(path: Path) -> list:
     return rows
 
 
+def _bump_swap_signal(table: dict, ref: dict) -> None:
+    """تراكم إشارة استبدال واحدة: عدّاد لكل مفتاح مطبّع + صور العرض الخام.
+
+    كل حدث يساهم مرة واحدة لكل صنف (الفرق داخل الحدث مُطبّع ومُزال التكرار
+    في diff_food_names) — نفس معنى تراكم merge_swap_payload في EVO لكن داخل
+    التشغيل الواحد.
+    """
+    key = str((ref or {}).get("key") or "").strip()
+    if not key:
+        return
+    raw = str((ref or {}).get("display") or key).strip()
+    sig = table.setdefault(key, {"count": 0, "display": {}})
+    sig["count"] += 1
+    sig["display"][raw] = sig["display"].get(raw, 0) + 1
+
+
+def _swap_drafts(bucket_name: str, table: dict) -> list:
+    """مسودات إشارات صنف واحد (swap_removed/swap_added) — فوق الأرضية حصرًا.
+
+    أرضية EVO_SWAP_MIN_COUNT = 3 أحداث لكل صنف: الإشارة الرقيقة تُحجب ولا
+    تُعرض في التقرير أبدًا (عقد D-17-ب: كل المخرجات ≥ 3).
+    """
+    drafts = []
+    for key, sig in table.items():
+        if sig["count"] < nut.EVO_SWAP_MIN_COUNT:
+            continue
+        display = key
+        best = -1
+        for raw, n in sig["display"].items():
+            if n > best:
+                best = n
+                display = raw
+        drafts.append(
+            {
+                "bucket": bucket_name,
+                "key": key,
+                "payload": {"count": sig["count"], "display": display},
+                "sample_size": sig["count"],
+            }
+        )
+    return drafts
+
+
 def run_cycle(sources: list, swap_events: list | None = None):
-    """تشغيل E1+E2+E3 فوق المصادر — يعيد (مسودات الأنماط، الهيكل المرجعي، دلاء الاستبدال)."""
+    """تشغيل الدورة فوق المصادر — يعيد (مسودات الأنماط E1، مسودات الاستبدال E3).
+
+    E2 خارج هذا الجسر قطعًا (D-15/D-17 — خطة تجميع المعرفة §5-ب): لا هيكل
+    مرجعي فردي ولا أي مخرج من خطة واحدة يُنتج هنا إطلاقًا. كل المخرجات
+    bucket/key/payload/sample_size بأرضية ≥ 3.
+    """
     drafts = nut.aggregate_nutrition_patterns(sources)
-    exemplar_src = nut.pick_exemplar_source(sources)
-    skeleton = nut.build_exemplar_skeleton(exemplar_src["content"]) if exemplar_src else None
-    swap_drafts = []
+    removed: dict = {}
+    added: dict = {}
     for event in swap_events or []:
         diff = nut.diff_food_names(event.get("old"), event.get("new"))
         for ref in diff["removed"]:
-            swap_drafts.append({"bucket": "swap_removed", "key": ref["key"],
-                                "payload": {"count": 1, "display": ref["display"]}, "sample_size": 1})
+            _bump_swap_signal(removed, ref)
         for ref in diff["added"]:
-            swap_drafts.append({"bucket": "swap_added", "key": ref["key"],
-                                "payload": {"count": 1, "display": ref["display"]}, "sample_size": 1})
-    return drafts, skeleton, swap_drafts
+            _bump_swap_signal(added, ref)
+    swap_drafts = _swap_drafts("swap_removed", removed) + _swap_drafts("swap_added", added)
+    swap_drafts.sort(key=lambda d: (d["bucket"], d["key"]))
+    return drafts, swap_drafts
 
 
 def render_report(input_path: Path, input_sha: str, sources_count: int,
-                  drafts: list, skeleton, swap_drafts: list, generated_at: str) -> str:
+                  drafts: list, swap_drafts: list, generated_at: str) -> str:
     lines = [
         '<div dir="rtl" align="right">',
         "",
-        "# دورة تعلم مرشحة — تجميع E1/E2/E3 (M4)",
+        "# دورة تعلم مرشحة — تجميع E1 وإشارات E3 (M4)",
         "",
         f"> مولّد: `scripts/m4_learning_cycle.py` · التاريخ: **{generated_at} (UTC)** · المصادر: **{sources_count} خطة**",
         f"> المدخل: `{input_path.name}` @ sha256 `{input_sha[:16]}…` · الأداة قراءة-فقط ولا تلمس EVO.",
-        "> **هذا التقرير «مرشح» حصرًا — لا يدخل المعرفة العامة إلا عبر بوابة G-K (الأنماط) أو بوابة G-EX (النموذج المرجعي) بتوقيع المالك — لا اعتماد تلقائي أبدًا.**",
+        "> **هذا التقرير «مرشح» حصرًا — لا يدخل المعرفة العامة إلا عبر بوابة G-K بتوقيع المالك — لا اعتماد تلقائي أبدًا.**",
+        "> **عقد الجسر (D-15/D-17 — دفعة 36): مصادر الخطط مدخلات تجميع E1 حصرًا — كل المخرجات bucket/key/payload/sample_size بأرضية ≥ 3.**",
         "",
     ]
     if not drafts:
@@ -93,32 +153,34 @@ def render_report(input_path: Path, input_sha: str, sources_count: int,
             payload = json.dumps(d["payload"], ensure_ascii=False)
             lines.append(f"| `{d['bucket']}` | {d['key']} | {d['sample_size']} | `{payload}` |")
         lines.append("")
-    if skeleton:
+    lines += [
+        "## النموذج المرجعي (E2) — خارج هذا الجسر قطعًا",
+        "",
+        "- **لا يُنتج من مصادر الخطط في هذا المسار إطلاقًا** (المراجعة التصحيحية للدفعة 36): D-15/D-17 تقصر مصادر الخطط على مدخلات تجميع E1 حصرًا، وخطة تجميع المعرفة §5-ب تُبقي E2 exemplar خارج الجسر حتى تحقق مستقل + إثبات حقوق + أساس موافقة + قرار مالك صريح.",
+        "- عينة واحدة (sample_size = 1) ليست مجهولة الهوية ولا خالية من مخاطر إعادة التعرف بلا إثبات مستقل (تصحيح الدفعة 33 النافذ) — لذلك لا يعرض هذا التقرير أي هيكل مرجعي ولا أي محتوى من خطة فردية.",
+        "",
+    ]
+    if swap_drafts:
         lines += [
-            "## النموذج المرجعي (E2) — مرشح لبوابة G-EX",
+            "## إشارات الاستبدال (E3) — مرشحة بأرضية ≥ 3 أحداث لكل صنف",
             "",
-            "- **عينة واحدة لا تجميع** — دخوله المعرفة العامة مشروط بضوابط التجريد كاملة (حقول منظمة فقط بالبناء + فحص قائمة الحرمان + مراجعة بشرية + بوابة G-EX + توقيع مالك — الخطة §2-ب).",
-            "- الهيكل (الشكل فقط — ممنوع نسخ أصنافه حرفيًا):",
+            "| الدلو | المفتاح | عدد الأحداث | الحمولة |",
+            "|---|---|---|---|",
+        ]
+        for d in swap_drafts:
+            payload = json.dumps(d["payload"], ensure_ascii=False)
+            lines.append(f"| `{d['bucket']}` | {d['key']} | {d['sample_size']} | `{payload}` |")
+        lines += [
             "",
-            "```json",
-            json.dumps(skeleton, ensure_ascii=False, indent=2),
-            "```",
+            "*ما دون أرضية الاستبدال (3 أحداث لكل صنف) حُجب من هذا الجدول — لا تُعرض إشارة من حدث واحد أبدًا.*",
             "",
         ]
     else:
-        lines += ["## النموذج المرجعي (E2)", "", "- لا خطة مؤهلة هذا الأسبوع (بنية ناقصة في كل المصادر).", ""]
-    if swap_drafts:
-        lines += [
-            "## إشارات الاستبدال (E3) — مرشحة (عدّ واحد لكل حدث، أرضية الحقن 3)",
-            "",
-        ]
-        for d in sorted(swap_drafts, key=lambda x: (x["bucket"], x["key"])):
-            lines.append(f"- `{d['bucket']}` · {d['payload']['display']} (عدد مبدئي 1 — دون أرضية الحقن)")
-        lines.append("")
+        lines += ["## إشارات الاستبدال (E3)", "", "- لا إشارة تجتاز الأرضية (≥ 3 أحداث لكل صنف) — الإشارات الرقيقة تُحجب ولا تُقدَّم كمعرفة.", ""]
     lines += [
         "---",
         "",
-        "*أرضية الصدق محكومة داخل الوحدات النقية: كل تجميع دون 3 خطط حُجب تلقائيًا من هذا التقرير.*",
+        "*أرضية الصدق محكومة داخل الوحدات النقية والأداة: كل مخرجات هذه الدورة (أنماط E1 وإشارات E3) دون 3 خطط/أحداث حُجبت تلقائيًا من هذا التقرير — وE2 خارج هذا الجسر قطعًا (D-15/D-17).*",
         "",
         "</div>",
         "",
@@ -127,7 +189,7 @@ def render_report(input_path: Path, input_sha: str, sources_count: int,
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="دورة التعلم المرشحة (E1+E2+E3) — مرشحون فقط")
+    parser = argparse.ArgumentParser(description="دورة التعلم المرشحة (E1+E3 المجمع) — مرشحون فقط")
     parser.add_argument("--input", required=True, help="ملف JSONL لمصادر الخطط")
     parser.add_argument("--swaps", default=None, help="ملف JSONL اختياري لأحداث الاستبدال")
     parser.add_argument("--out", default=None, help="مسار تقرير المرشحين")
@@ -142,7 +204,7 @@ def main(argv=None) -> int:
     input_sha = hashlib.sha256(input_path.read_bytes()).hexdigest()
     generated_at = _utc_today()
 
-    drafts, skeleton, swap_drafts = run_cycle(sources, swap_events)
+    drafts, swap_drafts = run_cycle(sources, swap_events)
 
     if args.out:
         out_path = Path(args.out)
@@ -152,11 +214,11 @@ def main(argv=None) -> int:
         out_path = inbox / f"{generated_at}-{input_sha[:8]}-candidates.md"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(
-        render_report(input_path, input_sha, len(sources), drafts, skeleton, swap_drafts, generated_at),
+        render_report(input_path, input_sha, len(sources), drafts, swap_drafts, generated_at),
         encoding="utf-8",
     )
     print(f"دورة التعلم المرشحة: {len(sources)} مصدرًا → {len(drafts)} مسودة أنماط · "
-          f"{'هيكل مرجعي واحد' if skeleton else 'بلا هيكل مرجعي'} · {len(swap_drafts)} إشارة استبدال")
+          f"{len(swap_drafts)} إشارة استبدال تجتاز الأرضية · لا مخرجات E2 (خارج الجسر قطعًا)")
     print(f"التقرير (مرشح فقط): {out_path}")
     return 0
 
