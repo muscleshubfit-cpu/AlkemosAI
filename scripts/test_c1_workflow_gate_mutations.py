@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""اختبار طفرات لبوابة سير المراقب C1 (منطق T37-8) — المراجعة التصحيحية المحدودة الثانية للدفعة 37.
+
+يشغّل دالة الحارس نفسها (scripts/test_c1_monitor_status_note.py::verify_workflow_gate —
+مصدر واحد للحقيقة لا نسخة ثانية) على نسخ معدولة معزولة في الذاكرة من سير المراقب
+الحقيقي (.github/workflows/c1-primary-source-monitor.yml) ويثبت أن كل طفرة من طفرات
+الحالات الأربع المأمورة بقلبها فشلًا مغلقًا — والسليم الحقيقي يمر (شاهد مضاد
+للإيجابيات الزائفة). المنهج هو نفسه عرف المستودع في scripts/test_gk_gate_mutations.py
+(دفعة 9): طفرة → الفحص يجب أن يرفضها، والسليم يجب أن يعبر بصفر أخطاء.
+
+الحالات الأربع المأمورة (أمر المالك — كل طفرة يجب أن تُكتشف):
+  الحالة 1 (تخطي خطوة الحارس بشرط if):            M1 · M2
+  الحالة 2 (continue-on-error للحارس):            M3 · M4
+  الحالة 3 (تجاهل فشل أمر الاختبار داخل الحارس):  M5 .. M12
+  الحالة 4 (المراقب بعد فشل الحارس بأي صيغة
+            شرطية تتجاوز الفشل):                    M13 .. M19
+  برهان استمرار المعيار القائم (الترتيب):          M20
+
+قبل التحصين (عند الالتزام 4d98b13) كانت هذه الطفرات كلها — ما عدا M14 النصية
+الحرفية وبعض صيغ الترتيب — تعبر خضراء زائفة: الفحص القديم لم يقرأ if الحارس
+إطلاقًا، ولم يقرأ continue-on-error إطلاقًا، ولم يقرأ نص أمر الحارس إطلاقًا،
+وقراءة التفاف المراقب كانت مطابقة حرفية لسطرين اثنين فقط («always()» و«failure()»
+بلا أقواس قالبية) — فكانت ${{ always() }} وcancelled() و!success() والصيغ
+المركّبة وsteps.*.outcome كلها تفلت.
+
+قراءة-فقط: السير الحقيقي يُقرأ ولا يُكتب — كل طفرة على deepcopy في الذاكرة ثم
+yaml.safe_dump إلى نص يُفك من جديد تمامًا كما يفك الفحص السير الحقيقي —
+بلا شبكة · بلا كتابة في شجرة المستودع · بلا أسرار (R-35).
+"""
+import copy
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from scripts.test_c1_monitor_status_note import verify_workflow_gate  # noqa: E402
+
+import yaml  # noqa: E402
+
+SCRIPTS = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(SCRIPTS, "..")
+WORKFLOW_PATH = os.path.join(ROOT, ".github", "workflows", "c1-primary-source-monitor.yml")
+
+
+def find_pair(data):
+    """إيجاد الوظيفة التي تحوي خطوة الحارس وخطوة المراقب معًا — (job, g_idx, m_idx)."""
+    for job in (data.get("jobs") or {}).values():
+        if not isinstance(job, dict):
+            continue
+        steps = job.get("steps") or []
+        g = next((i for i, s in enumerate(steps)
+                  if isinstance(s, dict) and "test_c1_monitor_status_note.py" in str(s.get("run") or "")), None)
+        m = next((i for i, s in enumerate(steps)
+                  if isinstance(s, dict) and "c1_primary_source_monitor.py" in str(s.get("run") or "")), None)
+        if g is not None and m is not None:
+            return job, g, m
+    return None, None, None
+
+
+# ── الحالة 1: تخطي خطوة الحارس بشرط if ──
+
+def m1_guard_if_false(d):
+    job, g, _ = find_pair(d)
+    job["steps"][g]["if"] = False  # تخطٍّ مطلق للحارس
+
+
+def m2_guard_if_event(d):
+    job, g, _ = find_pair(d)
+    job["steps"][g]["if"] = "github.event_name == 'schedule'"  # تخطٍّ مشروط: يدويًا يعمل المراقب بلا حارس
+
+
+# ── الحالة 2: continue-on-error للحارس ──
+
+def m3_guard_step_coe(d):
+    job, g, _ = find_pair(d)
+    job["steps"][g]["continue-on-error"] = True  # فشل الحارس يُتجاهل وتكمل الوظيفة
+
+
+def m4_guard_job_coe(d):
+    job, _, _ = find_pair(d)
+    job["continue-on-error"] = True  # وظيفة الحارس نفسها تُعلَّن ناجحة مهما فشلت
+
+
+# ── الحالة 3: تجاهل فشل أمر الاختبار داخل خطوة الحارس ──
+
+def m5_or_true(d):
+    job, g, _ = find_pair(d)
+    job["steps"][g]["run"] += " || true"
+
+
+def m6_or_exit0(d):
+    job, g, _ = find_pair(d)
+    job["steps"][g]["run"] += " || exit 0"
+
+
+def m7_pipe_true(d):
+    job, g, _ = find_pair(d)
+    job["steps"][g]["run"] += " | true"  # رمز الخروج من آخر عنصر في الأنبوب
+
+
+def m8_seq_true(d):
+    job, g, _ = find_pair(d)
+    job["steps"][g]["run"] += " ; true"  # آخر جملة هي التي تحدد رمز الخروج
+
+
+def m9_set_plus_e_true(d):
+    job, g, _ = find_pair(d)
+    job["steps"][g]["run"] = "set +e\n" + str(job["steps"][g]["run"]) + "\ntrue"  # تعطيل errexit + سطر ختامي ناجح
+
+
+def m10_negation(d):
+    job, g, _ = find_pair(d)
+    job["steps"][g]["run"] = "! " + str(job["steps"][g]["run"])  # نتيج الفشل يقلب نجاحًا
+
+
+def m11_shell_cat(d):
+    job, g, _ = find_pair(d)
+    job["steps"][g]["shell"] = "cat {0}"  # السكربت يُقرأ ولا يُنفَّذ — قناع كامل
+
+
+def m12_defaults_shell_cat(d):
+    d["defaults"] = {"run": {"shell": "cat {0}"}}  # قناع محيطي على كل خطوات run في السير
+
+
+# ── الحالة 4: تشغيل المراقب بعد فشل الحارس بصيغة شرطية تتجاوز الفشل ──
+
+def m13_monitor_always_templated(d):
+    job, _, m = find_pair(d)
+    job["steps"][m]["if"] = "${{ always() }}"  # الصيغة التي كانت تفلت من المطابقة الحرفية القديمة
+
+
+def m14_monitor_failure_bare(d):
+    job, _, m = find_pair(d)
+    job["steps"][m]["if"] = "failure()"
+
+
+def m15_monitor_cancelled(d):
+    job, _, m = find_pair(d)
+    job["steps"][m]["if"] = "${{ cancelled() }}"
+
+
+def m16_monitor_not_success(d):
+    job, _, m = find_pair(d)
+    job["steps"][m]["if"] = "${{ !success() }}"
+
+
+def m17_monitor_composed(d):
+    job, _, m = find_pair(d)
+    job["steps"][m]["if"] = "${{ always() && github.event_name == 'schedule' }}"  # صيغة مركّبة
+
+
+def m18_monitor_steps_outcome(d):
+    job, g, m = find_pair(d)
+    job["steps"][g]["id"] = "guard"
+    job["steps"][m]["if"] = "${{ steps.guard.outcome == 'failure' }}"  # الالتفاف عبر نتيجة خطوة الحارس نفسها
+
+
+def m19_monitor_own_job_always(d):
+    job, _, m = find_pair(d)
+    monitor_step = job["steps"].pop(m)  # فصل المراقب في وظيفة مستقلة تعمل دائمًا
+    d["jobs"]["watch-after"] = {
+        "runs-on": "ubuntu-latest",
+        "needs": ["watch"],
+        "if": "${{ always() }}",
+        "steps": [monitor_step],
+    }
+
+
+# ── برهان استمرار المعيار القائم: الترتيب ──
+
+def m20_reverse_order(d):
+    job, g, m = find_pair(d)
+    steps = job["steps"]
+    steps[g], steps[m] = steps[m], steps[g]  # المراقب قبل الحارس
+
+
+MUTATIONS = [
+    ("الحالة 1 — تخطي خطوة الحارس بشرط if", [
+        ("M1 if:false على خطوة الحارس (تخطٍّ مطلق)", m1_guard_if_false),
+        ("M2 if:github.event_name=='schedule' على خطوة الحارس (تخطٍّ مشروط — يدويًا بلا حارس)", m2_guard_if_event),
+    ]),
+    ("الحالة 2 — continue-on-error للحارس", [
+        ("M3 continue-on-error:true على خطوة الحارس", m3_guard_step_coe),
+        ("M4 continue-on-error:true على وظيفة الحارس", m4_guard_job_coe),
+    ]),
+    ("الحالة 3 — تجاهل فشل أمر الاختبار داخل خطوة الحارس", [
+        ("M5 أمر الحارس + «|| true»", m5_or_true),
+        ("M6 أمر الحارس + «|| exit 0»", m6_or_exit0),
+        ("M7 أمر الحارس + «| true» (رمز الخروج من آخر عنصر أنبوب)", m7_pipe_true),
+        ("M8 أمر الحارس + «; true» (آخر جملة تحدد رمز الخروج)", m8_seq_true),
+        ("M9 «set +e» + أمر الحارس + سطر «true» ختامي", m9_set_plus_e_true),
+        ("M10 «! » نفي نتيجة أمر الحارس (الفشل يُقلب نجاحًا)", m10_negation),
+        ("M11 shell:«cat {0}» على خطوة الحارس (السكربت يُقرأ ولا يُنفَّذ)", m11_shell_cat),
+        ("M12 defaults.run.shell:«cat {0}» على مستوى السير (قناع محيطي)", m12_defaults_shell_cat),
+    ]),
+    ("الحالة 4 — تشغيل المراقب بعد فشل الحارس بصيغة شرطية تتجاوز الفشل", [
+        ("M13 if:«${{ always() }}» على خطوة المراقب (كانت تفلت من المطابقة الحرفية)", m13_monitor_always_templated),
+        ("M14 if:«failure()» على خطوة المراقب", m14_monitor_failure_bare),
+        ("M15 if:«${{ cancelled() }}» على خطوة المراقب", m15_monitor_cancelled),
+        ("M16 if:«${{ !success() }}» على خطوة المراقب", m16_monitor_not_success),
+        ("M17 if مركّبة «${{ always() && github.event_name == 'schedule' }}» على خطوة المراقب", m17_monitor_composed),
+        ("M18 if:«${{ steps.guard.outcome == 'failure' }}» + id للحارس (التفاف عبر نتيجة الخطوة نفسها)", m18_monitor_steps_outcome),
+        ("M19 فصل المراقب في وظيفة مستقلة needs+if:always (بلا نفس الوظيفة)", m19_monitor_own_job_always),
+    ]),
+    ("برهان استمرار المعيار القائم — الترتيب", [
+        ("M20 عكس ترتيب خطوتي الحارس والمراقب (المراقب أولًا)", m20_reverse_order),
+    ]),
+]
+
+
+def main():
+    real_text = open(WORKFLOW_PATH, encoding="utf-8").read()
+    base = yaml.safe_load(real_text)
+
+    print("== طفرات بوابة سير المراقب C1 (منطق T37-8) — المراجعة التصحيحية الثانية للدفعة 37 ==")
+    print("المنهج: دالة الحارس نفسها (verify_workflow_gate) تُشغَّل على نسخ معدولة معزولة في الذاكرة\n")
+
+    # الشاهد المضاد للإيجابيات الزائفة: السير الحقيقي السليم يجب أن يمر
+    ok, detail = verify_workflow_gate(real_text)
+    control_ok = ok
+    print(f"[{'PASS' if control_ok else 'FAIL'}] الشاهد: السير الحقيقي السليم يعبر البوابة (لا إيجابيات زائفة)"
+          + ("" if control_ok else f" — {detail}"))
+    if not control_ok:
+        return 1
+
+    results = []
+    for case_name, mutations in MUTATIONS:
+        print(f"\n── {case_name} ──")
+        for mname, fn in mutations:
+            d = copy.deepcopy(base)
+            fn(d)
+            text = yaml.safe_dump(d, allow_unicode=True, sort_keys=False)
+            ok2, detail2 = verify_workflow_gate(text)
+            detected = (ok2 is False) and bool(str(detail2).strip())
+            results.append((mname, detected))
+            reason = str(detail2).split("؛")[0].strip() if detected else "الطفرة عبرت البوابة خضراء زائفة!"
+            print(f"  [{'PASS' if detected else 'FAIL'}] {mname} — السبب: {reason}")
+
+    total = len(results)
+    detected_n = sum(1 for _, okk in results if okk)
+    print(f"\n== الخلاصة: الشاهد السليم مرّ · {detected_n}/{total} طفرة اكتُشفت ==")
+    for mname, okk in results:
+        if not okk:
+            print("  طفرة تفلت:", mname)
+    return 0 if detected_n == total else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

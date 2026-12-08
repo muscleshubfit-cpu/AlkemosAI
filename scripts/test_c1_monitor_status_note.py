@@ -3,6 +3,10 @@
 """فحص اتساق نص حالة لقطات المحتوى في المراقب C1 — دفعة 37 (تصحيح اتساق دائم)
 + مراجعة تصحيحية محدودة (2026-12-08 — بعد الالتزام e08a9f6): ترقية T37-1 وT37-6 وT37-8
 من «بحث عن نصوص» إلى «إثبات سلوك فعلي» بلا خفض أي معيار — العدد ثمانية فحوص كما هو.
++ مراجعة تصحيحية محدودة ثانية (2026-12-08 مساءً — بعد الالتزام 4d98b13): تحصين T37-8
+لبضعته الأربع — منطق التحقق صار دالة قابلة للاستدعاء verify_workflow_gate (نص سير ←
+نجاح/أسباب فشل) تُستخدم من الفحص نفسه ومن سكربت الطفرات الدائم
+scripts/test_c1_workflow_gate_mutations.py.
 
 الخلل المثبت (2026-12-08 Africa/Cairo — أمر المالك: مواصلة التنفيذ حسب القرارات
 المعتمدة): تذييل الـdigest الآلي كان يقول «لقطات المحتوى اليومية (musclehubeg-backups)
@@ -26,10 +30,20 @@ T37-6  بنّاء التذييل يرسم من الثابت حصرًا: استد
        مُثبت بشجرة AST (كود منفذ لا تعليقًا)، والتذييل المولَّد فعليًا يحمل الثابت داخل
        قسم «حدود هذا التشغيل» ولا يحمل العبارة المتقادمة في أي سطر.
 T37-7  ترويسة السكربت (docstring) توثق الحقيقة نفسها بلا صيغة متقادمة.
-T37-8  سير المراقب يشغّل هذا الفحص قبل المراقب **فعليًا**: ترتيب الخطوات مقروء من
-       YAML المفكوك (خطوة الحارس قبل خطوة المراقب في نفس الوظيفة، وبلا شرط تخطٍّ
-       `if: always()`/`if: failure()` يلتف على فشل الحارس — ففشل الحارس يوقف الوظيفة
-       قبل المراقب) + السير سليم YAML وتعليقه لا يقول «قبل قرار D-15» بعد صدوره.
+T37-8  سير المراقب يشغّل هذا الفحص قبل المراقب **فعليًا** ويفشل مغلقًا عند أي صيغة
+       التفاف — الترتيب والحصانة مقروءان من YAML المفكوك حصرًا (نفس الوظيفة:
+       خطوة الحارس قبل خطوة المراقب)، والحارس **لا يُخطى ولا يُلغى فشله** في أي صيغة:
+       (أ) خطوة الحارس بلا أي مفتاح if إطلاقًا (لا شرط يستطيع تخطيها)،
+       (ب) لا continue-on-error على خطوة الحارس ولا على وظيفتها (فشلها فشلٌ للوظيفة)،
+       (ج) أمر الحارس هو الأمر القانوني الواحد حرفيًا `python scripts/test_c1_monitor_status_note.py`
+           بلا أي بنية شل تلتف على رمز خروجه (لا `||` ولا `|` ولا `&` ولا `;` ولا `!`
+           ولا سطر ثانٍ ولا shell مخصص ولا defaults.shell — فرمز خروج أمر الاختبار
+           هو رمز خطوة الحارس نفسها فلا يمكن تجاهله)،
+       (د) خطوة المراقب بلا أي مفتاح if إطلاقًا — فبغياب أي صيغة شرطية لا يمكن
+           للمراقب أن يعمل بعد فشل الحارس بأي صيغة كانت (${{ always() }} · failure()
+           · cancelled() · !success() · الصيغ المركّبة · steps.*.outcome · إلخ) —
+           سلوك GHA الافتراضي (success() الضمني) هو المسار الوحيد.
+       ويبقى شرطا السير السليم YAML وتعليقه لا يقول «قبل قرار D-15» بعد صدوره.
 
 قراءة-فقط على السكربت والسير — والتشغيل السلوكي للبنّاء داخل صندوق مؤقت (tempfile)
 ببيانات اصطناعية: بلا شبكة · بلا كتابة أي ملف داخل شجرة المستودع · بلا أسرار (R-35).
@@ -48,12 +62,101 @@ ROOT = os.path.join(SCRIPTS, "..")
 MONITOR_PATH = os.path.join(SCRIPTS, "c1_primary_source_monitor.py")
 WORKFLOW_PATH = os.path.join(ROOT, ".github", "workflows", "c1-primary-source-monitor.yml")
 
+# الأمر القانوني الواحد لخطوة الحارس — حرفيًا (لا بنية شل إضافية تسوغ الالتفاف على رمز الخروج)
+GUARD_RUN_CANONICAL = "python scripts/test_c1_monitor_status_note.py"
+
 PASS, FAIL = [], []
 
 
 def check(name, cond, detail=""):
     (PASS if cond else FAIL).append(name)
     print(f"[{'PASS' if cond else 'FAIL'}] {name}" + (f" — {detail}" if detail and not cond else ""))
+
+
+def verify_workflow_gate(wf_text):
+    """التحقق الكامل من سير المراقب — منطق T37-8 قابل لإعادة الاستدعاء على نص معدول.
+
+    نفس المنطق الذي يشغّله T37-8 على السير الحقيقي، ويستدعيه سكربت الطفرات الدائم
+    (scripts/test_c1_workflow_gate_mutations.py) على نسخ معدولة معزولة في الذاكرة —
+    مصدر واحد للحقيقة لا نسختان. يثبت من YAML المفكوك حصرًا:
+    (1) خطوة الحارس (التي تشغّل هذا الفحص) قبل خطوة المراقب في نفس الوظيفة؛
+    (2) الحارس بلا أي مفتاح if — لا شرط يستطيع تخطيه؛
+    (3) لا continue-on-error على خطوة الحارس ولا على وظيفتها؛
+    (4) أمر الحارس هو الأمر القانوني الواحد حرفيًا (GUARD_RUN_CANONICAL) بلا أي
+        بنية شل تلتف على رمز خروج أمر الاختبار — لا || ولا | ولا & ولا ; ولا !
+        ولا سطر ثانٍ ولا shell مخصص على الخطوة ولا defaults.run.shell — فرمز خروج
+        أمر الاختبار هو رمز خطوة الحارس نفسها؛
+    (5) خطوة المراقب بلا أي مفتاح if — بغياب أي صيغة شرطية لا يمكن للمراقب أن
+        يعمل بعد فشل الحارس بأي صيغة كانت (${{ always() }} · failure() · cancelled()
+        · !success() · الصيغ المركّبة · steps.*.outcome · إلخ)؛
+    (6) السير سليم YAML وتعليقه لا يقول «قبل قرار D-15» بعد صدوره.
+
+    يعيد (ok, detail): ok=True للسليم؛ ok=False مع أسباب مفصولة بـ«؛» عند أي إخفاق.
+    قراءة-فقط — لا كتابة ولا شبكة (R-35).
+    """
+    reasons = []
+    try:
+        data = yaml.safe_load(wf_text)
+    except Exception as e:  # YAML غير قابل للفك = فشل مغلق
+        return False, f"سير المراقب غير قابل للفك كYAML ({e!r})"
+    if not isinstance(data, dict):
+        return False, "سير المراقب ليس خريطة YAML سليمة (الجذر ليس dict)"
+
+    job_label = guard_idx = monitor_idx = None
+    guard_step = monitor_step = {}
+    for job_name, job in (data.get("jobs") or {}).items():
+        if not isinstance(job, dict):
+            continue
+        steps = job.get("steps") or []
+        g = next((i for i, s in enumerate(steps)
+                  if isinstance(s, dict) and "test_c1_monitor_status_note.py" in str(s.get("run") or "")), None)
+        m = next((i for i, s in enumerate(steps)
+                  if isinstance(s, dict) and "c1_primary_source_monitor.py" in str(s.get("run") or "")), None)
+        if g is not None and m is not None:
+            job_label, guard_idx, monitor_idx = job_name, g, m
+            guard_step, monitor_step = steps[g], steps[m]
+            break
+    if job_label is None:
+        return False, "خطوة الحارس وخطوة المراقب غير موجودتين معًا في نفس الوظيفة من سير المراقب"
+
+    if not guard_idx < monitor_idx:
+        reasons.append(f"خطوة الحارس ليست قبل خطوة المراقب في الوظيفة «{job_label}» (guard={guard_idx}, monitor={monitor_idx})")
+
+    # (أ) الحارس بلا أي if — وجود أي شرط = مسار تخطٍّ ممكن للحارس
+    guard_if = guard_step.get("if")
+    if guard_if is not None and guard_if != "":
+        reasons.append(f"خطوة الحارس تحمل شرط تخطّ if: {guard_if!r} — يمكن تخطي الحارس بشرط")
+
+    # (ب) لا continue-on-error للحارس (خطوة أو وظيفة) — فشل الحارس فشلٌ للوظيفة
+    for holder, where in ((guard_step.get("continue-on-error"), "خطوة الحارس"),
+                          (job.get("continue-on-error"), "وظيفة الحارس")):
+        if holder is not None and holder not in (False, "false", "", 0):
+            reasons.append(f"continue-on-error على {where} ({holder!r}) — فشل الحارس يمكن أن يُتجاهل")
+
+    # (ج) أمر الحارس هو الأمر القانوني الواحد حرفيًا — أي انحراف = بنية شل محتملة تلتف على رمز الخروج
+    guard_run_norm = " ".join(str(guard_step.get("run") or "").split())
+    if guard_run_norm != GUARD_RUN_CANONICAL:
+        reasons.append(f"أمر الحارس ليس الأمر القانوني الواحد («{GUARD_RUN_CANONICAL}») — وجد: «{guard_run_norm[:120]}»")
+    guard_shell = guard_step.get("shell")
+    if guard_shell is not None and guard_shell != "":
+        reasons.append(f"خطوة الحارس تتجاوز الـshell الافتراضي (shell: {guard_shell!r}) — غطاء محتمل لالتقاط الفشل")
+    wf_defaults = data.get("defaults") if isinstance(data.get("defaults"), dict) else {}
+    job_defaults = job.get("defaults") if isinstance(job.get("defaults"), dict) else {}
+    for scope, val in (("السير كله (defaults)", (wf_defaults or {}).get("run", {}).get("shell")),
+                       (f"الوظيفة «{job_label}» (defaults)", (job_defaults or {}).get("run", {}).get("shell"))):
+        if val is not None and val != "":
+            reasons.append(f"defaults.run.shell على {scope} ({val!r}) يغيّر الـshell الافتراضي — غطاء محتمل لالتقاط فشل الحارس")
+
+    # (د) المراقب بلا أي if — أي صيغة شرطية عليه يمكن أن تتجاوز فشل الحارس
+    monitor_if = monitor_step.get("if")
+    if monitor_if is not None and monitor_if != "":
+        reasons.append(f"خطوة المراقب تحمل صيغة شرطية if: {monitor_if!r} — يمكن بها تجاوز فشل الحارس (المطلوب: لا شرط إطلاقًا)")
+
+    # شرطان قائمان من النسخة السابقة (بلا خفض): سلامة YAML مفروضة أعلاه + التعليق غير المتقادم
+    if "قبل قرار D-15" in wf_text:
+        reasons.append("تعليق سير المراقب ما زال يقول «قبل قرار D-15» بعد صدوره")
+
+    return (not reasons), "؛ ".join(reasons)
 
 
 def load_monitor():
@@ -172,34 +275,16 @@ def main():
           "D-15 صادر 2026-12-07" in doc and "المرحلة 4" in doc and "بانتظار قرار D-15" not in doc,
           "الترويسة متقادمة أو ناقصة")
 
-    # T37-8 — إثبات الترتيب فعليًا: فك YAML وقراءة خطوات الوظيفة بالترتيب،
-    # فالحارس (هذا الفحص) يجب أن يسبق خطوة المراقب في نفس الوظيفة، وبلا شرط
-    # تخطٍّ (if: always()/failure()) يلتف على فشله — فخروج هذا الفحص برمز 1
-    # يوقف الوظيفة قبل وصولها إلى المراقب (سلوك GHA الافتراضي).
-    try:
-        wf_data = yaml.safe_load(wf)
-        yaml_ok = isinstance(wf_data, dict)
-    except Exception:
-        wf_data, yaml_ok = None, False
+    # T37-8 — إثبات الترتيب والحصانة فعليًا من YAML المفكوك حصرًا — نفس الدالة
+    # التي تُختبر بالطفرات في scripts/test_c1_workflow_gate_mutations.py (مصدر واحد
+    # للحقيقة): فالحارس (هذا الفحص) يسبق المراقب في نفس الوظيفة، ولا يمكن تخطيه
+    # (لا أي if) ولا تجاهل فشله (لا continue-on-error ولا بنية شل تلتف على أمر
+    # الاختبار القانوني الواحد)، ولا صيغة شرطية على المراقب يمكن أن تتجاوز فشل
+    # الحارس — فخروج هذا الفحص برمز 1 يوقف الوظيفة قبل وصولها إلى المراقب.
+    wf_ok, wf_detail = verify_workflow_gate(wf)
 
-    guard_idx = monitor_idx = None
-    monitor_step = {}
-    if yaml_ok:
-        for job in wf_data.get("jobs", {}).values():
-            steps = job.get("steps") or []
-            g = next((i for i, s in enumerate(steps)
-                      if "test_c1_monitor_status_note.py" in str(s.get("run") or "")), None)
-            m = next((i for i, s in enumerate(steps)
-                      if "c1_primary_source_monitor.py" in str(s.get("run") or "")), None)
-            if g is not None and m is not None:
-                guard_idx, monitor_idx, monitor_step = g, m, steps[m]
-                break
-    bypass = str(monitor_step.get("if") or "").strip().lower() in ("always()", "failure()")
-
-    check("T37-8 سير المراقب يشغّل هذا الفحص قبل المراقب فعليًا: ترتيب الخطوات مقروء من YAML المفكوك (خطوة الحارس قبل خطوة المراقب في نفس الوظيفة وبلا شرط تخطٍّ if: always()/failure() — ففشل الحارس يوقف الوظيفة قبل المراقب) والسير YAML سليم وتعليقه لا يقول «قبل قرار D-15» بعد صدوره",
-          yaml_ok and guard_idx is not None and monitor_idx is not None
-          and guard_idx < monitor_idx and not bypass and "قبل قرار D-15" not in wf,
-          f"خطوة الحارس قبل المراقب غير مثبتة (guard={guard_idx}, monitor={monitor_idx}, bypass={bypass}) أو سير غير سليم أو تعليق متقادم")
+    check("T37-8 سير المراقب يشغّل هذا الفحص قبل المراقب فعليًا وبلا أي صيغة التفاف على فشله: خطوة الحارس قبل خطوة المراقب في نفس الوظيفة (YAML مفكوك) + الحارس بلا أي if (لا يمكن تخطيه بشرط) + لا continue-on-error على الحارس ولا على وظيفته + أمر الحارس هو الأمر القانوني الواحد حرفيًا بلا بنية شل تلتف على رمز خروج أمر الاختبار (لا || ولا | ولا & ولا ; ولا ! ولا سطر ثانٍ ولا shell مخصص) + خطوة المراقب بلا أي if (لا صيغة شرطية تتجاوز فشل الحارس) + السير YAML سليم وتعليقه لا يقول «قبل قرار D-15» بعد صدوره",
+          wf_ok, wf_detail)
 
     print(f"\n== الخلاصة: {len(PASS)} PASS · {len(FAIL)} FAIL ==")
     if FAIL:
