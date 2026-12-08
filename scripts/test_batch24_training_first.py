@@ -165,16 +165,17 @@ def t08_governance_updated():
     sl = read(SLOG) if os.path.exists(SLOG) else ""
     first = st.splitlines()[0] if st else ""
     second = st.splitlines()[1] if st else ""
-    # (دفعة 36 — تحديث التوقعات بأمر المالك دون تخفيض المعايير) الرأس الحالي
-    # دفعة 36 (قرارات وتجهيز) ودفعة 35 (جاهزية v0.2) ثانيًا ودفعة 34 ثالثًا
-    # ودفعة 33 رابعًا والسلسلة التاريخية كاملة بعدها (32 ختام · 32 استئناف · 31 · …)
+    # (دفعة 37 — تحديث التوقعات حسب عرف المستودع دون تخفيض المعايير) الرأس الحالي
+    # دفعة 37 (تصحيح اتساق مخرجات المراقب C1 مع D-15 الصادر) ودفعة 36 (قرارات
+    # وتجهيز) ثانيًا ودفعة 35 (جاهزية v0.2) ثالثًا ودفعة 34 رابعًا والسلسلة
+    # التاريخية كاملة بعدها (33 · 32 ختام · 32 استئناف · 31 · …)
     third = st.splitlines()[2] if st else ""
     fourth = st.splitlines()[3] if st else ""
-    ok = ("دفعة 36" in first and "قرارات وتجهيز" in first and first.startswith("> **آخر تحديث:** 2026-12-07")
-          and "دفعة 35" in second and second.startswith("> **سابقًا (1):** 2026-12-07")
-          and "دفعة 34" in third and third.startswith("> **سابقًا (1):** 2026-12-07")
-          and "دفعة 33" in fourth and fourth.startswith("> **سابقًا (1):** 2026-12-07")
-          and "دفعة 32 ختام" in st.splitlines()[4] and "دفعة 32 (استئناف" in st.splitlines()[5]
+    ok = ("دفعة 37" in first and "تصحيح اتساق" in first and first.startswith("> **آخر تحديث:** 2026-12-08")
+          and "دفعة 36" in second and "قرارات وتجهيز" in second and second.startswith("> **سابقًا (1):** 2026-12-07")
+          and "دفعة 35" in third and third.startswith("> **سابقًا (1):** 2026-12-07")
+          and "دفعة 34" in fourth and fourth.startswith("> **سابقًا (1):** 2026-12-07")
+          and "دفعة 33" in st.splitlines()[4] and "دفعة 32 ختام" in st.splitlines()[5] and "دفعة 32 (استئناف" in st.splitlines()[6]
           and "v2.23.0" in rd and "دفعة 36" in rd and "دفعة 35" in rd and "دفعة 32" in rd and "دفعة 31" in rd and "دفعة 30" in rd and "دفعة 29" in rd
           and "ADR-0024" in dec_read() and "ADR-0025" in dec_read()
           and "D-15" in dec_read() and "D-17" in dec_read()
@@ -184,7 +185,7 @@ def t08_governance_updated():
           and "## 27. تحقق دفعة 28" in sl and "## 28. تحقق دفعة 29" in sl
           and "## 29. تحقق دفعة 30" in sl and "## 30. تحقق دفعة 31" in sl
           and "## 31. تحقق دفعة 32" in sl)
-    check("B24-T08 الحوكمة محدثة: STATE (الرأس دفعة 36 — قرارات وتجهيز: حسم D-15/D-17 واعتماد الجلسة العلاجية + سابقًا دفعة 35 جاهزية v0.2 + دفعة 34 + دفعة 33 + السلسلة 32 ختام/32 استئناف/31 محفوظة) + ROADMAP ‏(v2.23.0 بدفعات 36/35/32/31/30/29) + DECISIONS (ADR-0024 + ADR-0025 مفهرسان + D-15/D-17 صادرا الدفعة 36) + PLAN (مسار م محدث) + sources-log §23 حتى §31", bool(ok))
+    check("B24-T08 الحوكمة محدثة: STATE (الرأس دفعة 37 — تصحيح اتساق مخرجات المراقب C1 مع D-15 الصادر + سابقًا دفعة 36 قرارات وتجهيز: حسم D-15/D-17 واعتماد الجلسة العلاجية + دفعة 35 جاهزية v0.2 + دفعة 34 + دفعة 33 + السلسلة 32 ختام/32 استئناف/31 محفوظة) + ROADMAP ‏(v2.23.0 بدفعات 36/35/32/31/30/29) + DECISIONS (ADR-0024 + ADR-0025 مفهرسان + D-15/D-17 صادرا الدفعة 36 + إصدار v2.5.2 يوثق تصحيح الاتساق بلا تغيير نصي للقرارين) + PLAN (مسار م محدث) + sources-log §23 حتى §31", bool(ok))
 
 
 def dec_read():

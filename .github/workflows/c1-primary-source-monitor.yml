@@ -3,7 +3,9 @@ name: "C1 — مراقب المصدر الأساسي (قراءة-فقط)"
 # ADR-0012 · بدفعة 6 عقب اعتماد D-11 — قراءة-فقط للمصدر الأساسي alkemos-aws
 # عبر GitHub API العام (بلا أسرار — R-35). المخرجات «مرشحة» فقط: digests +
 # مرشحات معرفية في memory/inbox/monitor/ — الاعتماد عبر بوابة G-K فقط.
-# لقطات المحتوى اليومية (musclehubeg-backups) غير مفعّلة قبل قرار D-15.
+# لقطات المحتوى اليومية (musclehubeg-backups) غير مفعّلة — D-15 صادر (2026-12-07)
+# والتفعيل في المرحلة 4 بعد نجاح الجلسة العلاجية (دفعة 37: حارس الحالة أدناه
+# يمنع تقادم هذه العبارة — scripts/test_c1_monitor_status_note.py).
 
 on:
   schedule:
@@ -24,6 +26,9 @@ jobs:
     steps:
       - name: استنساخ المستودع
         uses: actions/checkout@v4
+
+      - name: حارس اتساق نص حالة اللقطات (دفعة 37 — يُفشل التشغيل عند تقادم العبارة)
+        run: python scripts/test_c1_monitor_status_note.py
 
       - name: تشغيل المراقب (قراءة-فقط عبر GitHub API العام)
         run: python scripts/c1_primary_source_monitor.py
