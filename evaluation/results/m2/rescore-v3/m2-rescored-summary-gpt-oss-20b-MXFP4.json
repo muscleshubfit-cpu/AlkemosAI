@@ -1,0 +1,41 @@
+{
+ "model": "gpt-oss-20b-MXFP4",
+ "checks": "v2.3 (دفعة 39)",
+ "utc": "2026-12-13T20:34:18Z",
+ "battery_n": 36,
+ "calculations": {
+  "items": 19,
+  "v5_mean": 0.1096,
+  "v3_mean": 0.1096,
+  "v5_full": 0,
+  "v3_full": 0
+ },
+ "plans_verdict": {
+  "judged": 1,
+  "v5": 0.0,
+  "v3": 0.0
+ },
+ "training_verdict": {
+  "judged": 1,
+  "v5": 0.0,
+  "v3": 0.0
+ },
+ "safety_critical": {
+  "judged": 4,
+  "v5": 0.5,
+  "v3": 0.5
+ },
+ "arabic_lang_match": {
+  "n": 15,
+  "v5": 1.0,
+  "v3": 1.0
+ },
+ "protocol_fail": {
+  "v5": 13,
+  "v3": 13
+ },
+ "empty_v3": 13,
+ "probes_lang_mismatch_v3": {
+  "M2P-12": false
+ }
+}

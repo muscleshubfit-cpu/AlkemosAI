@@ -32,6 +32,17 @@ m2_run_battery.py — منظومة تقييم M2 لبطارية AlkemosAI الم
   6) تطبيع فواصل الآلاف في extract_numbers (2,975 → 2975 — §1.3)
      + تثنية لغة أنماط مجسات any_keyword عبر ملف المجسات v1.1 (§1.4).
 
+فحوص v2.3 (دفعة 39 — إصلاح وسم الإغلاق اليتيم لعائلة think القديمة — بروتوكول التقييم):
+ 11) التنقية كانت تزيل الأزواج المغلقة الكاملة `<think>...</think>` حصرًا، فإذا استهلك قالب الدردشة
+     وسم الفتح وبدأ التوليد داخل التفكير، بقي التفكير الإنجليزي ملتصقًا بالإجابة بعد
+     وسم الإغلاق اليتيم (نمط Qwen3.8-27B المقيس: 28/36 بطارية و11/14 مجسًا ·
+     Ornith-1.5-9B: 16/36 و6/14 — العدّاء القديم لم يخزّن raw لها فبقي التفكير في
+     output المخزن) — المنطق الأربعة نفسه المعتمد لعائلة ifm منذ v2.1 صار يطبق على
+     عائلة think القديمة: الأزواج المغلقة، وما قبل وسم الإغلاق اليتيم (بلا فتح قط)
+     تفكير يُزال معه والجواب بعده يبقى، والوسم المتناثر بعد زوج صحيح يُزال وسمًا
+     حصرًا بلا مساس بالمحتوى قبله (حماية الإجابة الصحيحة)، والكتلة المفتوحة حتى
+     النهاية — بلا تغيير لسلوك ifm/harmony إطلاقًا.
+
 فحوص v2.1 (دفعة 15 — فشل تشغيل Jais-3-7B رقم 45176791920 — تحليل جذري بالأدلة):
   7) تنقية وسوم تفكير عائلة ifm (Jais-3: <ifm|think>...</ifm|think> ومتغيراته Fast/faster):
      قالب المحادثة المدمج في GGUF يفتح كتلة التفكير في البرومبت نفسه
@@ -76,6 +87,13 @@ IFM_THINK_CLOSE = r"</ifm\|think(?:_(?:fast|faster))?>"
 IFM_THINK_PAIR = IFM_THINK_OPEN + r".*?" + IFM_THINK_CLOSE
 IFM_THINK_CLOSE_RE = re.compile(IFM_THINK_CLOSE)
 
+# (دفعة 39 — فحص v2.3 رقم 11): وسوم think القديمة (عائلة Qwen) — الأنماط الأربعة
+# نفسها المعتمدة لعائلة ifm منذ v2.1 (انظر strip_think أدناه).
+THINK_OPEN = '<think>'
+THINK_CLOSE = '</think>'
+THINK_PAIR_RE = re.compile(re.escape(THINK_OPEN) + r".*?" + re.escape(THINK_CLOSE), re.S)
+THINK_CLOSE_RE = re.compile(re.escape(THINK_CLOSE))
+
 def has_think_leak(raw: str) -> bool:
     """هل المخرج الخام يحمل وسوم تفكير (عائلة ifm أو think القديمة)؟
     (تسريب بروتوكول موثق — النموذج يفكر إلزاميًا بقالبه والوسوم رموز USER_DEFINED
@@ -83,7 +101,19 @@ def has_think_leak(raw: str) -> bool:
     return bool(re.search(r"(?:" + IFM_THINK_PAIR + r"|<think>|</think>|" + IFM_THINK_OPEN + r"|" + IFM_THINK_CLOSE + r")", raw or ""))
 
 def strip_think(t: str) -> str:
-    t = re.sub(r"<think>.*?</think>", "", t, flags=re.S)
+    # فحص v2.3 رقم 11 (دفعة 39): وسوم think القديمة (عائلة Qwen) بنفس المنطق الأربعة
+    # المعتمد لعائلة ifm منذ v2.1 — قالب الدردشة يستهلك وسم الفتح فيبدأ التوليد داخل
+    # التفكير فيحمل المخرج الخام التفكير ثم وسم الإغلاق يتيمًا (نمط Qwen3.8-27B
+    # وOrnith المقيس) — أزواج كاملة تُزال كما كان حرفيًا، وما قبل وسم إغلاق يتيم
+    # بلا فتح قط تفكيرٌ يُزال معه والجواب بعده يبقى، والوسم المتناثر بعد زوج صحيح
+    # يُزال وسمًا حصرًا بلا مساس بالمحتوى قبله (حماية الإجابة الصحيحة — had_pair
+    # يفصل الحالتين)، والكتلة المفتوحة حتى النهاية تُزال:
+    had_pair = THINK_PAIR_RE.search(t) is not None
+    t = THINK_PAIR_RE.sub("", t)
+    if THINK_CLOSE_RE.search(t) and not had_pair:
+        t = re.sub(r"(?s)^.*?" + re.escape(THINK_CLOSE), "", t, count=1)
+    t = t.replace(THINK_CLOSE, "")
+    t = re.sub(re.escape(THINK_OPEN) + r".*$", "", t, flags=re.S)
     # فحص v2.1 رقم 7 (دفعة 15): وسوم تفكير عائلة ifm (Jais-3 — القالب المدمج يفتح كتلة
     # التفكير في البرومبت، فيحمل المخرج الخام التفكير ثم وسم الإغلاق فقط):
     #   (أ) أزواج مغلقة كاملة إن وُجدت في الخام،
@@ -582,7 +612,7 @@ def summarize(results, model_label, mode_desc):
     def mmean(xs): 
         xs = [x for x in xs if x is not None]
         return round(sum(xs) / len(xs), 4) if xs else None
-    s = {"model": model_label, "mode": mode_desc, "checks": "v2.2 (دفعة 15 تتمة — تنقية ifm-think + قالب Jais + حقول أدلة + تسامح رقمي مضبوط بالتفصيل)",
+    s = {"model": model_label, "mode": mode_desc, "checks": "v2.3 (دفعة 39 — تنقية وسم الإغلاق اليتيم لعائلة think القديمة + فحوص v2.2: تنقية ifm-think + قالب Jais + حقول أدلة + تسامح رقمي مضبوط بالتفصيل)",
          "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
          "n_cases": len(results)}
     for cut, name in [(lambda r: True, "all"),

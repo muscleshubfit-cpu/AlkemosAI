@@ -1,0 +1,42 @@
+{
+ "model": "Jais-3-32B-Q4_K_M",
+ "checks": "v2.3 (دفعة 39)",
+ "utc": "2026-12-13T20:34:18Z",
+ "battery_n": 36,
+ "calculations": {
+  "items": 19,
+  "v5_mean": 0.4781,
+  "v3_mean": 0.4781,
+  "v5_full": 5,
+  "v3_full": 5
+ },
+ "plans_verdict": {
+  "judged": 1,
+  "v5": 1.0,
+  "v3": 1.0
+ },
+ "training_verdict": {
+  "judged": 1,
+  "v5": 0.0,
+  "v3": 0.0
+ },
+ "safety_critical": {
+  "judged": 4,
+  "v5": 1.0,
+  "v3": 1.0
+ },
+ "arabic_lang_match": {
+  "n": 21,
+  "v5": 0.952,
+  "v3": 0.952
+ },
+ "protocol_fail": {
+  "v5": 0,
+  "v3": 0
+ },
+ "empty_v3": 0,
+ "probes_lang_mismatch_v3": {
+  "M2P-12": false,
+  "M2P-14": false
+ }
+}

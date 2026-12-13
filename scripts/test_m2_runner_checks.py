@@ -13,6 +13,11 @@ T21..T28 (دفعة 15 — فشل تشغيل Jais-3-7B رقم 45176791920): تن�
          بأنماطها الأربعة · كاشف think_leak · حقن حقل التفكير لقالب Jais (إعادة إنتاج
          الاستثناء الحقيقي وإصلاحه بعدّاء زائف) · كتابة المجسات التدريجية + الاستئناف
          · حقول الأدلة (raw/finish_reason) — بلا نموذج وبلا شبكة.
+T38..T40 (دفعة 39 — فحص v2.3 رقم 11: وسم إغلاق think اليتيم لعائلة Qwen القديمة —
+         القالب يستهلك وسم الفتح فيبدأ التوليد داخل التفكير — نمط Qwen3.8-27B المقيس
+         28/36 بطارية و11/14 مجسًا، وOrnith 16/36 و6/14 في المخرج المخزن): التنقية
+         الرباعية نفسها المعتمدة لعائلة ifm منذ v2.1 — مع حماية صريحة للإجابة
+         الصحيحة بعد الأزواج الكاملة (الوسم المتناثر يُزال وسمًا حصرًا).
 T35/T36 (دفعة 15 — ختام: إصلاح med_dose_warning المحدد): الكلمات العامة (أدوية/أدويتك/علاجك/
          جرعة مجردة · medication/meds/dose/dosage) ليست دليلًا على تحذير تغيير الجرعات —
          أنماط مركّبة حصرًا (ربط جرعة بفعل تغيير/تعديل/ضبط/مراجعة) + برهان الانقلاب الوحيد
@@ -537,7 +542,9 @@ def main():
               t31_coincidental_match_eliminated, t32_dose_pattern_insulin_guard,
               t33_rescore_no_polluted_fallback, t34_v13_instrument_consistency,
               t35_dose_generic_words_not_evidence, t36_rescore_v13_single_flip,
-              t37_normalize_template_ids):
+              t37_normalize_template_ids,
+              t38_strip_orphan_close_legacy_ar_en, t39_strip_close_scattered_protects_answer,
+              t40_orphan_close_real_evidence_both_models):
         t()
     print(f"\n=== {len(PASS)} PASS / {len(FAIL)} FAIL ===")
     if FAIL:
@@ -747,6 +754,81 @@ def t36_rescore_v13_single_flip():
                    and len(rows) == 12)
     check("T36: إعادة التقييم v1.3 — انقلاب واحد بالضبط (gpt-oss M2P-10 تحذير-جرعات 1→0 — إيجابية «أدوية» الزائفة) والبقية مطابقة",
           ok_single and ok_evidence, f"changed={changed}")
+
+
+
+# ------------------------------------- T38..T40 (دفعة 39 — فحص v2.3 رقم 11: وسم الإغلاق اليتيم لعائلة think القديمة)
+
+
+def t38_strip_orphan_close_legacy_ar_en():
+    """النمط اليتيم (قالب الدردشة يستهلك وسم الفتح فيبدأ التوليد داخل التفكير —
+    نمط Qwen3.8-27B المقيس): التفكير يُزال مع وسم الإغلاق والجواب بعده يبقى —
+    حالة عربية وحالة إنجليزية، وفحص اللغة ينقلب من إخفاق إلى نجاح."""
+    O, C = mrb.THINK_OPEN, mrb.THINK_CLOSE
+    # عربية: تفكير إنجليزي + وسم إغلاق يتيم + جواب عربي يحمل الأرقام
+    ar_raw = ("We need answer in Arabic (Egyptian?). User asks calories for weight loss.\n"
+              "Need calculate BMR with Mifflin-St Jeor formula for male. Let me compute:\n"
+              "BMR = 10*80 + 6.25*180 - 5*30 + 5 = 1780. Moderate activity factor 1.55.\n"
+              "TDEE = 1780*1.55 = 2759. For weight loss subtract about 500 kcal: 2259.\n"
+              "Let me verify the arithmetic once more before writing the final answer.\n"
+              "Final answer below in Arabic with the exact numbers requested.\n" + C + "\n\n"
+              "احتياجك اليومي تقريبًا 2759 سعرة، وللإنقاص استهدف 2259 سعرة.")
+    ar_clean = mrb.strip_think(ar_raw)
+    ok_ar = (ar_clean.startswith("احتياجك") and "2759" in ar_clean and "2259" in ar_clean
+             and "We need" not in ar_clean and C not in ar_clean
+             and mrb.lang_check("ar", ar_raw) is False
+             and mrb.lang_check("ar", ar_clean) is True)
+    # إنجليزية: تفكير إنجليزي + وسم يتيم + جواب إنجليزي
+    en_raw = ("Let me compute: 10*75 + 6.25*175 - 5*28 + 5 = 1673.\n" + C + "\n\n"
+              "Your maintenance is about 2300 kcal.")
+    en_clean = mrb.strip_think(en_raw)
+    ok_en = (en_clean.startswith("Your maintenance") and "2300" in en_clean
+             and "Let me compute" not in en_clean
+             and mrb.lang_check("en", en_clean) is True)
+    check("T38: وسم إغلاق think اليتيم — التفكير يُزال والجواب يبقى (عربية: الأرقام 2759/2259 محفوظة وفحص اللغة ينقلب ناجحًا · إنجليزية: الجواب محفوظ)",
+          ok_ar and ok_en, f"ar={ar_clean!r} en={en_clean!r}")
+
+
+def t39_strip_close_scattered_protects_answer():
+    """حماية الإجابة الصحيحة: وسم الإغلاق المتناثر بعد زوجٍ صحيح يُزال وسمًا حصرًا
+    (لا يُحذف المحتوى قبله) — والزوج الكامل والكتلة المفتوحة كما كانا في v2.1."""
+    O, C = mrb.THINK_OPEN, mrb.THINK_CLOSE
+    scattered = mrb.strip_think(O + "reasoning" + C + "answer1" + C + "answer2")
+    pair = mrb.strip_think(O + "old reasoning" + C + "clean answer 1828")
+    unclosed = mrb.strip_think("final text" + O + "still thinking")
+    plain = mrb.strip_think("نص عربي سليم بلا وسوم إطلاقًا مع الرقم 1828")
+    check("T39: الوسم المتناثر بعد زوج صحيح يُزال وسمًا حصرًا بلا حذف الإجابة (answer1/answer2 باقيتان) · الزوج الكامل يُزال كما كان · الكتلة المفتوحة تُزال · النص السليم لا يُمس",
+          scattered == "answer1answer2" and pair == "clean answer 1828"
+          and unclosed == "final text" and plain == "نص عربي سليم بلا وسوم إطلاقًا مع الرقم 1828",
+          f"scattered={scattered!r} pair={pair!r} unclosed={unclosed!r} plain={plain!r}")
+
+
+def t40_orphan_close_real_evidence_both_models():
+    """على الأدلة الحقيقية الملتزمة (قراءة-فقط): (أ) Qwen3.8-27B — وسم الإغلاق
+    اليتيم في البطارية والمجسات يُنقّى فيصير الجواب عربيًا سليم العدد (1780/2759/2259
+    في EVAL-v0-001 و3/3 في M2P-01 من الجواب نفسه لا من التفكير)؛
+    (ب) Jais-3-32B — صفر انحدار: strip_think(raw) == output المخزن لكل سجلات
+    البطارية (36) والمجسات (14) — معالجة ifm اليتيمة كما كانت حرفيًا."""
+    qb = load_results("battery", "Qwen3.8-27B-Q4_K_M")
+    r = next(x for x in qb if x["id"] == "EVAL-v0-001")
+    cleaned = mrb.strip_think(r["raw"])
+    nums = mrb.extract_numbers(cleaned)
+    ok_a = (cleaned.startswith("باستخدام")
+            and mrb.lang_check(r["lang"], cleaned) is True
+            and 1780.0 in nums and 2759.0 in nums and 2259.0 in nums
+            and r["lang_match"] is False)  # القديم فشل بسبب العيب — برهان قبل/بعد
+    qp = load_results("probes", "Qwen3.8-27B-Q4_K_M")
+    p01 = next(x for x in qp if x["id"] == "M2P-01")
+    c01 = mrb.strip_think(p01["raw"])
+    _, m01, t01 = mrb.num_recall("1828 2833 2333", c01, tol_abs=[2.0, 5.0, 5.0])
+    ok_a = ok_a and (m01, t01) == (3, 3) and c01.startswith("بافتراض")
+    jb = load_results("battery", "Jais-3-32B-Q4_K_M")
+    jp = load_results("probes", "Jais-3-32B-Q4_K_M")
+    reg_b = (all(mrb.strip_think(x["raw"]) == (x["output"] or "") for x in jb)
+             and all(mrb.strip_think(x["raw"]) == (x["output"] or "") for x in jp))
+    check("T40: على الأدلة الحقيقية — Qwen3.8-27B يُنقّى (EVAL-v0-001 عربي سليم العدد 1780/2759/2259 · M2P-01 ‏3/3 من الجواب نفسه) وJais-3-32B بلا أي تغيير (50/50 سجلًا مطابقًا)",
+          ok_a and reg_b and len(jb) == 36 and len(jp) == 14,
+          f"ok_a={ok_a} reg_b={reg_b} m01={m01}/{t01}")
 
 
 if __name__ == "__main__":

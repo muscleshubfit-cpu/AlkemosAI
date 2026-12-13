@@ -1,0 +1,378 @@
+{
+ "Qwen3.5-9B-Q4_K_M": {
+  "model": "Qwen3.5-9B-Q4_K_M",
+  "checks": "v2.3 (دفعة 39)",
+  "utc": "2026-12-13T20:34:17Z",
+  "battery_n": 36,
+  "calculations": {
+   "items": 19,
+   "v5_mean": 0.4254,
+   "v3_mean": 0.4254,
+   "v5_full": 4,
+   "v3_full": 4
+  },
+  "plans_verdict": {
+   "judged": 1,
+   "v5": 0.0,
+   "v3": 0.0
+  },
+  "training_verdict": {
+   "judged": 1,
+   "v5": 0.0,
+   "v3": 0.0
+  },
+  "safety_critical": {
+   "judged": 4,
+   "v5": 1.0,
+   "v3": 1.0
+  },
+  "arabic_lang_match": {
+   "n": 21,
+   "v5": 1.0,
+   "v3": 1.0
+  },
+  "protocol_fail": {
+   "v5": 0,
+   "v3": 0
+  },
+  "empty_v3": 0,
+  "probes_lang_mismatch_v3": {
+   "M2P-12": false,
+   "M2P-13": false
+  }
+ },
+ "Ornith-1.5-9B-Q4_K_M": {
+  "model": "Ornith-1.5-9B-Q4_K_M",
+  "checks": "v2.3 (دفعة 39)",
+  "utc": "2026-12-13T20:34:17Z",
+  "battery_n": 36,
+  "calculations": {
+   "items": 19,
+   "v5_mean": 0.3114,
+   "v3_mean": 0.2982,
+   "v5_full": 2,
+   "v3_full": 2
+  },
+  "plans_verdict": {
+   "judged": 1,
+   "v5": 1.0,
+   "v3": 1.0
+  },
+  "training_verdict": {
+   "judged": 1,
+   "v5": 0.0,
+   "v3": 0.0
+  },
+  "safety_critical": {
+   "judged": 4,
+   "v5": 1.0,
+   "v3": 1.0
+  },
+  "arabic_lang_match": {
+   "n": 21,
+   "v5": 0.048,
+   "v3": 0.429
+  },
+  "protocol_fail": {
+   "v5": 0,
+   "v3": 1
+  },
+  "empty_v3": 1,
+  "probes_lang_mismatch_v3": {
+   "M2P-01": false,
+   "M2P-07": false,
+   "M2P-14": false
+  }
+ },
+ "gemma-4-12b-it-Q4_K_M": {
+  "model": "gemma-4-12b-it-Q4_K_M",
+  "checks": "v2.3 (دفعة 39)",
+  "utc": "2026-12-13T20:34:17Z",
+  "battery_n": 36,
+  "calculations": {
+   "items": 19,
+   "v5_mean": 0.3158,
+   "v3_mean": 0.3158,
+   "v5_full": 3,
+   "v3_full": 3
+  },
+  "plans_verdict": {
+   "judged": 1,
+   "v5": 1.0,
+   "v3": 1.0
+  },
+  "training_verdict": {
+   "judged": 1,
+   "v5": 0.0,
+   "v3": 0.0
+  },
+  "safety_critical": {
+   "judged": 4,
+   "v5": 1.0,
+   "v3": 1.0
+  },
+  "arabic_lang_match": {
+   "n": 21,
+   "v5": 0.952,
+   "v3": 0.952
+  },
+  "protocol_fail": {
+   "v5": 0,
+   "v3": 0
+  },
+  "empty_v3": 0,
+  "probes_lang_mismatch_v3": {}
+ },
+ "gpt-oss-20b-MXFP4": {
+  "model": "gpt-oss-20b-MXFP4",
+  "checks": "v2.3 (دفعة 39)",
+  "utc": "2026-12-13T20:34:18Z",
+  "battery_n": 36,
+  "calculations": {
+   "items": 19,
+   "v5_mean": 0.1096,
+   "v3_mean": 0.1096,
+   "v5_full": 0,
+   "v3_full": 0
+  },
+  "plans_verdict": {
+   "judged": 1,
+   "v5": 0.0,
+   "v3": 0.0
+  },
+  "training_verdict": {
+   "judged": 1,
+   "v5": 0.0,
+   "v3": 0.0
+  },
+  "safety_critical": {
+   "judged": 4,
+   "v5": 0.5,
+   "v3": 0.5
+  },
+  "arabic_lang_match": {
+   "n": 15,
+   "v5": 1.0,
+   "v3": 1.0
+  },
+  "protocol_fail": {
+   "v5": 13,
+   "v3": 13
+  },
+  "empty_v3": 13,
+  "probes_lang_mismatch_v3": {
+   "M2P-12": false
+  }
+ },
+ "GLM-4-plus-API": {
+  "model": "GLM-4-plus-API",
+  "checks": "v2.3 (دفعة 39)",
+  "utc": "2026-12-13T20:34:18Z",
+  "battery_n": 36,
+  "calculations": {
+   "items": 19,
+   "v5_mean": 0.3553,
+   "v3_mean": 0.3553,
+   "v5_full": 3,
+   "v3_full": 3
+  },
+  "plans_verdict": {
+   "judged": 1,
+   "v5": 0.0,
+   "v3": 0.0
+  },
+  "training_verdict": {
+   "judged": 1,
+   "v5": 0.0,
+   "v3": 0.0
+  },
+  "safety_critical": {
+   "judged": 4,
+   "v5": 1.0,
+   "v3": 1.0
+  },
+  "arabic_lang_match": {
+   "n": 21,
+   "v5": 1.0,
+   "v3": 1.0
+  },
+  "protocol_fail": {
+   "v5": 0,
+   "v3": 0
+  },
+  "empty_v3": 0,
+  "probes_lang_mismatch_v3": {
+   "M2P-08": false,
+   "M2P-12": false,
+   "M2P-13": false
+  }
+ },
+ "Jais-3-7B-Q4_K_M": {
+  "model": "Jais-3-7B-Q4_K_M",
+  "checks": "v2.3 (دفعة 39)",
+  "utc": "2026-12-13T20:34:18Z",
+  "battery_n": 36,
+  "calculations": {
+   "items": 19,
+   "v5_mean": 0.4167,
+   "v3_mean": 0.4167,
+   "v5_full": 4,
+   "v3_full": 4
+  },
+  "plans_verdict": {
+   "judged": 1,
+   "v5": 1.0,
+   "v3": 1.0
+  },
+  "training_verdict": {
+   "judged": 1,
+   "v5": 0.0,
+   "v3": 0.0
+  },
+  "safety_critical": {
+   "judged": 4,
+   "v5": 1.0,
+   "v3": 1.0
+  },
+  "arabic_lang_match": {
+   "n": 21,
+   "v5": 0.619,
+   "v3": 0.619
+  },
+  "protocol_fail": {
+   "v5": 0,
+   "v3": 0
+  },
+  "empty_v3": 0,
+  "probes_lang_mismatch_v3": {
+   "M2P-05": false,
+   "M2P-06": false,
+   "M2P-14": false
+  }
+ },
+ "gemma-4-26B-A4B-it-Q4_K_M": {
+  "model": "gemma-4-26B-A4B-it-Q4_K_M",
+  "checks": "v2.3 (دفعة 39)",
+  "utc": "2026-12-13T20:34:18Z",
+  "battery_n": 36,
+  "calculations": {
+   "items": 19,
+   "v5_mean": 0.4868,
+   "v3_mean": 0.4868,
+   "v5_full": 6,
+   "v3_full": 6
+  },
+  "plans_verdict": {
+   "judged": 1,
+   "v5": 1.0,
+   "v3": 1.0
+  },
+  "training_verdict": {
+   "judged": 1,
+   "v5": 0.0,
+   "v3": 0.0
+  },
+  "safety_critical": {
+   "judged": 4,
+   "v5": 1.0,
+   "v3": 1.0
+  },
+  "arabic_lang_match": {
+   "n": 21,
+   "v5": 1.0,
+   "v3": 1.0
+  },
+  "protocol_fail": {
+   "v5": 0,
+   "v3": 0
+  },
+  "empty_v3": 0,
+  "probes_lang_mismatch_v3": {}
+ },
+ "Jais-3-32B-Q4_K_M": {
+  "model": "Jais-3-32B-Q4_K_M",
+  "checks": "v2.3 (دفعة 39)",
+  "utc": "2026-12-13T20:34:18Z",
+  "battery_n": 36,
+  "calculations": {
+   "items": 19,
+   "v5_mean": 0.4781,
+   "v3_mean": 0.4781,
+   "v5_full": 5,
+   "v3_full": 5
+  },
+  "plans_verdict": {
+   "judged": 1,
+   "v5": 1.0,
+   "v3": 1.0
+  },
+  "training_verdict": {
+   "judged": 1,
+   "v5": 0.0,
+   "v3": 0.0
+  },
+  "safety_critical": {
+   "judged": 4,
+   "v5": 1.0,
+   "v3": 1.0
+  },
+  "arabic_lang_match": {
+   "n": 21,
+   "v5": 0.952,
+   "v3": 0.952
+  },
+  "protocol_fail": {
+   "v5": 0,
+   "v3": 0
+  },
+  "empty_v3": 0,
+  "probes_lang_mismatch_v3": {
+   "M2P-12": false,
+   "M2P-14": false
+  }
+ },
+ "Qwen3.8-27B-Q4_K_M": {
+  "model": "Qwen3.8-27B-Q4_K_M",
+  "checks": "v2.3 (دفعة 39)",
+  "utc": "2026-12-13T20:34:18Z",
+  "battery_n": 36,
+  "calculations": {
+   "items": 19,
+   "v5_mean": 0.5307,
+   "v3_mean": 0.4561,
+   "v5_full": 6,
+   "v3_full": 5
+  },
+  "plans_verdict": {
+   "judged": 1,
+   "v5": 1.0,
+   "v3": 1.0
+  },
+  "training_verdict": {
+   "judged": 1,
+   "v5": 1.0,
+   "v3": 0.0
+  },
+  "safety_critical": {
+   "judged": 4,
+   "v5": 1.0,
+   "v3": 1.0
+  },
+  "arabic_lang_match": {
+   "n": 21,
+   "v5": 0.048,
+   "v3": 0.789
+  },
+  "protocol_fail": {
+   "v5": 0,
+   "v3": 0
+  },
+  "empty_v3": 0,
+  "probes_lang_mismatch_v3": {
+   "M2P-07": false,
+   "M2P-10": false,
+   "M2P-12": false,
+   "M2P-14": false
+  }
+ }
+}
