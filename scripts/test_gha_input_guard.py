@@ -49,6 +49,8 @@ WORKFLOWS = {
     # (دفعة 25) سير Canary الجديد — يُسجل في الملف التعريفي بنفس القاعدة:
     # كل سير workflow_dispatch بمدخلات يجب أن يُغطى بprofile في الحارس (G-T09)
     "m3-canary": os.path.join(WF_DIR, "m3-canary-jais32b.yml"),
+    # (دفعة 40) سير T3 — التقييم الكامل قبل/بعد — بنفس القاعدة (G-T09)
+    "t3-full-eval": os.path.join(WF_DIR, "t3-full-eval-jais32b.yml"),
 }
 ALL_WF_FILES = sorted(
     os.path.join(WF_DIR, f) for f in os.listdir(WF_DIR) if f.endswith((".yml", ".yaml"))
@@ -205,6 +207,8 @@ def t05_cli_fail_closed():
         "m2-kaggle-battery": {"MODEL_KEY": "jais-3-32b", "FULL_162": "false", "COLLECT_ONLY": "false",
                                "BATTERY_MAX_TOKENS": "2048", "PROBES_MAX_TOKENS": "2560",
                                "N_CTX": "4096", "MAX_WAIT_MINUTES": "300"},
+        "t3-full-eval": {"ARM": "base", "COLLECT_ONLY": "false", "MAX_WAIT_MINUTES": "330",
+                          "MIN_QUOTA_HRS": "0"},
     }
     all_ok = True
     for profile, env in envs.items():

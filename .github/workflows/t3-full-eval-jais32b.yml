@@ -1,0 +1,302 @@
+# سير T3 — التقييم الكامل قبل/بعد تدريب Jais-3-32B على Kaggle T4×2 — تشغيل يدوي (دفعة 40)
+##
+# القواعد (نمط SECURITY §8.6 المعتمد — مطابق لقانون m3-canary-jais32b وm2-kaggle-battery):
+#   - تشغيل يدوي فقط (workflow_dispatch) — لا جدولة ولا مشغلات دفع/PR.
+#   - نواة T3 نفسها بلا أسرار إطلاقًا (R-35): المستودع يُستنسخ عامًا بلا توكن
+#     والأساس عام من HF بلا توكن؛ المحول العلاجي يصل عبر ربط مخرجات نواة
+#     m3-canary-jais32b السابقة (kernel_sources — القناة العامة الموثقة بدفعة 32:
+#     «لا تنزيل من مستودع الأوزان الخاص بلا توكن») ويُتحقق من بصمته sha256
+#     فاشلًا مغلقًا داخل النواة قبل أي تنزيل للأساس.
+#   - المدخلات تصل الشل حصرًا عبر env: ثم تُقتبس "$VAR" — ولا استبدال قالبي داخل
+#     نصوص run إطلاقًا (دفعة 22 — حقن أوامر الشل) — وخطوة تحقق إلزامية فاشلة-مغلقة
+#     (scripts/gha_input_guard.py --profile t3-full-eval) قبل أي تثبيت أو دفع.
+#   - بوابة الحصة الحية (قلب أمر المالك «افحص الحصة المتاحة فعليًا… إن لم تكفِ فلا
+#     تشغيل جزئي»): وظيفة quota-gate تقرأ الحصة الفعلية عبر عميل kaggle الرسمي
+#     (api.quota_view) وتقارنها بعتبة الذراع من نموذج التكلفة المقيس
+#     (evaluation/results/m3/t3/t3-cost-and-quota.json: base ≥ 14.0 · adapter ≥ 5.0)
+#     — النقص = إيصال مكتوب وخروج أحمر قبل أي دفع نواة (تُتخطى البوابة عند
+#     collect_only — الجمع لا يستهلك حصة GPU).
+#   - قانون عدم فقد المراحل: النواة تكتب دليلها وسجلاتها تدريجيًا سجلًا-سجل؛
+#     السير يرفع المخرجات if:always ويلتزم الأدلة النصية في المستودع حتى عند فشل
+#     النواة، والبوابة الختامية تُبقي البناء أحمر عند أي فشل (لا إخفاق مخفي).
+#   - الاستئناف عبر الجلسات: بطارية الذراع الأساسية (162 × 234س مقيسًا) تتجاوز
+#     غالبًا حد جلسة Kaggle 12س — النتائج الجزئية تُلتزم آليًا ويبذرها الدفع التالي
+#     لنفس الذراع (النمط المُثبت بدفعة 38 لبطارية Qwen3.8-27B — إكمال لا إعادة
+#     توليد).
+#   - لا تدريب من هذا السير إطلاقًا (استدلال قياس حصرًا — T3) · الأساس Jais-3-32B
+#     ثابت (ADR-0025) · لا مساس بإنتاج Alkemos ولا ببيانات عملاء (R-35 · D-11).
+#
+# (دفعة 40 — أمر المالك: «ابدأ المرحلة T3»: الحصة المتبقية 4.04 GPU-س دون العتبتين
+#   فلا تشغيل جزئي — هذا السير جاهز للإطلاق بعد تجديد 2026-12-19 وبوابة الحصة
+#   فيه تتحقق فعلًا قبل كل دفع.)
+
+name: "T3 — التقييم الكامل قبل/بعد لJais-3-32B على Kaggle (يدوي)"
+
+on:
+  workflow_dispatch:
+    inputs:
+      arm:
+        description: "الذراع: base = الأساس وحده · adapter = الأساس + المحول العلاجي r8-therapeutic"
+        required: false
+        default: "base"
+        type: choice
+        options:
+          - base
+          - adapter
+      collect_only:
+        description: "بلا دفع — وظيفة الجمع وحدها لآخر نسخة قائمة (نواة تجاوزت سقف انتظار وظيفة المراقبة 6س)"
+        required: false
+        default: false
+        type: boolean
+      max_wait_minutes:
+        description: "سقف مراقبة النواة بالدقائق من بدء المراقبة (الافتراضي 330 — الحد 340 حارسًا؛ الموعد النهائي الفعلي مُقيّد إضافيًا بحد مُرتكز ببدء الوظيفة يحفظ ذيل الجمع 30د داخل 360د)"
+        required: false
+        default: "330"
+      min_quota_hrs:
+        description: "عتبة بوابة الحصة بالساعات — 0 = افتراض نموذج التكلفة المقيس للذراع (base 14 · adapter 5)"
+        required: false
+        default: "0"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: t3-full-eval-jais32b
+  cancel-in-progress: false
+
+jobs:
+  # وظيفة بوابة الحصة: تقرأ الحصة الفعلية الحية وتحكم قبل أي دفع (تُتخطى عند
+  # collect_only — الجمع لا يستهلك حصة GPU). النقص = إيصال مكتوب في مجلد التنزيل
+  # + خروج أحمر — لا تشغيل جزئي (أمر المالك).
+  quota-gate:
+    if: ${{ !inputs.collect_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Record job start epoch (مرجع الميزانية المُرتكزة)
+        run: |
+          set -euo pipefail
+          EPOCH="$(date +%s)"
+          echo "JOB_STARTED_EPOCH=${EPOCH}" >> "$GITHUB_ENV"
+
+      - name: Checkout (قراءة-فقط للمستودع)
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate run inputs (فشل مغلق — قبل أي تثبيت أو استهلاك)
+        env:
+          ARM: ${{ inputs.arm }}
+          COLLECT_ONLY: ${{ inputs.collect_only }}
+          MAX_WAIT_MINUTES: ${{ inputs.max_wait_minutes }}
+          MIN_QUOTA_HRS: ${{ inputs.min_quota_hrs }}
+        run: |
+          set -euo pipefail
+          python3 scripts/gha_input_guard.py --profile t3-full-eval
+
+      - name: Install kaggle CLI (+six)
+        run: |
+          pip install --quiet kaggle six
+          python -c "import kaggle, six; print('kaggle CLI OK')"
+
+      - name: Quota gate (الحصة الفعلية الحية مقابل عتبة الذراع — لا تشغيل جزئي)
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_KEY }}
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          ARM: ${{ inputs.arm }}
+          MIN_QUOTA_HRS: ${{ inputs.min_quota_hrs }}
+        run: |
+          echo "::add-mask::${KAGGLE_API_TOKEN}"
+          echo "::add-mask::${KAGGLE_USERNAME}"
+          set -euo pipefail
+          EXTRA_ARGS=""
+          if [ "$MIN_QUOTA_HRS" != "0" ]; then
+            EXTRA_ARGS="--min-quota-hrs $MIN_QUOTA_HRS"
+          fi
+          python3 scripts/kaggle/t3_full_eval_push_run.py \
+            --kaggle-user "${KAGGLE_USERNAME}" \
+            --arm "${ARM}" \
+            --download-dir /tmp/kernel-out \
+            --gate-only $EXTRA_ARGS
+
+  # وظيفة المراقبة: الدفع + الانتظار فقط — بلا تنزيل ولا دليل (فصل الجمع عن
+  # الانتظار — نفس بنية m3-canary)؛ تُتخطى عند collect_only أو منع البوابة.
+  monitor:
+    needs: [quota-gate]
+    if: ${{ !inputs.collect_only && needs.quota-gate.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Record job start epoch (مرجع الميزانية المُرتكزة)
+        run: |
+          set -euo pipefail
+          EPOCH="$(date +%s)"
+          echo "JOB_STARTED_EPOCH=${EPOCH}" >> "$GITHUB_ENV"
+
+      - name: Checkout (قراءة-فقط للمستودع)
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate run inputs (فشل مغلق — قبل أي تثبيت أو استهلاك)
+        env:
+          ARM: ${{ inputs.arm }}
+          COLLECT_ONLY: ${{ inputs.collect_only }}
+          MAX_WAIT_MINUTES: ${{ inputs.max_wait_minutes }}
+          MIN_QUOTA_HRS: ${{ inputs.min_quota_hrs }}
+        run: |
+          set -euo pipefail
+          python3 scripts/gha_input_guard.py --profile t3-full-eval
+
+      - name: Install kaggle CLI (+six)
+        run: |
+          pip install --quiet kaggle six
+          python -c "import kaggle, six; print('kaggle CLI OK')"
+
+      - name: Pre-flight tests (فحص العدة قبل استهلاك أي حصة GPU)
+        run: |
+          python3 scripts/test_t3_full_eval.py
+          python3 scripts/test_m2_runner_checks.py 2>&1 | tail -3
+
+      - name: Push and monitor T3 kernel on Kaggle (دفع/مراقبة — بلا جمع)
+        id: kernel
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_KEY }}
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          MAX_WAIT_MINUTES: ${{ inputs.max_wait_minutes }}
+          MIN_QUOTA_HRS: ${{ inputs.min_quota_hrs }}
+          ARM: ${{ inputs.arm }}
+        continue-on-error: true
+        run: |
+          echo "::add-mask::${KAGGLE_API_TOKEN}"
+          echo "::add-mask::${KAGGLE_USERNAME}"
+          set -euo pipefail
+          EXTRA_ARGS=""
+          if [ "$MIN_QUOTA_HRS" != "0" ]; then
+            EXTRA_ARGS="--min-quota-hrs $MIN_QUOTA_HRS"
+          fi
+          python3 scripts/kaggle/t3_full_eval_push_run.py \
+            --kaggle-user "${KAGGLE_USERNAME}" \
+            --arm "${ARM}" \
+            --download-dir /tmp/kernel-out \
+            --monitor-only \
+            --max-wait-minutes "$MAX_WAIT_MINUTES" \
+            --job-started-epoch "${JOB_STARTED_EPOCH}" \
+            --budget-minutes 360 \
+            --tail-reserve-minutes 5 $EXTRA_ARGS
+
+  # وظيفة الجمع المستقلة: ميزانية 6س كاملة جديدة — تعمل بعد المراقبة أياً كان
+  # مآلها (success/failure/skipped) لتلتزم الأدلة الجزئية وتجدد المقارنة المقترنة؛
+  # تُتخطى فقط عند إلغاء التشغيل كله أو منع بوابة الحصة (لا دفع أصلاً).
+  collect:
+    needs: [quota-gate, monitor]
+    if: ${{ always() && !cancelled() && (inputs.collect_only || needs['quota-gate'].result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Record job start epoch (مرجع الميزانية المُرتكزة)
+        run: |
+          set -euo pipefail
+          EPOCH="$(date +%s)"
+          echo "JOB_STARTED_EPOCH=${EPOCH}" >> "$GITHUB_ENV"
+
+      - name: Checkout (قراءة-فقط للمستودع)
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate run inputs (فشل مغلق — قبل أي تثبيت أو استهلاك)
+        env:
+          ARM: ${{ inputs.arm }}
+          COLLECT_ONLY: ${{ inputs.collect_only }}
+          MAX_WAIT_MINUTES: ${{ inputs.max_wait_minutes }}
+          MIN_QUOTA_HRS: ${{ inputs.min_quota_hrs }}
+        run: |
+          set -euo pipefail
+          python3 scripts/gha_input_guard.py --profile t3-full-eval
+
+      - name: Install kaggle CLI (+six)
+        run: |
+          pip install --quiet kaggle six
+          python -c "import kaggle, six; print('kaggle CLI OK')"
+
+      - name: Pre-flight tests (فحص العدة قبل أي جمع أو التزام)
+        run: |
+          python3 scripts/test_t3_full_eval.py
+          python3 scripts/test_m2_runner_checks.py 2>&1 | tail -3
+
+      - name: Monitor and collect T3 kernel outputs from Kaggle (مراقبة/تنزيل)
+        id: kernel
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_KEY }}
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          MAX_WAIT_MINUTES: ${{ inputs.max_wait_minutes }}
+          MIN_QUOTA_HRS: ${{ inputs.min_quota_hrs }}
+          ARM: ${{ inputs.arm }}
+        continue-on-error: true
+        run: |
+          echo "::add-mask::${KAGGLE_API_TOKEN}"
+          echo "::add-mask::${KAGGLE_USERNAME}"
+          set -euo pipefail
+          EXTRA_ARGS=""
+          if [ "$MIN_QUOTA_HRS" != "0" ]; then
+            EXTRA_ARGS="--min-quota-hrs $MIN_QUOTA_HRS"
+          fi
+          python3 scripts/kaggle/t3_full_eval_push_run.py \
+            --kaggle-user "${KAGGLE_USERNAME}" \
+            --arm "${ARM}" \
+            --download-dir /tmp/kernel-out \
+            --collect-only \
+            --max-wait-minutes "$MAX_WAIT_MINUTES" \
+            --job-started-epoch "${JOB_STARTED_EPOCH}" \
+            --budget-minutes 360 \
+            --tail-reserve-minutes 30 $EXTRA_ARGS
+
+      - name: "Commit T3 evidence (if:always — فاشل-مغلق: فشل الدفع ليس نجاحًا)"
+        if: always() && steps.kernel.outcome != 'skipped'
+        env:
+          KERNEL_OUTCOME: ${{ steps.kernel.outcome }}
+          ARM: ${{ inputs.arm }}
+        run: |
+          set -euo pipefail
+          python3 scripts/kaggle/t3_evidence_commit.py \
+            --repo "$PWD" \
+            --out-dir evaluation/results/m3/t3 \
+            --kernel-out /tmp/kernel-out \
+            --arm "${ARM}" \
+            --kernel-outcome "${KERNEL_OUTCOME}" \
+            --remote origin --branch main \
+            --max-retries 5 --retry-sleep 20
+
+      - name: Upload artifacts (if:always — الأدلة النصية تُرفع مهما كان المآل)
+        if: always() && steps.kernel.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: t3-full-eval-jais32b-${{ github.run_number }}-${{ inputs.arm }}
+          path: |
+            /tmp/kernel-out
+            !/tmp/kernel-out/_kernel
+          retention-days: 90
+          if-no-files-found: warn
+
+      - name: Outcome gate (فشل النواة يُبقي البناء أحمر — لا إخفاق مخفي)
+        if: always()
+        env:
+          KERNEL_OUTCOME: ${{ steps.kernel.outcome }}
+        run: |
+          set -euo pipefail
+          echo "kernel_outcome=${KERNEL_OUTCOME}"
+          if [ "$KERNEL_OUTCOME" = "failure" ]; then
+            echo "::error::فشلت خطوة نواة T3 على Kaggle (خطأ نواة أو سقف انتظار) — الأدلة المنجزة (إن نُزّلت) ملتزمة والأرتيفاكت مرفوع؛ راجع سجل الخطوة وسجل النواة على Kaggle. إن كان السبب سقف الانتظار والنواة تعمل: أعِد التشغيل بcollect_only=true. وإن انهارت الجلسة عند حد Kaggle 12س: أعِد التشغيل لنفس الذراع — البذر يستكمل من الملتزم (لا إعادة توليد)"
+            exit 1
+          fi
+          echo "المآل سليم (أو جمع فقط) — بوابة الحصة أول الدفع وأدلة كل تشغيل ملتزمة"

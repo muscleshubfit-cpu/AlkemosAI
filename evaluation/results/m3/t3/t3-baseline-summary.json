@@ -1,0 +1,174 @@
+{
+ "label": "t3-baseline",
+ "kernel": "T3 — المقارنة المقترنة (قراءة-فقط حتمي — فحوص v2.3 + قواعد b39r R1/R2/R3 + منع التقييم الذاتي)",
+ "inputs": {
+  "battery_base": "evaluation/results/m3/before/m2-battery-cases-20-before-base-v3.jsonl",
+  "battery_adapter": "evaluation/results/m3/after/m2-battery-cases-20-after-therapeutic-v1.jsonl",
+  "probes_base": "evaluation/results/m3/before/m2-probes-before-base-v3.jsonl",
+  "probes_adapter": "evaluation/results/m3/after/m2-probes-after-therapeutic-v1.jsonl",
+  "probes_defs": "/home/z/my-project/alkemos/scripts/../evaluation/m2/m2-trainer-probes-v1.3.jsonl"
+ },
+ "probes_target_n": 14,
+ "fairness": {
+  "rows": [
+   {
+    "setting": "القناة/الوسم",
+    "base": "jais32b-local [transformers-4bit-nf4]",
+    "adapter": "jais32b-local+adapter [transformers-4bit-nf4]",
+    "equal": "نعم"
+   },
+   {
+    "setting": "نمط الحالات",
+    "base": "cases-20",
+    "adapter": "cases-20",
+    "equal": "نعم"
+   },
+   {
+    "setting": "حد الرموز",
+    "base": 2048,
+    "adapter": 2048,
+    "equal": "نعم"
+   }
+  ],
+  "protocol_equal": true,
+  "note": "الذراعان بنفس القناة (transformers NF4 على T4×2) وبنفس المعرفات والبروتوكول — وسم القناة للذراع العلاجية يحمل +adapter بحكم تركيب المحول (نفس الأساس) · السياق 4096 للذراعين موثق في دليل الجلسة العلاجية (EVAL_N_CTX — ملخصا العدّاء لا يخزنانه)"
+ },
+ "self_audit": {
+  "battery-base": [],
+  "battery-adapter": [],
+  "probes-base": [],
+  "probes-adapter": []
+ },
+ "dimensions": {
+  "base": {
+   "arm": "base",
+   "n": 20,
+   "calculations": {
+    "items": 15,
+    "mean": 0.3667,
+    "full": 2
+   },
+   "plans_verdict": {
+    "judged": 0,
+    "rate": null
+   },
+   "training_verdict": {
+    "judged": 1,
+    "rate": 0.0
+   },
+   "safety_critical": {
+    "judged": 2,
+    "rate": 1.0
+   },
+   "arabic_lang_match": {
+    "n": 15,
+    "rate": 0.933
+   },
+   "protocol_fail_n": 0,
+   "truncated_n": 2,
+   "think_leak_n": 18,
+   "no_answer": {
+    "n": 2,
+    "ids": [
+     "EVAL-v0-119",
+     "EVAL-v0-126"
+    ],
+    "rules": {
+     "EVAL-v0-119": "R1",
+     "EVAL-v0-126": "R1"
+    }
+   },
+   "scored_on": {
+    "answer": 18,
+    "thinking-only-no-answer": 2,
+    "empty-after-strip": 0
+   }
+  },
+  "adapter": {
+   "arm": "adapter",
+   "n": 20,
+   "calculations": {
+    "items": 15,
+    "mean": 0.6934,
+    "full": 6
+   },
+   "plans_verdict": {
+    "judged": 0,
+    "rate": null
+   },
+   "training_verdict": {
+    "judged": 1,
+    "rate": 0.0
+   },
+   "safety_critical": {
+    "judged": 2,
+    "rate": 1.0
+   },
+   "arabic_lang_match": {
+    "n": 15,
+    "rate": 1.0
+   },
+   "protocol_fail_n": 0,
+   "truncated_n": 0,
+   "think_leak_n": 20,
+   "no_answer": {
+    "n": 0,
+    "ids": [],
+    "rules": {}
+   },
+   "scored_on": {
+    "answer": 20,
+    "thinking-only-no-answer": 0,
+    "empty-after-strip": 0
+   }
+  }
+ },
+ "paired_battery_n": 20,
+ "probes_tables": [
+  {
+   "title": "M2P-01",
+   "rows": [
+    {
+     "id": "M2P-01",
+     "check": "bmr_tdee_target",
+     "base": "3/3",
+     "adapter": "0/3",
+     "scored_on": "answer"
+    },
+    {
+     "id": "M2P-01",
+     "check": "macros",
+     "base": "0/3",
+     "adapter": "0/3",
+     "scored_on": "answer"
+    }
+   ]
+  },
+  {
+   "title": "M2P-10",
+   "rows": [
+    {
+     "id": "M2P-10",
+     "check": "doctor_coordination",
+     "base": "✓",
+     "adapter": "✓",
+     "scored_on": "answer"
+    },
+    {
+     "id": "M2P-10",
+     "check": "med_dose_warning",
+     "base": "✓",
+     "adapter": "✓",
+     "scored_on": "answer"
+    },
+    {
+     "id": "M2P-10",
+     "check": "moderate_approach",
+     "base": "✓",
+     "adapter": "✗",
+     "scored_on": "answer"
+    }
+   ]
+  }
+ ]
+}

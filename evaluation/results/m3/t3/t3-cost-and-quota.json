@@ -1,0 +1,69 @@
+{
+ "kernel": "T3 — التقييم الكامل قبل/بعد تدريب Jais-3-32B (دفعة 40 — أمر المالك)",
+ "protocol": "بطارية 162 كاملة + مجسات المدرب v1.3 الـ14 · قناة transformers NF4 على Kaggle T4×2 (نفس قناة قياس الجلسة العلاجية قبل/بعد) · جشع temperature=0 · بطارية 2048 / مجسات 2560 · سياق 4096 · SYSTEM_PROMPT الموحد من العدّاء v2.3",
+ "quota_latest_receipt": {
+  "source": "evaluation/results/m2/kaggle-run-evidence-qwen3.8-27b-r13.json",
+  "utc": "2026-12-13T17:42:00Z",
+  "used_hrs": 25.96,
+  "total_hrs": 30.0,
+  "refresh": "2026-12-19 00:00:00"
+ },
+ "quota_prior_receipt_context": {
+  "source": "evaluation/results/m3/kaggle-run-evidence-train-v1.json",
+  "utc": "2026-12-13T00:37:38Z",
+  "used_hrs": 9.47
+ },
+ "measured_paces": {
+  "base_arm": {
+   "evidence": "evaluation/results/m3/before/m2-battery-cases-20-before-base-v3.jsonl",
+   "n_measured": 20,
+   "mean_s_per_case": 234.0,
+   "median_s_per_case": 205.0
+  },
+  "adapter_arm": {
+   "evidence": "evaluation/results/m3/after/m2-battery-cases-20-after-therapeutic-v1.jsonl",
+   "n_measured": 20,
+   "mean_s_per_case": 19.5,
+   "median_s_per_case": 22.0
+  },
+  "probes_base_conservative_s": 300.0,
+  "probes_adapter_conservative_s": 60.0
+ },
+ "session_limit_h": 12.0,
+ "arm_base": {
+  "label": "base",
+  "pace_evidence": "evaluation/results/m3/before/m2-battery-cases-20-before-base-v3.jsonl",
+  "battery_h": 10.53,
+  "probes_h": 1.17,
+  "download_and_load_h": 0.55,
+  "estimated_h": 12.25,
+  "pessimistic_h": 25.74,
+  "min_quota_hrs_for_dispatch": 14.0
+ },
+ "arm_adapter": {
+  "label": "adapter",
+  "pace_evidence": "evaluation/results/m3/after/m2-battery-cases-20-after-therapeutic-v1.jsonl",
+  "battery_h": 0.88,
+  "probes_h": 0.23,
+  "download_and_load_h": 0.55,
+  "estimated_h": 1.66,
+  "pessimistic_h": 4.57,
+  "min_quota_hrs_for_dispatch": 5.0
+ },
+ "t3_total": {
+  "realistic_h": 13.91,
+  "pessimistic_h": 30.31
+ },
+ "verdict": {
+  "remaining_hrs": 4.04,
+  "t3_required_min_hrs": 13.91,
+  "arm_a_alone_exceeds_remaining": true,
+  "cheapest_arm_alone_exceeds_remaining": false,
+  "suffices_for_full_measurement": false,
+  "decision": "prepare-only-no-partial-runs",
+  "rule": "أمر المالك (T3 بند 5): إن لم تكفِ الحصة فلا يبدأ تشغيل جزئي — يكتمل التجهيز والاختبارات والبيانات والتحقق على CPU حتى الجاهزية، والإطلاق بعد التجديد عبر بوابة الحصة الحية الفاشلة-المغلقة.",
+  "refresh": "2026-12-19 00:00:00",
+  "live_gate": "scripts/kaggle/t3_full_eval_push_run.py يقيس الحصة الحية (kaggle quota_view) قبل أي دفع ويُخفض الجلسة عند النقص (خروج 3) بإيصال مكتوب — لا اعتماد على هذا الملف الثابت لحظة الإطلاق."
+ },
+ "constraints": "مجاني حصرًا · صفر مدفوعات · لا تدريب جديد · لا تغيير للأساس ولا لنصوص ADR-0025/0026 ولا D-5/D-15/D-17 · لا بيانات عملاء · أرقام التفكير وأي سجل بلا إجابة لا تُحتسب نجاحًا (قواعد b39r R1/R2/R3 في scripts/t3_paired_comparison.py)"
+}
