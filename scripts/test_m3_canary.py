@@ -1945,12 +1945,26 @@ def t25_therapeutic_session_readiness():
     # (6) لا دليل جلسة علاجية مختلق قبل التشغيل الفعلي (لا اختلاق)
     therapeutic_ev = os.path.join(
         RES_M3, "train-jais-32b-qlora-r8-t4x2-v2-therapeutic.json")
-    ok = ok and not os.path.exists(therapeutic_ev)
+    # (دفعة 38 — تحديث الحارس بعد التشغيل الفعلي وفق عرف المستودع بلا خفض المعيار):
+    # كان الفحص يرفض وجود أي دليل علاجي قبل التشغيل («لا اختلاق») — والجلسة نُفّذت
+    # واكتملت بالنواة COMPLETE والتزم السير أدلتها الحقيقية (الالتزام 0a24927)،
+    # فيصير الحارس الآن: الدليل موجود ⇐ يجب أن يكون نتاج تشغيل حقيقي وحده:
+    # حكم training_pass مفردًا (لا ازدواج overall_pass في رأس الدليل) بقيمة
+    # فعلية True وبلا رسالة فشل — أي غياب أو تلفيف يعاد الفحل.
+    ok = ok and os.path.exists(therapeutic_ev)
+    if os.path.exists(therapeutic_ev):
+        try:
+            with open(therapeutic_ev, encoding="utf-8") as f:
+                _ev = json.load(f)
+            ok = ok and "training_pass" in _ev and "overall_pass" not in _ev \
+                and _ev.get("training_pass") is True and _ev.get("failure") is None
+        except Exception:
+            ok = False
     # السير رُفع لمسار الأوزان العلاجي الجديد (لا يطابق مسار الدفعة 32)
     wf = read(WF)
     ok = ok and 'train-jais-3-32b-qlora-r8-v2-therapeutic' in wf \
         and 'adapter-r8-therapeutic' in wf
-    check("M3C-T25 (دفعة 36) جاهزية الجلسة العلاجية قبل أي GPU: بصمات v0.2 تتحقق فعليًا من MANIFEST (والتلاعب يُكشف) · العينة الحرجة المجمّدة 20 مربوطة بالبطارية وهي مصدر قياس النواة (وفك الربط يُرفض) · أصل OOD معزول بمعرفات ood-selfcheck-only (صفر تداخل + دمج موثق البصمات) · حارس الأساس النظيف يرفض أي مصدر استئناف قبل التدريب · مقاييس حيوية التفكير سلوكية · لا دليل علاجي مختلق قبل التشغيل · السير بمسارات الأوزان العلاجية الجديدة", bool(ok))
+    check("M3C-T25 (دفعة 36) جاهزية الجلسة العلاجية قبل أي GPU: بصمات v0.2 تتحقق فعليًا من MANIFEST (والتلاعب يُكشف) · العينة الحرجة المجمّدة 20 مربوطة بالبطارية وهي مصدر قياس النواة (وفك الربط يُرفض) · أصل OOD معزول بمعرفات ood-selfcheck-only (صفر تداخل + دمج موثق البصمات) · حارس الأساس النظيف يرفض أي مصدر استئناف قبل التدريب · مقاييس حيوية التفكير سلوكية · الدليل العلاجي بعد التشغيل الفعلي (دفعة 38) موجودًا بحكم training_pass مفردًا True وبلا فشل — وأي غياب أو تلفيف يُفشل الفحص · السير بمسارات الأوزان العلاجية الجديدة", bool(ok))
 
 
 def main():

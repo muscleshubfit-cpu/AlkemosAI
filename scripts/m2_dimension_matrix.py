@@ -65,8 +65,9 @@ MODELS = [
     ("Jais-3-7B-Q4_K_M",      "m2-battery-sample-36-Jais-3-7B-Q4_K_M.jsonl",             "m2-probes-Jais-3-7B-Q4_K_M.jsonl",                       "",     False),
     ("gemma-4-26B-A4B-it-Q4_K_M", "m2-battery-sample-36-gemma-4-26B-A4B-it-Q4_K_M.jsonl", "m2-probes-gemma-4-26B-A4B-it-Q4_K_M.jsonl",           "",     True),
     ("Jais-3-32B-Q4_K_M",     "m2-battery-sample-36-Jais-3-32B-Q4_K_M.jsonl",             "m2-probes-Jais-3-32B-Q4_K_M.jsonl",                       "",     True),
+    ("Qwen3.8-27B-Q4_K_M",    "m2-battery-sample-36-Qwen3.8-27B-Q4_K_M.jsonl",          "m2-probes-Qwen3.8-27B-Q4_K_M.jsonl",                      "",     True),
 ]
-OUT_VER = "v4"  # دفعة 20 (تصحيح بوابات السرعة بمعيار UX): + وسيط أطوال الإجابات + زمن إجابة 300 توكن [مشتق دفعي] — v1/v2/v3 التاريخيات باقيات بلا حذف
+OUT_VER = "v5"  # دفعة 38 — إضافة Qwen3.8-27B (البديل الموثق §9-8) مقيسًا بنفس بروتوكول الفئة على Kaggle T4×2 — v1..v4 التاريخية باقية بلا حذف  # دفعة 20 (تصحيح بوابات السرعة بمعيار UX): + وسيط أطوال الإجابات + زمن إجابة 300 توكن [مشتق دفعي] — v1/v2/v3 التاريخيات باقيات بلا حذف
 TRAIN_RE = re.compile(r"تدريب|تمرين|عضل|training|exercise|workout", re.I)
 # قناة القياس الموثقة لكل نموذج (من تقارير الدفعات — توثيق فقط لا اجتهاد)
 CHANNEL = {
@@ -78,6 +79,7 @@ CHANNEL = {
     "Jais-3-7B-Q4_K_M": "GHA CPU",
     "gemma-4-26B-A4B-it-Q4_K_M": "Kaggle T4×2",
     "Jais-3-32B-Q4_K_M": "Kaggle T4×2",
+    "Qwen3.8-27B-Q4_K_M": "Kaggle T4×2",
 }
 
 
