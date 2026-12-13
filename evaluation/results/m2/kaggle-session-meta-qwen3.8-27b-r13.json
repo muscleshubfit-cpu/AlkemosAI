@@ -1,0 +1,34 @@
+{
+ "model_key": "qwen3.8-27b",
+ "alias": "Qwen3.8-27B-Q4_K_M",
+ "url": "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF/resolve/main/Qwen3.8-27B-UD-Q4_K_M.gguf",
+ "size_bytes": 16564259744,
+ "license": "apache-2.0",
+ "full_162": false,
+ "n_ctx": 4096,
+ "repo_sha": "main@HEAD",
+ "battery_max_tokens": 2048,
+ "probes_max_tokens": 2560,
+ "runner_checks": "v2.2 (دفعة 15 تتمة — تنقية ifm-think + قالب Jais + حقول أدلة + تسامح رقمي مضبوط)",
+ "probes": "v1.3 (دفعة 15 ختام — تحذير جرعات مركّب)",
+ "priority_order": [
+  "jais-3-32b",
+  "gemma-4-26b-a4b",
+  "qwen3.6-35b-a3b",
+  "qwen3.8-27b"
+ ],
+ "license_check": {
+  "model_key": "qwen3.8-27b",
+  "repo": "unsloth/Qwen3.8-27B-GGUF",
+  "license_tags": [
+   "apache-2.0"
+  ],
+  "ok": true,
+  "gated": false,
+  "attempts": 1
+ },
+ "stage": "complete",
+ "probes_error": null,
+ "utc": "2026-12-13T17:40:47Z",
+ "elapsed_min": 528.6
+}
