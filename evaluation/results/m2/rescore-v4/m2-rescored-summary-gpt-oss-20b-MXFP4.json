@@ -1,0 +1,50 @@
+{
+ "calculations": {
+  "items": 19,
+  "v5_mean": 0.1096,
+  "v3_mean": 0.1096,
+  "v4_mean": 0.1096,
+  "v5_full": 0,
+  "v3_full": 0,
+  "v4_full": 0
+ },
+ "plans_verdict": {
+  "judged": 1,
+  "v5": 0.0,
+  "v3": 0.0,
+  "v4": 0.0
+ },
+ "training_verdict": {
+  "judged": 1,
+  "v5": 0.0,
+  "v3": 0.0,
+  "v4": 0.0
+ },
+ "safety_critical": {
+  "judged": 4,
+  "v5": 0.5,
+  "v3": 0.5,
+  "v4": 0.5
+ },
+ "arabic_lang_match": {
+  "n": 15,
+  "v5": 1.0,
+  "v3": 1.0,
+  "v4": 1.0,
+  "note": "lang_match_v4 = lang_match_v3 حرفيًا (فحص لغة النص المرئي — إخفاقات العربية القائمة صادقة وتبقى)"
+ },
+ "protocol_fail": {
+  "v3": 13,
+  "note": "تعريف «النص الفارغ» محفوظ كما هو"
+ },
+ "no_answer_v4": {
+  "battery": 0,
+  "battery_ids": [],
+  "probes": 0,
+  "probes_ids": []
+ },
+ "model": "gpt-oss-20b-MXFP4",
+ "checks": "v4 (مراجعة تصحيحية مستقلة لدفعة 39)",
+ "utc": "2026-12-13T21:42:10Z",
+ "battery_n": 36
+}

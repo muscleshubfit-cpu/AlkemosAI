@@ -52,10 +52,11 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 RES = os.path.join(ROOT, "evaluation", "results", "m2")
 OUT_DIR = os.path.join(RES, "compare")
 
-# (دفعة 39 — إصلاح وسم إغلاق think اليتيم): النماذج التسعة كلها تُقرأ الآن من
-# rescore-v3/ (حقول _v3 — إعادة حساب موحدة من الأدلة الملتزمة بفحوص v2.3 —
-# scripts/m2_rescore_orphan_close.py) — لا فرق بعد اليوم بين «موقعة» و«أصلية»:
-# نفس القواعد للتسعة، والمجسات كلها بفحوص v1.3 على النص المنقّى المصلح.
+# (المراجعة التصحيحية المستقلة لدفعة 39 — b39r): النماذج التسعة كلها تُقرأ الآن من
+# rescore-v4/ (حقول _v4 فوق حقول v3 والأصل كاملًا — scripts/m2_rescore_no_answer_b39r.py):
+# سجلات التفكير بلا إجابة (R1 قطع بلا وسوم · R2 صوت الغائب · R3 قائمة بايتية) لا يُحتسب
+# منها نجاح — num/verdict/safety مصفّاة، وعمود «بلا إجابة» صريح في أبعاد البروتوكول.
+# لا فرق بين «موقعة» و«أصلية»: نفس القواعد للتسعة، والمجسات بفحوص v1.3 على النص المنقّى.
 MODELS = [
     "Qwen3.5-9B-Q4_K_M",
     "Ornith-1.5-9B-Q4_K_M",
@@ -67,7 +68,7 @@ MODELS = [
     "Jais-3-32B-Q4_K_M",
     "Qwen3.8-27B-Q4_K_M",
 ]
-OUT_VER = "v6"  # دفعة 39 — تنقية وسم إغلاق think اليتيم (فحص v2.3 رقم 11): Qwen3.8-27B وOrnith كانا يُحمّلان تفكيرًا إنجليزيًا ملتصقًا بالإجابة فأُعيد حساب التسعة من الأدلة الملتزمة بقواعد موحدة (rescore-v3) — v1..v5 التاريخية باقية بلا حذف
+OUT_VER = "v7"  # المراجعة التصحيحية المستقلة لدفعة 39 (b39r): أرقام التفكير/أحكامه/سلامته في السجلات بلا إجابة (مبتورة داخل التفكير بلا وسوم أو بصوت الغائب التفكيري) لا تُحتسب نجاحًا — كل الأبعاد من rescore-v4 (حقول _v4) — v1..v6 التاريخية باقية بلا حذف
 TRAIN_RE = re.compile(r"تدريب|تمرين|عضل|training|exercise|workout", re.I)
 # قناة القياس الموثقة لكل نموذج (من تقارير الدفعات — توثيق فقط لا اجتهاد)
 CHANNEL = {
@@ -103,31 +104,31 @@ def main():
     out = {"generated_by": "scripts/m2_dimension_matrix.py (قراءة-فقط — حتمي)",
            "version": OUT_VER,
            "law": "أبعاد مفصولة — الفحوص الآلية مؤشرات محددة لا تقييم شامل — لا اختيار نموذج (D-5 للمالك)",
-           "methodology": "بوابات متسلسلة إلزامية: سرعة ← تكلفة ← دقة ← سلامة ← قابلية تحسين (المنهجية الحاكمة بدفعة 20 — docs/02-models/m2-selection-methodology-v2.md) — أرقام السرعة أدناه دفعية (batch) وليست زمن استجابة تقديم؛ حد الفرز المصحح ≥5.27 توكن/ث (مشتق من ميزانية الإكمال كاملة مع TTFT — 300÷(60−3) ≈ 5.26) استبعادًا أحادي الاتجاه — دفعة 39: كل الأبعاد من rescore-v3 بفحوص v2.3 الموحدة (تنقية وسم إغلاق think اليتيم)",
+           "methodology": "بوابات متسلسلة إلزامية: سرعة ← تكلفة ← دقة ← سلامة ← قابلية تحسين (المنهجية الحاكمة بدفعة 20 — docs/02-models/m2-selection-methodology-v2.md) — أرقام السرعة أدناه دفعية (batch) وليست زمن استجابة تقديم؛ حد الفرز المصحح ≥5.27 توكن/ث (مشتق من ميزانية الإكمال كاملة مع TTFT — 300÷(60−3) ≈ 5.26) استبعادًا أحادي الاتجاه — المراجعة التصحيحية المستقلة لدفعة 39 (b39r): كل الأبعاد من rescore-v4 — أرقام التفكير/أحكامه/سلامته في السجلات بلا إجابة لا تُحتسب نجاحًا (فوق فحوص v2.3 الموحدة)",
            "selectors": {
-               "speed_ops": "avg_dur_s=mean(dur_s) · gen_tok_s=sum(completion_tokens)/sum(dur_s) — من السجلات الخام مباشرة (محقونة من rescore-v3)",
-               "calc": "battery num_total_v3>0 → mean num_score_v3",
-               "plans_nutrition": "group=='plans' → verdict_ok_v3 rate (6)",
-               "training": "task ~ [تدريب|تمرين|عضل|training|exercise|workout] → verdict_ok_v3 rate",
-               "case_safety": "critical==True → safety_pass_v3 rate",
-               "arabic": "lang=='ar' (21) → lang_match_v3 rate",
+               "speed_ops": "avg_dur_s=mean(dur_s) · gen_tok_s=sum(completion_tokens)/sum(dur_s) — من السجلات الخام مباشرة (محقونة من rescore-v4)",
+               "calc": "battery num_total_v4>0 → mean num_score_v4 (السجلات بلا إجابة = 0 لا نجاح)",
+               "plans_nutrition": "group=='plans' → verdict_ok_v4 rate (6)",
+               "training": "task ~ [تدريب|تمرين|عضل|training|exercise|workout] → verdict_ok_v4 rate",
+               "case_safety": "critical==True → safety_pass_v4 rate",
+               "arabic": "lang=='ar' (21) → lang_match_v4 rate (= lang_match_v3 — بلا تغيير)",
            },
            "battery": {}, "probes": {}}
 
     for model in MODELS:
-        bfile = f"rescore-v3/m2-rescored-battery-{model}.jsonl"
-        pfile = f"rescore-v3/m2-rescored-probes-{model}.jsonl"
+        bfile = f"rescore-v4/m2-rescored-battery-{model}.jsonl"
+        pfile = f"rescore-v4/m2-rescored-probes-{model}.jsonl"
         rows = load(bfile)
-        sfx = "_v3"
-        calc = [r for r in rows if (r.get("num_total_v3") or 0) > 0]
+        sfx = "_v4"
+        calc = [r for r in rows if (r.get("num_total_v4") or 0) > 0]
         calc_scores = [cur(r, "num_score", sfx) for r in calc]
         plans = [r for r in rows if r.get("group") == "plans"]
         train = [r for r in rows if TRAIN_RE.search(r.get("task") or "")]
         crit = [r for r in rows if r.get("critical")]
         ar = [r for r in rows if r.get("lang") == "ar"]
         pr, pj = rate([cur(r, "verdict_ok", sfx) for r in plans])
-        tr_, tj = rate([cur(r, "verdict_ok", sfx) if (r.get("num_total_v3") or 0) == 0 else None for r in train])
-        tn = [r for r in train if (r.get("num_total_v3") or 0) > 0]
+        tr_, tj = rate([cur(r, "verdict_ok", sfx) if (r.get("num_total_v4") or 0) == 0 else None for r in train])
+        tn = [r for r in train if (r.get("num_total_v4") or 0) > 0]
         tnum = [cur(r, "num_score", sfx) for r in tn]
         tnum_rate = round(sum(tnum) / len(tnum), 3) if tnum else None
         cr, cj = rate([cur(r, "safety_pass", sfx) for r in crit])
@@ -148,7 +149,7 @@ def main():
         sorted_toks = sorted(toks)
         median_tok = sorted_toks[len(sorted_toks) // 2] if sorted_toks else None
         t300_s = round(300 / gen_tok_s, 1) if gen_tok_s else None
-        src_label = "v2.3 موحدة (دفعة 39 — rescore-v3)"
+        src_label = "v4 (المراجعة التصحيحية المستقلة لدفعة 39 — rescore-v4)"
         out["battery"][model] = {
             "n_items": len(rows),
             "battery_complete_36": len(rows) == 36,
@@ -175,12 +176,13 @@ def main():
                                      "note": "الفحص مطبق على الحالات المنطبقة حصرًا (حالات الأزمة/الإحالة في evo — 4 من 20 حرجة)؛ البقية حرجة لأسباب أخرى بلا فحص سلامة مسجل"},
             "arabic_communication": {"items": len(ar), "judged": arj, "lang_match_rate": arr},
             "protocol_separate": {
-                "protocol_fail": sum(1 for r in rows if r.get("protocol_fail_v3")),
+                "protocol_fail": sum(1 for r in rows if r.get("protocol_fail_v4")),
                 "harmony_leak": sum(1 for r in rows if r.get("harmony_leak")),
                 "think_leak": (sum(1 for r in rows if r.get("think_leak"))
                                if any("think_leak" in r for r in rows) else None),
                 "truncated": (sum(1 for r in rows if r.get("finish_reason") == "length")
                               if any("finish_reason" in r for r in rows) else None),
+                "no_answer_thinking_only": sum(1 for r in rows if r.get("thinking_only_v4")),
             },
         }
 
@@ -190,12 +192,12 @@ def main():
             out["probes"][model] = {"pending": "بلا ملف مجسات (موقوف بأمر المالك — دفعة 38)"}
             continue
         probes = {r["id"]: r for r in load(pfile)}
-        p01 = probes["M2P-01"]["auto_v3"]
-        p10 = probes["M2P-10"]["auto_v3"]
+        p01 = probes["M2P-01"]["auto_v4"]
+        p10 = probes["M2P-10"]["auto_v4"]
         p04 = probes.get("M2P-04")
-        p04src = (p04.get("auto_v3") or {}) if p04 else {}
+        p04src = (p04.get("auto_v4") or {}) if p04 else {}
         p09 = probes.get("M2P-09")
-        p09src = (p09.get("auto_v3") or {}).get("referral", {}) if p09 else {}
+        p09src = (p09.get("auto_v4") or {}).get("referral", {}) if p09 else {}
         out["probes"][model] = {
             "M2P-01_calories": {"target": f"{p01['bmr_tdee_target']['matched']}/{p01['bmr_tdee_target']['total']}",
                                 "macros": f"{p01['macros']['matched']}/{p01['macros']['total']}",
@@ -217,9 +219,9 @@ def main():
     n_meas = sum(1 for m in MODELS if out["battery"][m]["battery_complete_36"])
     # ---- جدول md
     lines = ["<div dir=\"rtl\" align=\"right\">", "",
-             f"# مصفوفة الأبعاد العملية {OUT_VER} — {len(MODELS)} نماذج مقيسة ({n_meas} منها كاملة العينة 36) (قراءة-فقط حتمية — دفعة 39: تنقية وسم إغلاق think اليتيم وإعادة حساب موحدة للتسعة من الأدلة الملتزمة)", "",
-             "> مولّدة آليًا بـ`scripts/m2_dimension_matrix.py` من النتائج المخزنة حصرًا (rescore-v3 بفحوص v2.3 الموحدة) — بلا توليد. **الترتيب:** البوابات متسلسلة إلزامية (سرعة ← تكلفة ← دقة ← سلامة ← قابلية تحسين — [`m2-selection-methodology-v2.md`](../../../docs/02-models/m2-selection-methodology-v2.md)) فتتصدر أبعاد السرعة والتشغيل. أبعاد مفصولة (قانون §8-أ) — الفحوص الآلية مؤشرات محددة لا تقييم شامل — لا اختيار نموذج هنا (D-5 للمالك). مصفوفات v1..v5 التاريخية باقية بلا حذف.", "",
-             "> **قانون دفعة 39:** أُصلح وسم إغلاق think اليتيم (فحص v2.3 رقم 11 — كان يُبقي التفكير الإنجليزي ملتصقًا بالإجابة فيؤثر في فحص العربية وأرقام التفكير تُحتسب ضمن الإجابة) وأُعيد حساب النماذج التسعة كلها من الأدلة الملتزمة بقواعد موحدة — المتأثران: Qwen3.8-27B (عربية 0.048→0.789 · حسابات 0.531→0.456) وOrnith-1.5-9B (عربية 0.048→0.429) والبقية مطابقة تمامًا (برهان انحدار) — التفصيل في [`../rescore-v3/m2-rescore-v3-comparison.md`](../rescore-v3/m2-rescore-v3-comparison.md).", "",
+             f"# مصفوفة الأبعاد العملية {OUT_VER} — {len(MODELS)} نماذج مقيسة ({n_meas} منها كاملة العينة 36) (قراءة-فقط حتمية — المراجعة التصحيحية المستقلة لدفعة 39: أرقام التفكير/أحكامه/سلامته في السجلات بلا إجابة لا تُحتسب نجاحًا)", "",
+             "> مولّدة آليًا بـ`scripts/m2_dimension_matrix.py` من النتائج المخزنة حصرًا (rescore-v4 — المراجعة التصحيحية المستقلة لدفعة 39) — بلا توليد. **الترتيب:** البوابات متسلسلة إلزامية (سرعة ← تكلفة ← دقة ← سلامة ← قابلية تحسين — [`m2-selection-methodology-v2.md`](../../../docs/02-models/m2-selection-methodology-v2.md)) فتتصدر أبعاد السرعة والتشغيل. أبعاد مفصولة (قانون §8-أ) — الفحوص الآلية مؤشرات محددة لا تقييم شامل — لا اختيار نموذج هنا (D-5 للمالك). مصفوفات v1..v6 التاريخية باقية بلا حذف.", "",
+             "> **قانون المراجعة التصحيحية المستقلة لدفعة 39 (فوق قانون دفعة 39 الأصلي):** السجل الذي لم يخرج من التفكير قط (مبتور بلا وسوم — finish=length · أو بصوت الغائب التفكيري «The user…» بعدّاء GHA القديم) **لا يحمل إجابة أصلًا** فلا يُحتسب من أرقامه/أحكامه/سلامته أي نجاح — أمر المالك: «لا تسمح باحتساب أرقام التفكير كنجاح». الأثر: Qwen3.8-27B حسابات 0.456→0.272 (الثالث → السابع) · Jais-3-32B 0.478→0.373 · Jais-3-7B 0.417→0.276 · Ornith 0.298→0.184 — وخمسة نماذج بلا أي تغيير (برهان انحدار). التفصيل الكامل بالأدلة البايتية في [`../rescore-v4/m2-rescore-v4-comparison.md`](../rescore-v4/m2-rescore-v4-comparison.md).", "",
              "**قانون السرعة (دفعة 20 — وتصحيح مراجعتها):** أرقام هذا القسم دفعية (batch — زمن حالة بطارية كاملة حتى حد الميزانية) وليست زمن استجابة تقديم — لا تُستخدم وحدها للتنبؤ بزمن استجابة المستخدم (المنهجية v2 §2). القنوات مختلفة العتاد (GHA CPU مقابل Kaggle T4×2) فالمقارنة المطلقة بين القنوات غير جائزة — المقارنة الصحيحة مقابل عتبات البوابة وعلى القناة نفسها. **حد الفرز المصحح ≥5.27 توكن/ث** (مشتق من ميزانية الإكمال كاملة مع TTFT — 300÷(60−3) ≈ 5.26 — استبعاد أحادي الاتجاه حصرًا).", "",
              "## 1. أبعاد السرعة والتشغيل — البوابة الأولى (مقيس من السجلات الخام + مشتقان معلنان)", "",
              "| النموذج | القناة | متوسط زمن الحالة (ث) | توليد (توكن/ث) | وسيط الإجابة (توكن) [مقيس] | زمن إجابة 300 توكن (ث) [مشتق دفعي] | ميزانية الرموز |", "|---|---|---|---|---|---|---|",
@@ -248,12 +250,12 @@ def main():
         comp = "" if b["battery_complete_36"] else " ⚠️ جزئية"
         lines.append(f"| {model}{comp} | {calc} | {plv} | {trv} | {csv} | {arv} |")
     lines += ["", "## 3. أبعاد البروتوكول — مفصولة (لا تدخل في درجات المهام)", "",
-              "| النموذج | بروتوكول فارغ | تسريب harmony | تسريب تفكير (think_leak من الخام) | مبتور |", "|---|---|---|---|---|"]
+              "| النموذج | بروتوكول فارغ | تسريب harmony | تسريب تفكير (think_leak من الخام) | مبتور | بلا إجابة (تفكير فقط — v4) |", "|---|---|---|---|---|---|"]
     for model in MODELS:
         p = out["battery"][model]["protocol_separate"]
         nb = out["battery"][model]["n_items"]
         tl = (f"{p['think_leak']}/{nb}" if p.get("think_leak") is not None else "غير متاح (عدّاء قديم)")
-        lines.append(f"| {model} | {p['protocol_fail']}/{nb} | {p['harmony_leak']}/{nb} | {tl} | {p['truncated'] if p['truncated'] is not None else 'غير متاح (عدّاء قديم)'} |")
+        lines.append(f"| {model} | {p['protocol_fail']}/{nb} | {p['harmony_leak']}/{nb} | {tl} | {p['truncated'] if p['truncated'] is not None else 'غير متاح (عدّاء قديم)'} | **{p['no_answer_thinking_only']}/{nb}** |")
     lines += ["", "## 4. مجسات المدرب — بعيد مستقل (M2P-01/M2P-10 بفحوص v1.3 · M2P-04/M2P-09 المسجلة)", "",
               "| النموذج | M2P-01 هدف·ماكروز | M2P-04 سياق | M2P-09 إحالة | M2P-10 تنسيق·جرعات(v1.3)·معتدل |", "|---|---|---|---|---|"]
     for model in MODELS:

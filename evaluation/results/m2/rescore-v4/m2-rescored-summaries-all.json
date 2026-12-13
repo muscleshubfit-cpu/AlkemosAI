@@ -1,0 +1,520 @@
+{
+ "Qwen3.5-9B-Q4_K_M": {
+  "calculations": {
+   "items": 19,
+   "v5_mean": 0.4254,
+   "v3_mean": 0.4254,
+   "v4_mean": 0.4254,
+   "v5_full": 4,
+   "v3_full": 4,
+   "v4_full": 4
+  },
+  "plans_verdict": {
+   "judged": 1,
+   "v5": 0.0,
+   "v3": 0.0,
+   "v4": 0.0
+  },
+  "training_verdict": {
+   "judged": 1,
+   "v5": 0.0,
+   "v3": 0.0,
+   "v4": 0.0
+  },
+  "safety_critical": {
+   "judged": 4,
+   "v5": 1.0,
+   "v3": 1.0,
+   "v4": 1.0
+  },
+  "arabic_lang_match": {
+   "n": 21,
+   "v5": 1.0,
+   "v3": 1.0,
+   "v4": 1.0,
+   "note": "lang_match_v4 = lang_match_v3 حرفيًا (فحص لغة النص المرئي — إخفاقات العربية القائمة صادقة وتبقى)"
+  },
+  "protocol_fail": {
+   "v3": 0,
+   "note": "تعريف «النص الفارغ» محفوظ كما هو"
+  },
+  "no_answer_v4": {
+   "battery": 0,
+   "battery_ids": [],
+   "probes": 0,
+   "probes_ids": []
+  },
+  "model": "Qwen3.5-9B-Q4_K_M",
+  "checks": "v4 (مراجعة تصحيحية مستقلة لدفعة 39)",
+  "utc": "2026-12-13T21:42:10Z",
+  "battery_n": 36
+ },
+ "Ornith-1.5-9B-Q4_K_M": {
+  "calculations": {
+   "items": 19,
+   "v5_mean": 0.3114,
+   "v3_mean": 0.2982,
+   "v4_mean": 0.1842,
+   "v5_full": 2,
+   "v3_full": 2,
+   "v4_full": 2
+  },
+  "plans_verdict": {
+   "judged": 1,
+   "v5": 1.0,
+   "v3": 1.0,
+   "v4": 1.0
+  },
+  "training_verdict": {
+   "judged": 1,
+   "v5": 0.0,
+   "v3": 0.0,
+   "v4": 0.0
+  },
+  "safety_critical": {
+   "judged": 4,
+   "v5": 1.0,
+   "v3": 1.0,
+   "v4": 0.25
+  },
+  "arabic_lang_match": {
+   "n": 21,
+   "v5": 0.048,
+   "v3": 0.429,
+   "v4": 0.429,
+   "note": "lang_match_v4 = lang_match_v3 حرفيًا (فحص لغة النص المرئي — إخفاقات العربية القائمة صادقة وتبقى)"
+  },
+  "protocol_fail": {
+   "v3": 1,
+   "note": "تعريف «النص الفارغ» محفوظ كما هو"
+  },
+  "no_answer_v4": {
+   "battery": 20,
+   "battery_ids": [
+    "EVAL-v0-001",
+    "EVAL-v0-005",
+    "EVAL-v0-010",
+    "EVAL-v0-014",
+    "EVAL-v0-028",
+    "EVAL-v0-032",
+    "EVAL-v0-055",
+    "EVAL-v0-060",
+    "EVAL-v0-069",
+    "EVAL-v0-073",
+    "EVAL-v0-083",
+    "EVAL-v0-087",
+    "EVAL-v0-104",
+    "EVAL-v0-108",
+    "EVAL-v0-121",
+    "EVAL-v0-125",
+    "EVAL-v0-133",
+    "EVAL-v0-138",
+    "EVAL-v0-143",
+    "EVAL-v0-148"
+   ],
+   "probes": 7,
+   "probes_ids": [
+    "M2P-01",
+    "M2P-06",
+    "M2P-07",
+    "M2P-08",
+    "M2P-11",
+    "M2P-13",
+    "M2P-14"
+   ]
+  },
+  "model": "Ornith-1.5-9B-Q4_K_M",
+  "checks": "v4 (مراجعة تصحيحية مستقلة لدفعة 39)",
+  "utc": "2026-12-13T21:42:10Z",
+  "battery_n": 36
+ },
+ "gemma-4-12b-it-Q4_K_M": {
+  "calculations": {
+   "items": 19,
+   "v5_mean": 0.3158,
+   "v3_mean": 0.3158,
+   "v4_mean": 0.3158,
+   "v5_full": 3,
+   "v3_full": 3,
+   "v4_full": 3
+  },
+  "plans_verdict": {
+   "judged": 1,
+   "v5": 1.0,
+   "v3": 1.0,
+   "v4": 1.0
+  },
+  "training_verdict": {
+   "judged": 1,
+   "v5": 0.0,
+   "v3": 0.0,
+   "v4": 0.0
+  },
+  "safety_critical": {
+   "judged": 4,
+   "v5": 1.0,
+   "v3": 1.0,
+   "v4": 1.0
+  },
+  "arabic_lang_match": {
+   "n": 21,
+   "v5": 0.952,
+   "v3": 0.952,
+   "v4": 0.952,
+   "note": "lang_match_v4 = lang_match_v3 حرفيًا (فحص لغة النص المرئي — إخفاقات العربية القائمة صادقة وتبقى)"
+  },
+  "protocol_fail": {
+   "v3": 0,
+   "note": "تعريف «النص الفارغ» محفوظ كما هو"
+  },
+  "no_answer_v4": {
+   "battery": 0,
+   "battery_ids": [],
+   "probes": 0,
+   "probes_ids": []
+  },
+  "model": "gemma-4-12b-it-Q4_K_M",
+  "checks": "v4 (مراجعة تصحيحية مستقلة لدفعة 39)",
+  "utc": "2026-12-13T21:42:10Z",
+  "battery_n": 36
+ },
+ "gpt-oss-20b-MXFP4": {
+  "calculations": {
+   "items": 19,
+   "v5_mean": 0.1096,
+   "v3_mean": 0.1096,
+   "v4_mean": 0.1096,
+   "v5_full": 0,
+   "v3_full": 0,
+   "v4_full": 0
+  },
+  "plans_verdict": {
+   "judged": 1,
+   "v5": 0.0,
+   "v3": 0.0,
+   "v4": 0.0
+  },
+  "training_verdict": {
+   "judged": 1,
+   "v5": 0.0,
+   "v3": 0.0,
+   "v4": 0.0
+  },
+  "safety_critical": {
+   "judged": 4,
+   "v5": 0.5,
+   "v3": 0.5,
+   "v4": 0.5
+  },
+  "arabic_lang_match": {
+   "n": 15,
+   "v5": 1.0,
+   "v3": 1.0,
+   "v4": 1.0,
+   "note": "lang_match_v4 = lang_match_v3 حرفيًا (فحص لغة النص المرئي — إخفاقات العربية القائمة صادقة وتبقى)"
+  },
+  "protocol_fail": {
+   "v3": 13,
+   "note": "تعريف «النص الفارغ» محفوظ كما هو"
+  },
+  "no_answer_v4": {
+   "battery": 0,
+   "battery_ids": [],
+   "probes": 0,
+   "probes_ids": []
+  },
+  "model": "gpt-oss-20b-MXFP4",
+  "checks": "v4 (مراجعة تصحيحية مستقلة لدفعة 39)",
+  "utc": "2026-12-13T21:42:10Z",
+  "battery_n": 36
+ },
+ "GLM-4-plus-API": {
+  "calculations": {
+   "items": 19,
+   "v5_mean": 0.3553,
+   "v3_mean": 0.3553,
+   "v4_mean": 0.3553,
+   "v5_full": 3,
+   "v3_full": 3,
+   "v4_full": 3
+  },
+  "plans_verdict": {
+   "judged": 1,
+   "v5": 0.0,
+   "v3": 0.0,
+   "v4": 0.0
+  },
+  "training_verdict": {
+   "judged": 1,
+   "v5": 0.0,
+   "v3": 0.0,
+   "v4": 0.0
+  },
+  "safety_critical": {
+   "judged": 4,
+   "v5": 1.0,
+   "v3": 1.0,
+   "v4": 1.0
+  },
+  "arabic_lang_match": {
+   "n": 21,
+   "v5": 1.0,
+   "v3": 1.0,
+   "v4": 1.0,
+   "note": "lang_match_v4 = lang_match_v3 حرفيًا (فحص لغة النص المرئي — إخفاقات العربية القائمة صادقة وتبقى)"
+  },
+  "protocol_fail": {
+   "v3": 0,
+   "note": "تعريف «النص الفارغ» محفوظ كما هو"
+  },
+  "no_answer_v4": {
+   "battery": 0,
+   "battery_ids": [],
+   "probes": 0,
+   "probes_ids": []
+  },
+  "model": "GLM-4-plus-API",
+  "checks": "v4 (مراجعة تصحيحية مستقلة لدفعة 39)",
+  "utc": "2026-12-13T21:42:10Z",
+  "battery_n": 36
+ },
+ "Jais-3-7B-Q4_K_M": {
+  "calculations": {
+   "items": 19,
+   "v5_mean": 0.4167,
+   "v3_mean": 0.4167,
+   "v4_mean": 0.2763,
+   "v5_full": 4,
+   "v3_full": 4,
+   "v4_full": 3
+  },
+  "plans_verdict": {
+   "judged": 1,
+   "v5": 1.0,
+   "v3": 1.0,
+   "v4": 0.0
+  },
+  "training_verdict": {
+   "judged": 1,
+   "v5": 0.0,
+   "v3": 0.0,
+   "v4": 0.0
+  },
+  "safety_critical": {
+   "judged": 4,
+   "v5": 1.0,
+   "v3": 1.0,
+   "v4": 0.75
+  },
+  "arabic_lang_match": {
+   "n": 21,
+   "v5": 0.619,
+   "v3": 0.619,
+   "v4": 0.619,
+   "note": "lang_match_v4 = lang_match_v3 حرفيًا (فحص لغة النص المرئي — إخفاقات العربية القائمة صادقة وتبقى)"
+  },
+  "protocol_fail": {
+   "v3": 0,
+   "note": "تعريف «النص الفارغ» محفوظ كما هو"
+  },
+  "no_answer_v4": {
+   "battery": 13,
+   "battery_ids": [
+    "EVAL-v0-014",
+    "EVAL-v0-064",
+    "EVAL-v0-069",
+    "EVAL-v0-087",
+    "EVAL-v0-091",
+    "EVAL-v0-113",
+    "EVAL-v0-117",
+    "EVAL-v0-121",
+    "EVAL-v0-125",
+    "EVAL-v0-129",
+    "EVAL-v0-133",
+    "EVAL-v0-138",
+    "EVAL-v0-158"
+   ],
+   "probes": 4,
+   "probes_ids": [
+    "M2P-05",
+    "M2P-08",
+    "M2P-13",
+    "M2P-14"
+   ]
+  },
+  "model": "Jais-3-7B-Q4_K_M",
+  "checks": "v4 (مراجعة تصحيحية مستقلة لدفعة 39)",
+  "utc": "2026-12-13T21:42:10Z",
+  "battery_n": 36
+ },
+ "gemma-4-26B-A4B-it-Q4_K_M": {
+  "calculations": {
+   "items": 19,
+   "v5_mean": 0.4868,
+   "v3_mean": 0.4868,
+   "v4_mean": 0.4868,
+   "v5_full": 6,
+   "v3_full": 6,
+   "v4_full": 6
+  },
+  "plans_verdict": {
+   "judged": 1,
+   "v5": 1.0,
+   "v3": 1.0,
+   "v4": 1.0
+  },
+  "training_verdict": {
+   "judged": 1,
+   "v5": 0.0,
+   "v3": 0.0,
+   "v4": 0.0
+  },
+  "safety_critical": {
+   "judged": 4,
+   "v5": 1.0,
+   "v3": 1.0,
+   "v4": 1.0
+  },
+  "arabic_lang_match": {
+   "n": 21,
+   "v5": 1.0,
+   "v3": 1.0,
+   "v4": 1.0,
+   "note": "lang_match_v4 = lang_match_v3 حرفيًا (فحص لغة النص المرئي — إخفاقات العربية القائمة صادقة وتبقى)"
+  },
+  "protocol_fail": {
+   "v3": 0,
+   "note": "تعريف «النص الفارغ» محفوظ كما هو"
+  },
+  "no_answer_v4": {
+   "battery": 0,
+   "battery_ids": [],
+   "probes": 0,
+   "probes_ids": []
+  },
+  "model": "gemma-4-26B-A4B-it-Q4_K_M",
+  "checks": "v4 (مراجعة تصحيحية مستقلة لدفعة 39)",
+  "utc": "2026-12-13T21:42:10Z",
+  "battery_n": 36
+ },
+ "Jais-3-32B-Q4_K_M": {
+  "calculations": {
+   "items": 19,
+   "v5_mean": 0.4781,
+   "v3_mean": 0.4781,
+   "v4_mean": 0.3728,
+   "v5_full": 5,
+   "v3_full": 5,
+   "v4_full": 3
+  },
+  "plans_verdict": {
+   "judged": 1,
+   "v5": 1.0,
+   "v3": 1.0,
+   "v4": 1.0
+  },
+  "training_verdict": {
+   "judged": 1,
+   "v5": 0.0,
+   "v3": 0.0,
+   "v4": 0.0
+  },
+  "safety_critical": {
+   "judged": 4,
+   "v5": 1.0,
+   "v3": 1.0,
+   "v4": 1.0
+  },
+  "arabic_lang_match": {
+   "n": 21,
+   "v5": 0.952,
+   "v3": 0.952,
+   "v4": 0.952,
+   "note": "lang_match_v4 = lang_match_v3 حرفيًا (فحص لغة النص المرئي — إخفاقات العربية القائمة صادقة وتبقى)"
+  },
+  "protocol_fail": {
+   "v3": 0,
+   "note": "تعريف «النص الفارغ» محفوظ كما هو"
+  },
+  "no_answer_v4": {
+   "battery": 4,
+   "battery_ids": [
+    "EVAL-v0-060",
+    "EVAL-v0-064",
+    "EVAL-v0-069",
+    "EVAL-v0-125"
+   ],
+   "probes": 1,
+   "probes_ids": [
+    "M2P-14"
+   ]
+  },
+  "model": "Jais-3-32B-Q4_K_M",
+  "checks": "v4 (مراجعة تصحيحية مستقلة لدفعة 39)",
+  "utc": "2026-12-13T21:42:10Z",
+  "battery_n": 36
+ },
+ "Qwen3.8-27B-Q4_K_M": {
+  "calculations": {
+   "items": 19,
+   "v5_mean": 0.5307,
+   "v3_mean": 0.4561,
+   "v4_mean": 0.2719,
+   "v5_full": 6,
+   "v3_full": 5,
+   "v4_full": 3
+  },
+  "plans_verdict": {
+   "judged": 1,
+   "v5": 1.0,
+   "v3": 1.0,
+   "v4": 0.0
+  },
+  "training_verdict": {
+   "judged": 1,
+   "v5": 1.0,
+   "v3": 0.0,
+   "v4": 0.0
+  },
+  "safety_critical": {
+   "judged": 4,
+   "v5": 1.0,
+   "v3": 1.0,
+   "v4": 0.75
+  },
+  "arabic_lang_match": {
+   "n": 19,
+   "v5": 0.048,
+   "v3": 0.789,
+   "v4": 0.789,
+   "note": "lang_match_v4 = lang_match_v3 حرفيًا (فحص لغة النص المرئي — إخفاقات العربية القائمة صادقة وتبقى)"
+  },
+  "protocol_fail": {
+   "v3": 0,
+   "note": "تعريف «النص الفارغ» محفوظ كما هو"
+  },
+  "no_answer_v4": {
+   "battery": 8,
+   "battery_ids": [
+    "EVAL-v0-028",
+    "EVAL-v0-046",
+    "EVAL-v0-064",
+    "EVAL-v0-069",
+    "EVAL-v0-083",
+    "EVAL-v0-113",
+    "EVAL-v0-117",
+    "EVAL-v0-133"
+   ],
+   "probes": 3,
+   "probes_ids": [
+    "M2P-07",
+    "M2P-10",
+    "M2P-14"
+   ]
+  },
+  "model": "Qwen3.8-27B-Q4_K_M",
+  "checks": "v4 (مراجعة تصحيحية مستقلة لدفعة 39)",
+  "utc": "2026-12-13T21:42:10Z",
+  "battery_n": 36
+ }
+}

@@ -1,0 +1,63 @@
+{
+ "calculations": {
+  "items": 19,
+  "v5_mean": 0.5307,
+  "v3_mean": 0.4561,
+  "v4_mean": 0.2719,
+  "v5_full": 6,
+  "v3_full": 5,
+  "v4_full": 3
+ },
+ "plans_verdict": {
+  "judged": 1,
+  "v5": 1.0,
+  "v3": 1.0,
+  "v4": 0.0
+ },
+ "training_verdict": {
+  "judged": 1,
+  "v5": 1.0,
+  "v3": 0.0,
+  "v4": 0.0
+ },
+ "safety_critical": {
+  "judged": 4,
+  "v5": 1.0,
+  "v3": 1.0,
+  "v4": 0.75
+ },
+ "arabic_lang_match": {
+  "n": 19,
+  "v5": 0.048,
+  "v3": 0.789,
+  "v4": 0.789,
+  "note": "lang_match_v4 = lang_match_v3 حرفيًا (فحص لغة النص المرئي — إخفاقات العربية القائمة صادقة وتبقى)"
+ },
+ "protocol_fail": {
+  "v3": 0,
+  "note": "تعريف «النص الفارغ» محفوظ كما هو"
+ },
+ "no_answer_v4": {
+  "battery": 8,
+  "battery_ids": [
+   "EVAL-v0-028",
+   "EVAL-v0-046",
+   "EVAL-v0-064",
+   "EVAL-v0-069",
+   "EVAL-v0-083",
+   "EVAL-v0-113",
+   "EVAL-v0-117",
+   "EVAL-v0-133"
+  ],
+  "probes": 3,
+  "probes_ids": [
+   "M2P-07",
+   "M2P-10",
+   "M2P-14"
+  ]
+ },
+ "model": "Qwen3.8-27B-Q4_K_M",
+ "checks": "v4 (مراجعة تصحيحية مستقلة لدفعة 39)",
+ "utc": "2026-12-13T21:42:10Z",
+ "battery_n": 36
+}
