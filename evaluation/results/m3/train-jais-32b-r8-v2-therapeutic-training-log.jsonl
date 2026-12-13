@@ -1,0 +1,56 @@
+{"opt_step": 1, "loss": 2.165109395980835, "lr": 5e-06, "tokens_seen": 1675, "elapsed_min": 0.8}
+{"opt_step": 5, "loss": 2.0664017349481583, "lr": 2.5e-05, "tokens_seen": 7645, "elapsed_min": 3.7}
+{"opt_step": 10, "loss": 1.7617357820272446, "lr": 5e-05, "tokens_seen": 14424, "elapsed_min": 7.1}
+{"opt_step": 15, "loss": 1.4377397298812866, "lr": 7.500000000000001e-05, "tokens_seen": 21050, "elapsed_min": 10.5}
+{"opt_step": 20, "loss": 1.60142083466053, "lr": 0.0001, "tokens_seen": 28347, "elapsed_min": 14.1}
+{"opt_step": 25, "loss": 1.479094386100769, "lr": 9.988343845952697e-05, "tokens_seen": 35933, "elapsed_min": 17.8}
+{"opt_step": 30, "loss": 0.6230105869472027, "lr": 9.953429730181653e-05, "tokens_seen": 42659, "elapsed_min": 21.3}
+{"opt_step": 35, "loss": 0.7496418133378029, "lr": 9.895420438411616e-05, "tokens_seen": 49474, "elapsed_min": 24.8}
+{"opt_step": 40, "loss": 0.6467079892754555, "lr": 9.814586436738998e-05, "tokens_seen": 56092, "elapsed_min": 28.2}
+{"opt_step": 45, "loss": 0.7063185330480337, "lr": 9.711304610594104e-05, "tokens_seen": 62755, "elapsed_min": 31.5}
+{"opt_step": 50, "loss": 0.4326612278819084, "lr": 9.586056507527266e-05, "tokens_seen": 70200, "elapsed_min": 35.2}
+{"opt_step": 50, "checkpoint": "ckpt-a", "checkpoint_step": 50, "checkpoint_bytes": 415444304}
+{"opt_step": 55, "loss": 0.3318882482126355, "lr": 9.439426092011875e-05, "tokens_seen": 77495, "elapsed_min": 38.8}
+{"opt_step": 60, "loss": 0.7905888259410858, "lr": 9.272097022732443e-05, "tokens_seen": 84938, "elapsed_min": 42.5}
+{"opt_step": 65, "loss": 0.4413162712007761, "lr": 9.08484946505221e-05, "tokens_seen": 91640, "elapsed_min": 45.9}
+{"opt_step": 70, "loss": 0.3863236904144287, "lr": 8.8785564535221e-05, "tokens_seen": 98417, "elapsed_min": 49.3}
+{"opt_step": 75, "loss": 0.7012668456882238, "lr": 8.654179821390621e-05, "tokens_seen": 106258, "elapsed_min": 52.9}
+{"opt_step": 80, "loss": 0.2225370965898037, "lr": 8.412765716093272e-05, "tokens_seen": 112567, "elapsed_min": 56.2}
+{"opt_step": 85, "loss": 0.24125711107626557, "lr": 8.155439721630264e-05, "tokens_seen": 119750, "elapsed_min": 59.7}
+{"opt_step": 90, "loss": 0.370374109596014, "lr": 7.883401610574336e-05, "tokens_seen": 126225, "elapsed_min": 63.1}
+{"opt_step": 95, "loss": 0.47191216540522873, "lr": 7.597919750177168e-05, "tokens_seen": 133655, "elapsed_min": 66.7}
+{"opt_step": 100, "loss": 0.29481698339805007, "lr": 7.300325188655761e-05, "tokens_seen": 140324, "elapsed_min": 70.0}
+{"opt_step": 100, "checkpoint": "ckpt-b", "checkpoint_step": 100, "checkpoint_bytes": 415442128}
+{"opt_step": 105, "loss": 0.159212687285617, "lr": 6.992005449231208e-05, "tokens_seen": 147490, "elapsed_min": 73.6}
+{"opt_step": 110, "loss": 0.24500445439480245, "lr": 6.674398060854931e-05, "tokens_seen": 154537, "elapsed_min": 77.1}
+{"opt_step": 115, "loss": 0.16375469509512186, "lr": 6.348983855785121e-05, "tokens_seen": 161834, "elapsed_min": 80.7}
+{"opt_step": 120, "loss": 0.6079155653715134, "lr": 6.01728006526317e-05, "tokens_seen": 169073, "elapsed_min": 84.2}
+{"opt_step": 125, "loss": 0.5060619446448982, "lr": 5.680833245481234e-05, "tokens_seen": 176306, "elapsed_min": 87.8}
+{"opt_step": 130, "loss": 0.44847847809433006, "lr": 5.341212066823355e-05, "tokens_seen": 183074, "elapsed_min": 91.1}
+{"opt_step": 135, "loss": 0.4227872062474489, "lr": 5e-05, "tokens_seen": 189758, "elapsed_min": 94.4}
+{"opt_step": 140, "loss": 0.40790132246911526, "lr": 4.658787933176646e-05, "tokens_seen": 197214, "elapsed_min": 98.1}
+{"opt_step": 145, "loss": 0.5038809452671558, "lr": 4.319166754518768e-05, "tokens_seen": 204271, "elapsed_min": 101.6}
+{"opt_step": 150, "loss": 0.22553114173933864, "lr": 3.982719934736832e-05, "tokens_seen": 211519, "elapsed_min": 105.1}
+{"opt_step": 150, "checkpoint": "ckpt-a", "checkpoint_step": 150, "checkpoint_bytes": 415439942}
+{"opt_step": 155, "loss": 0.16120493602647912, "lr": 3.651016144214878e-05, "tokens_seen": 218876, "elapsed_min": 108.7}
+{"opt_step": 160, "loss": 0.43596691981656477, "lr": 3.325601939145069e-05, "tokens_seen": 226533, "elapsed_min": 112.4}
+{"opt_step": 165, "loss": 0.4186659990809858, "lr": 3.007994550768793e-05, "tokens_seen": 233335, "elapsed_min": 115.8}
+{"opt_step": 170, "loss": 0.6788015058264136, "lr": 2.6996748113442394e-05, "tokens_seen": 240879, "elapsed_min": 119.4}
+{"opt_step": 175, "loss": 0.23667350178584456, "lr": 2.4020802498228335e-05, "tokens_seen": 247843, "elapsed_min": 122.9}
+{"opt_step": 180, "loss": 0.40973504446446896, "lr": 2.1165983894256647e-05, "tokens_seen": 255785, "elapsed_min": 126.6}
+{"opt_step": 185, "loss": 0.6679870298830792, "lr": 1.8445602783697374e-05, "tokens_seen": 262388, "elapsed_min": 130.0}
+{"opt_step": 190, "loss": 0.3356474832689855, "lr": 1.5872342839067306e-05, "tokens_seen": 269284, "elapsed_min": 133.4}
+{"opt_step": 195, "loss": 0.4393965817289427, "lr": 1.3458201786093794e-05, "tokens_seen": 276586, "elapsed_min": 137.0}
+{"opt_step": 200, "loss": 0.7434065963025205, "lr": 1.1214435464779006e-05, "tokens_seen": 283908, "elapsed_min": 140.5}
+{"opt_step": 200, "checkpoint": "ckpt-b", "checkpoint_step": 200, "checkpoint_bytes": 415437770}
+{"opt_step": 205, "loss": 0.29807791305938736, "lr": 9.151505349477902e-06, "tokens_seen": 290961, "elapsed_min": 144.1}
+{"opt_step": 210, "loss": 0.1347915070509771, "lr": 7.2790297726755716e-06, "tokens_seen": 297664, "elapsed_min": 147.4}
+{"opt_step": 215, "loss": 0.21844669478014112, "lr": 5.605739079881239e-06, "tokens_seen": 304172, "elapsed_min": 150.8}
+{"opt_step": 220, "loss": 0.2262737496639602, "lr": 4.139434924727359e-06, "tokens_seen": 311045, "elapsed_min": 154.2}
+{"opt_step": 225, "loss": 0.17526808741968125, "lr": 2.88695389405898e-06, "tokens_seen": 318267, "elapsed_min": 157.8}
+{"opt_step": 230, "loss": 0.08653702698939014, "lr": 1.8541356326100433e-06, "tokens_seen": 325475, "elapsed_min": 161.4}
+{"opt_step": 235, "loss": 0.16337791245314293, "lr": 1.0457956158838544e-06, "tokens_seen": 332466, "elapsed_min": 164.8}
+{"opt_step": 240, "loss": 0.5178946424275637, "lr": 4.6570269818346224e-07, "tokens_seen": 339488, "elapsed_min": 168.2}
+{"opt_step": 245, "loss": 0.1785707586677745, "lr": 1.1656154047303691e-07, "tokens_seen": 345782, "elapsed_min": 171.5}
+{"opt_step": 250, "loss": 0.39234697073698044, "lr": 0.0, "tokens_seen": 353175, "elapsed_min": 175.1}
+{"opt_step": 250, "checkpoint": "ckpt-a", "checkpoint_step": 250, "checkpoint_bytes": 415435595}

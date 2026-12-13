@@ -16,7 +16,7 @@
  "failure_message": null,
  "quota_before": {
   "gpu": {
-   "used_hrs": 11.99,
+   "used_hrs": 9.46,
    "reserved_hrs": 0.0,
    "total_hrs": 30.0
   },
@@ -25,11 +25,11 @@
    "reserved_hrs": 0.0,
    "total_hrs": 20.0
   },
-  "refresh": "2026-12-12 00:00:00"
+  "refresh": "2026-12-19 00:00:00"
  },
  "quota_after": {
   "gpu": {
-   "used_hrs": 11.99,
+   "used_hrs": 9.47,
    "reserved_hrs": 0.0,
    "total_hrs": 30.0
   },
@@ -38,8 +38,8 @@
    "reserved_hrs": 0.0,
    "total_hrs": 20.0
   },
-  "refresh": "2026-12-12 00:00:00"
+  "refresh": "2026-12-19 00:00:00"
  },
  "collect_only": true,
- "utc": "2026-12-07T05:25:39Z"
+ "utc": "2026-12-13T00:37:38Z"
 }

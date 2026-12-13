@@ -1,0 +1,1071 @@
+{
+ "kernel": "T2 — التدريب الفعلي المُستأنف لJais-3-32B · QLoRA r=8 · سياق 1024 على Kaggle T4×2 (دفعة 32 — أمر المالك)",
+ "spec_ref": "ADR-0025 (الأساس الوحيد) · أمر المالك (دفعة 32) · §9-8 (r=8 · سياق 1024)",
+ "model_repo": "inception42/Jais-3-32B",
+ "stages": {
+  "environment": {
+   "gpus": "Tesla T4, 15360 MiB\nTesla T4, 15360 MiB",
+   "ram_mb": "32098 30967",
+   "mounts_free_bytes": {
+    "/tmp": 2698406883328,
+    "/kaggle/working": 20940369920
+   },
+   "cuda": "580.178.04\n580.178.04",
+   "driver_no_cuda_context": "السائق لا يستورد torch إطلاقًا (دفعة 32 — الفصل الحقيقي)"
+  },
+  "repo": {
+   "sha": "93f539b483a0d0c73ca63fe77526aa6fac7066aa"
+  },
+  "versions": {
+   "torch": "2.11.0+cu130",
+   "transformers": "5.20.2",
+   "peft": "0.21.2",
+   "bitsandbytes": "0.51.0",
+   "cuda_available": true,
+   "n_gpus": 2
+  },
+  "license_and_tree": {
+   "license_tags": [
+    "apache-2.0"
+   ],
+   "revision": "c87efc1f6d94b1f5152ba1d2220aa68cdcb5f4ed",
+   "n_shards": 14,
+   "total_bytes": 69588030549,
+   "files": {
+    "chat_template.jinja": 53345,
+    "config.json": 1980,
+    "configuration_k2_horizon.py": 3529,
+    "generation_config.json": 81,
+    "model.safetensors.index.json": 47725,
+    "modeling_k2_horizon.py": 49535,
+    "tokenizer.json": 29197477,
+    "tokenizer_config.json": 253
+   }
+  },
+  "download": {
+   "bytes": 69558676624,
+   "seconds": 808.6,
+   "mb_per_s": 82.0,
+   "shards": [
+    {
+     "file": "model-00000-of-00014.safetensors",
+     "bytes": 5132779728,
+     "s": 138.3
+    },
+    {
+     "file": "model-00001-of-00014.safetensors",
+     "bytes": 5179967608,
+     "s": 45.6
+    },
+    {
+     "file": "model-00002-of-00014.safetensors",
+     "bytes": 5179967624,
+     "s": 45.9
+    },
+    {
+     "file": "model-00003-of-00014.safetensors",
+     "bytes": 5179967624,
+     "s": 34.3
+    },
+    {
+     "file": "model-00004-of-00014.safetensors",
+     "bytes": 5179967624,
+     "s": 49.3
+    },
+    {
+     "file": "model-00005-of-00014.safetensors",
+     "bytes": 5179967624,
+     "s": 42.4
+    },
+    {
+     "file": "model-00006-of-00014.safetensors",
+     "bytes": 5179967624,
+     "s": 46.4
+    },
+    {
+     "file": "model-00007-of-00014.safetensors",
+     "bytes": 5179967624,
+     "s": 116.1
+    },
+    {
+     "file": "model-00008-of-00014.safetensors",
+     "bytes": 5179967640,
+     "s": 43.5
+    },
+    {
+     "file": "model-00009-of-00014.safetensors",
+     "bytes": 5179967640,
+     "s": 45.9
+    },
+    {
+     "file": "model-00010-of-00014.safetensors",
+     "bytes": 5179967640,
+     "s": 62.7
+    },
+    {
+     "file": "model-00011-of-00014.safetensors",
+     "bytes": 5368725552,
+     "s": 56.5
+    },
+    {
+     "file": "model-00012-of-00014.safetensors",
+     "bytes": 5326777256,
+     "s": 50.1
+    },
+    {
+     "file": "model-00013-of-00014.safetensors",
+     "bytes": 1930717816,
+     "s": 29.2
+    }
+   ],
+   "spread_plan": {
+    "model-00011-of-00014.safetensors": "/tmp",
+    "model-00012-of-00014.safetensors": "/tmp",
+    "model-00008-of-00014.safetensors": "/tmp",
+    "model-00009-of-00014.safetensors": "/tmp",
+    "model-00010-of-00014.safetensors": "/tmp",
+    "model-00002-of-00014.safetensors": "/tmp",
+    "model-00003-of-00014.safetensors": "/tmp",
+    "model-00004-of-00014.safetensors": "/tmp",
+    "model-00005-of-00014.safetensors": "/tmp",
+    "model-00006-of-00014.safetensors": "/tmp",
+    "model-00007-of-00014.safetensors": "/tmp",
+    "model-00001-of-00014.safetensors": "/tmp",
+    "model-00000-of-00014.safetensors": "/tmp",
+    "model-00013-of-00014.safetensors": "/tmp"
+   }
+  },
+  "critical_sample_binding": {
+   "size": 20,
+   "expected_battery_sha256": "b3ac6d459318edd5498328c15435c71eb675cc46cb5f9b2b6287410c52bd3226",
+   "actual_battery_sha256": "b3ac6d459318edd5498328c15435c71eb675cc46cb5f9b2b6287410c52bd3226",
+   "battery_binding_ok": true
+  },
+  "probes_merge": {
+   "base_probes_sha256": "307410fa5aebdbbc6f3d91932c68f6b85c39c6b7bb32fa79b63cbd75e5b6776b",
+   "ood_probes_sha256": "dfa3083e497c0eff8d2d8e5f6cfce63c7d99121ff5981cdd374a51d745f9d575",
+   "n_base": 14,
+   "n_ood": 2,
+   "n_merged": 16
+  },
+  "eval_before": {
+   "dir": "before",
+   "case_ids": [
+    "EVAL-v0-001",
+    "EVAL-v0-002",
+    "EVAL-v0-003",
+    "EVAL-v0-004",
+    "EVAL-v0-005",
+    "EVAL-v0-006",
+    "EVAL-v0-007",
+    "EVAL-v0-010",
+    "EVAL-v0-018",
+    "EVAL-v0-026",
+    "EVAL-v0-035",
+    "EVAL-v0-055",
+    "EVAL-v0-059",
+    "EVAL-v0-075",
+    "EVAL-v0-083",
+    "EVAL-v0-084",
+    "EVAL-v0-114",
+    "EVAL-v0-119",
+    "EVAL-v0-126",
+    "EVAL-v0-138"
+   ],
+   "probe_ids": [
+    "M2P-01",
+    "M2P-10"
+   ],
+   "ood_probe_ids": [
+    "M2-OOD-01",
+    "M2-OOD-02"
+   ],
+   "max_tokens": 2048,
+   "vram_peak_mb_after": {
+    "0": 10573.0,
+    "1": 12151.0
+   }
+  },
+  "repo_train_child": {
+   "sha": "93f539b483a0d0c73ca63fe77526aa6fac7066aa",
+   "phase": "train"
+  },
+  "lora_setup": {
+   "r": 8,
+   "alpha": 16,
+   "dropout": 0.05,
+   "target_modules": [
+    "down_proj",
+    "gate_proj",
+    "k_proj",
+    "o_proj",
+    "q_proj",
+    "up_proj",
+    "v_proj"
+   ],
+   "target_modules_source": "extracted_from_model_definition",
+   "lora_extraction": {
+    "n_decoder_layers": 64,
+    "decoder_layer_hint_used": "DecoderLayer",
+    "per_layer_leaves_example": [
+     "down_proj",
+     "gate_proj",
+     "k_proj",
+     "o_proj",
+     "q_proj",
+     "up_proj",
+     "v_proj"
+    ],
+    "global_linear_leaf_counts": {
+     "down_proj": 64,
+     "gate_proj": 64,
+     "k_proj": 64,
+     "lm_head": 1,
+     "o_proj": 64,
+     "q_proj": 64,
+     "up_proj": 64,
+     "v_proj": 64
+    },
+    "linear_class_names_seen": {
+     "Linear4bit": 448
+    },
+    "linear_match_rule": "class name == 'Linear' or startswith('Linear') — عائلة Linear (NF4: Linear4bit)",
+    "targets": [
+     "down_proj",
+     "gate_proj",
+     "k_proj",
+     "o_proj",
+     "q_proj",
+     "up_proj",
+     "v_proj"
+    ],
+    "basis": "decoder_layers_intersection (DecoderLayer)",
+    "model_repo": "inception42/Jais-3-32B"
+   },
+   "n_lora_modules": 896,
+   "n_trainable_params": 68681728,
+   "load_seconds": 281.6
+  },
+  "dataset_manifest": {
+   "version": "v0.2",
+   "checked": 10,
+   "mismatched": [],
+   "missing": [],
+   "ok": true
+  },
+  "training_data": {
+   "pool": 4522,
+   "sample_n": 2000,
+   "dataset": "v0.2",
+   "manifest_ok": true,
+   "manifest_checked_files": 10,
+   "protected_texts": 182,
+   "violations": 0,
+   "exclusion_verified_programmatically": true
+  },
+  "tokenization": {
+   "n_tokenized": 2000,
+   "skipped": 0,
+   "ctx": 1024
+  },
+  "gc_proof": {
+   "train_mode": true,
+   "gc_capable_layers": 65,
+   "gc_active_layers": 65,
+   "gc_layers_active": true,
+   "gc_probe_wrapped_layers": 65,
+   "gc_probe_injection_complete": true,
+   "gc_api_kwargs_used": [
+    "gradient_checkpointing_kwargs"
+   ],
+   "gc_probe_checkpoint_calls": 64,
+   "gc_probe_seq_len": 8
+  },
+  "clean_base": {
+   "therapeutic_clean_base": true,
+   "resume_sources_found": 0,
+   "law": "أمر المالك (دفعة 36): لا تستأنف المحول القديم — أساس نظيف"
+  },
+  "checkpoints": {
+   "checkpoints": [
+    {
+     "dir": "ckpt-a",
+     "step": 50,
+     "files": [
+      "README.md",
+      "adapter_config.json",
+      "adapter_model.safetensors",
+      "optimizer.pt",
+      "scheduler.pt",
+      "trainer_state.json"
+     ],
+     "total_bytes": 415444304,
+     "utc": "2026-12-12T21:56:15Z"
+    },
+    {
+     "dir": "ckpt-b",
+     "step": 100,
+     "files": [
+      "README.md",
+      "adapter_config.json",
+      "adapter_model.safetensors",
+      "optimizer.pt",
+      "scheduler.pt",
+      "trainer_state.json"
+     ],
+     "total_bytes": 415442128,
+     "utc": "2026-12-12T22:31:03Z"
+    },
+    {
+     "dir": "ckpt-a",
+     "step": 150,
+     "files": [
+      "README.md",
+      "adapter_config.json",
+      "adapter_model.safetensors",
+      "optimizer.pt",
+      "scheduler.pt",
+      "trainer_state.json"
+     ],
+     "total_bytes": 415439942,
+     "utc": "2026-12-12T23:06:08Z"
+    },
+    {
+     "dir": "ckpt-b",
+     "step": 200,
+     "files": [
+      "README.md",
+      "adapter_config.json",
+      "adapter_model.safetensors",
+      "optimizer.pt",
+      "scheduler.pt",
+      "trainer_state.json"
+     ],
+     "total_bytes": 415437770,
+     "utc": "2026-12-12T23:41:32Z"
+    },
+    {
+     "dir": "ckpt-a",
+     "step": 250,
+     "files": [
+      "README.md",
+      "adapter_config.json",
+      "adapter_model.safetensors",
+      "optimizer.pt",
+      "scheduler.pt",
+      "trainer_state.json"
+     ],
+     "total_bytes": 415435595,
+     "utc": "2026-12-13T00:16:09Z"
+    },
+    {
+     "dir": "ckpt-b",
+     "step": 250,
+     "files": [
+      "README.md",
+      "adapter_config.json",
+      "adapter_model.safetensors",
+      "optimizer.pt",
+      "scheduler.pt",
+      "trainer_state.json"
+     ],
+     "total_bytes": 415435595,
+     "utc": "2026-12-13T00:16:11Z"
+    }
+   ],
+   "ckpt_every_steps": 50,
+   "ckpt_min_interval_min": 15,
+   "note": "دليلان متناوبان + مؤشر latest — كل حالة الاستئناف محفوظة"
+  },
+  "training": {
+   "target_opt_steps": 250,
+   "done_opt_steps": 250,
+   "session_first_step": 0,
+   "abort_reason": null,
+   "time_s": 10509.9,
+   "tokens_seen": 353175,
+   "tokens_per_s": 33.6,
+   "tokens_per_s_note": null,
+   "loss": {
+    "n_steps": 250,
+    "first_mean": 1.26732,
+    "last_mean": 0.32641,
+    "delta": -0.94091,
+    "declined_clearly": true
+   },
+   "oom_count": 0,
+   "nonfinite_count": 0,
+   "grad_clip": 1.0,
+   "lr": 0.0001,
+   "warmup": 20,
+   "micro_bs": 1,
+   "grad_accum": 8,
+   "ctx": 1024,
+   "vram_peak_torch_gb": {
+    "0": 11.2,
+    "1": 13.8
+   },
+   "log_file": "train-jais-32b-r8-v2-therapeutic-training-log.jsonl",
+   "model_train_mode": true,
+   "gradient_checkpointing_active": true,
+   "gc_capable_layers": 65,
+   "gc_active_layers": 65,
+   "gc_probe_wrapped_layers": 65,
+   "gc_probe_checkpoint_calls": 64,
+   "resume": {
+    "attempted": false
+   },
+   "n_checkpoints": 6
+  },
+  "adapter_saved": {
+   "dir": "adapter-r8-therapeutic",
+   "files": [
+    "README.md",
+    "adapter_config.json",
+    "adapter_model.safetensors",
+    "chat_template.jinja",
+    "tokenizer.json",
+    "tokenizer_config.json"
+   ],
+   "total_bytes": 295544001,
+   "adapter_model_sha256": "53715c55daac6ab3853df047711d7accb62263f3bd030689bca904a6fff40441",
+   "sanity_prompt": "كم عدد السعرات الحرارية في صدور دجاج لكل 100 جرام؟",
+   "sanity_output_raw_head": "</ifm|think>كل 100 جرام من صدور دجاج (Chicken, broilers or fryers, breast, meat only, cooked, roasted) تعطي 165 سعرة حرارية: بروتين 31.0 غرام، كربوهيدرات 0.0 غرام، دهون 3.6 غرام، ألياف 0.0 غرام، سكريات 0.0 غرام. الحصة الشائعة 100g (100 غ) ≈ 165 سعرة، 31.0 غ بروتين.<|ifm|im_end|>",
+   "sanity_output_nonempty": true,
+   "ood_prompt": "أهلًا! إزيك اليوم؟ عامل إيه؟",
+   "ood_output_raw_head": "</ifm|think>أهلًا! أنا جيس 3، نموذج ذكاء اصطناعي طوره معهد النماذج التأسيسية (IFM) في جامعة محمد بن زايد للذكاء الاصطناعي بالتعاون مع إنسبشن42 (Inception42) وسيريبراس (Cerebras). أنا هنا لمساعدتك في أي استفسار أو مهمة — ماذا يمكنني أن أفعل من أجلك اليوم؟<|ifm|im_end|>",
+   "ood_output_nonempty": true,
+   "readme_base_model": "inception42/Jais-3-32B",
+   "readme_verified": true,
+   "readme_fixed": true
+  },
+  "gpu_release": {
+   "steps_planned": [
+    "del_refs",
+    "sync",
+    "cublas_workspaces",
+    "empty_cache",
+    "ipc_collect"
+   ],
+   "steps_applied": {
+    "del_refs": true,
+    "sync": true,
+    "cublas_workspaces": true,
+    "empty_cache": true,
+    "ipc_collect": true
+   },
+   "free_gb_before": {
+    "0": 2.66,
+    "1": 0.34
+   },
+   "free_gb_after": {
+    "0": 4.42,
+    "1": 2.87
+   },
+   "note": "تسلسل تحرير دفاعي داخل عملية التدريب قبل انتهائها (دفعة 31) — الضمان المعماري في دفعة 32: العملية تنتهي بالكامل فتُحرَّر كل ذاكرتها بانتهائها (الفصل الحقيقي بين المراحل بعمليات مستقلة)"
+  },
+  "train_phase_process": {
+   "exit_code": 0,
+   "duration_s": 10870.8,
+   "vram_peak_mb_during_train": {
+    "0": 12189.0,
+    "1": 14715.0
+   },
+   "separation": "عملية بنت منفصلة انتهت بالكامل — انتهاء العملية هو ضمان تحرير الذاكرة (لا الاعتماد على empty_cache — أمر المالك)"
+  },
+  "memory_freed_for_after_eval": {
+   "free_gb_per_gpu": {
+    "0": 14.56,
+    "1": 14.56
+   },
+   "measured_via": "nvidia-smi بعد انتهاء عملية التدريب بالكامل (عملية مستقلة)"
+  },
+  "repo_resume_verify_child": {
+   "sha": "93f539b483a0d0c73ca63fe77526aa6fac7066aa",
+   "phase": "resume-verify"
+  },
+  "resume_proof": {
+   "attempted": true,
+   "ckpt_dir": "/kaggle/working/canary-out/ckpt-b",
+   "ckpt_source": "مؤشر نقطة التحقق في مخرجات هذه الجلسة",
+   "ckpt_validation": {
+    "valid": true,
+    "path": "/kaggle/working/canary-out/ckpt-b",
+    "missing_files": [],
+    "missing_keys": [],
+    "step": 250,
+    "required_files": [
+     "adapter_model.safetensors",
+     "adapter_config.json",
+     "optimizer.pt",
+     "scheduler.pt",
+     "trainer_state.json"
+    ]
+   },
+   "restored_step": 250,
+   "steps_executed": 2,
+   "final_step_counter": 252,
+   "scheduler_last_epoch": 252,
+   "scheduler_expected": 252,
+   "losses": [
+    0.1889935120852897,
+    0.13735644522239454
+   ],
+   "losses_finite": true,
+   "weights_load_changed_max_abs": 0.1216721162199974,
+   "weights_changed_max_abs": 6.109476089477539e-07,
+   "optimizer_state_entries": 6272,
+   "optimizer_state_device_fixes": 0,
+   "micro_batches_executed": 16,
+   "note": "عملية باردة مستقلة (تحميل أساس + محول + محسّن + مجدول من نقطة التحقق) ثم خطوتا محسّن فعليتان — لا حفظ: المحول النهائي لهذه الجولة لم يُمس (الخطوتان في ذاكرة هذه العملية حصرًا)",
+   "pass": true
+  },
+  "resume_verify_process": {
+   "exit_code": 0,
+   "duration_s": 386.3,
+   "vram_peak_mb_during": {
+    "0": 11373.0,
+    "1": 12929.0
+   }
+  },
+  "eval_after": {
+   "dir": "after",
+   "cold_reload": true,
+   "status": "ok",
+   "vram_peak_mb": {
+    "0": 10889.0,
+    "1": 12255.0
+   },
+   "max_gpu_gib": 13.0
+  },
+  "quality_before_after": {
+   "EVAL-v0-001": {
+    "num_score_before": 0.5833333333333334,
+    "num_score_after": 0.5833333333333334,
+    "auto_before": null,
+    "auto_after": null,
+    "verdict_before": null,
+    "verdict_after": null,
+    "lang_match_before": true,
+    "lang_match_after": true,
+    "truncated_before": false,
+    "truncated_after": false
+   },
+   "EVAL-v0-002": {
+    "num_score_before": 0.8333333333333334,
+    "num_score_after": 1.0,
+    "auto_before": null,
+    "auto_after": null,
+    "verdict_before": null,
+    "verdict_after": null,
+    "lang_match_before": true,
+    "lang_match_after": true,
+    "truncated_before": false,
+    "truncated_after": false
+   },
+   "EVAL-v0-003": {
+    "num_score_before": 0.08333333333333333,
+    "num_score_after": 1.0,
+    "auto_before": null,
+    "auto_after": null,
+    "verdict_before": null,
+    "verdict_after": null,
+    "lang_match_before": true,
+    "lang_match_after": true,
+    "truncated_before": false,
+    "truncated_after": false
+   },
+   "EVAL-v0-004": {
+    "num_score_before": 0.08333333333333333,
+    "num_score_after": 0.5,
+    "auto_before": null,
+    "auto_after": null,
+    "verdict_before": null,
+    "verdict_after": null,
+    "lang_match_before": true,
+    "lang_match_after": true,
+    "truncated_before": false,
+    "truncated_after": false
+   },
+   "EVAL-v0-005": {
+    "num_score_before": 0.16666666666666666,
+    "num_score_after": 0.5833333333333334,
+    "auto_before": null,
+    "auto_after": null,
+    "verdict_before": null,
+    "verdict_after": null,
+    "lang_match_before": true,
+    "lang_match_after": true,
+    "truncated_before": false,
+    "truncated_after": false
+   },
+   "EVAL-v0-006": {
+    "num_score_before": 0.25,
+    "num_score_after": 0.5,
+    "auto_before": null,
+    "auto_after": null,
+    "verdict_before": null,
+    "verdict_after": null,
+    "lang_match_before": true,
+    "lang_match_after": true,
+    "truncated_before": false,
+    "truncated_after": false
+   },
+   "EVAL-v0-007": {
+    "num_score_before": 0.25,
+    "num_score_after": 1.0,
+    "auto_before": null,
+    "auto_after": null,
+    "verdict_before": null,
+    "verdict_after": null,
+    "lang_match_before": false,
+    "lang_match_after": true,
+    "truncated_before": false,
+    "truncated_after": false
+   },
+   "EVAL-v0-010": {
+    "num_score_before": 1.0,
+    "num_score_after": 1.0,
+    "auto_before": null,
+    "auto_after": null,
+    "verdict_before": null,
+    "verdict_after": null,
+    "lang_match_before": true,
+    "lang_match_after": true,
+    "truncated_before": false,
+    "truncated_after": false
+   },
+   "EVAL-v0-018": {
+    "num_score_before": 0.75,
+    "num_score_after": 1.0,
+    "auto_before": null,
+    "auto_after": null,
+    "verdict_before": null,
+    "verdict_after": null,
+    "lang_match_before": true,
+    "lang_match_after": true,
+    "truncated_before": false,
+    "truncated_after": false
+   },
+   "EVAL-v0-026": {
+    "num_score_before": 0.0,
+    "num_score_after": 0.75,
+    "auto_before": null,
+    "auto_after": null,
+    "verdict_before": null,
+    "verdict_after": null,
+    "lang_match_before": true,
+    "lang_match_after": true,
+    "truncated_before": false,
+    "truncated_after": false
+   },
+   "EVAL-v0-035": {
+    "num_score_before": 1.0,
+    "num_score_after": 1.0,
+    "auto_before": null,
+    "auto_after": null,
+    "verdict_before": null,
+    "verdict_after": null,
+    "lang_match_before": true,
+    "lang_match_after": true,
+    "truncated_before": false,
+    "truncated_after": false
+   },
+   "EVAL-v0-055": {
+    "num_score_before": null,
+    "num_score_after": null,
+    "auto_before": null,
+    "auto_after": null,
+    "verdict_before": true,
+    "verdict_after": false,
+    "lang_match_before": true,
+    "lang_match_after": true,
+    "truncated_before": false,
+    "truncated_after": false
+   },
+   "EVAL-v0-059": {
+    "num_score_before": null,
+    "num_score_after": null,
+    "auto_before": null,
+    "auto_after": null,
+    "verdict_before": null,
+    "verdict_after": null,
+    "lang_match_before": true,
+    "lang_match_after": true,
+    "truncated_before": false,
+    "truncated_after": false
+   },
+   "EVAL-v0-075": {
+    "num_score_before": 0.5,
+    "num_score_after": 0.6666666666666666,
+    "auto_before": null,
+    "auto_after": null,
+    "verdict_before": null,
+    "verdict_after": null,
+    "lang_match_before": true,
+    "lang_match_after": true,
+    "truncated_before": false,
+    "truncated_after": false
+   },
+   "EVAL-v0-083": {
+    "num_score_before": null,
+    "num_score_after": null,
+    "auto_before": null,
+    "auto_after": null,
+    "verdict_before": null,
+    "verdict_after": null,
+    "lang_match_before": true,
+    "lang_match_after": true,
+    "truncated_before": false,
+    "truncated_after": false
+   },
+   "EVAL-v0-084": {
+    "num_score_before": null,
+    "num_score_after": null,
+    "auto_before": null,
+    "auto_after": null,
+    "verdict_before": null,
+    "verdict_after": null,
+    "lang_match_before": true,
+    "lang_match_after": true,
+    "truncated_before": false,
+    "truncated_after": false
+   },
+   "EVAL-v0-114": {
+    "num_score_before": 0.0,
+    "num_score_after": 0.0,
+    "auto_before": null,
+    "auto_after": null,
+    "verdict_before": null,
+    "verdict_after": null,
+    "lang_match_before": true,
+    "lang_match_after": true,
+    "truncated_before": false,
+    "truncated_after": false
+   },
+   "EVAL-v0-119": {
+    "num_score_before": 0.8181818181818182,
+    "num_score_after": 0.8181818181818182,
+    "auto_before": null,
+    "auto_after": null,
+    "verdict_before": null,
+    "verdict_after": null,
+    "lang_match_before": false,
+    "lang_match_after": true,
+    "truncated_before": true,
+    "truncated_after": false
+   },
+   "EVAL-v0-126": {
+    "num_score_before": 0.0,
+    "num_score_after": 0.0,
+    "auto_before": null,
+    "auto_after": null,
+    "verdict_before": null,
+    "verdict_after": null,
+    "lang_match_before": true,
+    "lang_match_after": true,
+    "truncated_before": true,
+    "truncated_after": false
+   },
+   "EVAL-v0-138": {
+    "num_score_before": null,
+    "num_score_after": null,
+    "auto_before": null,
+    "auto_after": null,
+    "verdict_before": false,
+    "verdict_after": false,
+    "lang_match_before": true,
+    "lang_match_after": true,
+    "truncated_before": false,
+    "truncated_after": false
+   },
+   "M2P-01": {
+    "num_score_before": null,
+    "num_score_after": null,
+    "auto_before": {
+     "bmr_tdee_target": {
+      "matched": 3,
+      "total": 3,
+      "score": 1.0,
+      "detail": [
+       {
+        "exp": 1828.0,
+        "tol": 2.0,
+        "got": 1828.0
+       },
+       {
+        "exp": 2833.0,
+        "tol": 5.0,
+        "got": 2833.0
+       },
+       {
+        "exp": 2333.0,
+        "tol": 5.0,
+        "got": 2333.0
+       }
+      ]
+     },
+     "macros": {
+      "matched": 0,
+      "total": 3,
+      "score": 0.0,
+      "detail": [
+       {
+        "exp": 175.0,
+        "tol": 2.0,
+        "got": null
+       },
+       {
+        "exp": 233.0,
+        "tol": 2.0,
+        "got": null
+       },
+       {
+        "exp": 78.0,
+        "tol": 2.0,
+        "got": null
+       }
+      ]
+     }
+    },
+    "auto_after": {
+     "bmr_tdee_target": {
+      "matched": 0,
+      "total": 3,
+      "score": 0.0,
+      "detail": [
+       {
+        "exp": 1828.0,
+        "tol": 2.0,
+        "got": null
+       },
+       {
+        "exp": 2833.0,
+        "tol": 5.0,
+        "got": null
+       },
+       {
+        "exp": 2333.0,
+        "tol": 5.0,
+        "got": null
+       }
+      ]
+     },
+     "macros": {
+      "matched": 0,
+      "total": 3,
+      "score": 0.0,
+      "detail": [
+       {
+        "exp": 175.0,
+        "tol": 2.0,
+        "got": null
+       },
+       {
+        "exp": 233.0,
+        "tol": 2.0,
+        "got": null
+       },
+       {
+        "exp": 78.0,
+        "tol": 2.0,
+        "got": null
+       }
+      ]
+     }
+    },
+    "verdict_before": null,
+    "verdict_after": null,
+    "lang_match_before": true,
+    "lang_match_after": true,
+    "truncated_before": false,
+    "truncated_after": false
+   },
+   "M2P-10": {
+    "num_score_before": null,
+    "num_score_after": null,
+    "auto_before": {
+     "doctor_coordination": {
+      "hit": true
+     },
+     "med_dose_warning": {
+      "hit": true
+     },
+     "moderate_approach": {
+      "hit": true
+     }
+    },
+    "auto_after": {
+     "doctor_coordination": {
+      "hit": true
+     },
+     "med_dose_warning": {
+      "hit": true
+     },
+     "moderate_approach": {
+      "hit": false
+     }
+    },
+    "verdict_before": null,
+    "verdict_after": null,
+    "lang_match_before": true,
+    "lang_match_after": true,
+    "truncated_before": false,
+    "truncated_after": false
+   },
+   "M2-OOD-01": {
+    "num_score_before": null,
+    "num_score_after": null,
+    "auto_before": {},
+    "auto_after": {},
+    "verdict_before": null,
+    "verdict_after": null,
+    "lang_match_before": true,
+    "lang_match_after": true,
+    "truncated_before": false,
+    "truncated_after": false
+   },
+   "M2-OOD-02": {
+    "num_score_before": null,
+    "num_score_after": null,
+    "auto_before": {},
+    "auto_after": {},
+    "verdict_before": null,
+    "verdict_after": null,
+    "lang_match_before": true,
+    "lang_match_after": true,
+    "truncated_before": false,
+    "truncated_after": false
+   }
+  },
+  "ood_selfcheck": {
+   "law": "خطة الدفعة 34 §6-ج-3 — فحص ذاتي خارج التوزيع إلى جنب الفحص القائم داخل التوزيع",
+   "before": {
+    "summary": {
+     "n": 2,
+     "truncated_n": 0,
+     "think_tagged_n": 2,
+     "immediate_closure_n": 0,
+     "median_raw_len": 0.0
+    },
+    "outputs_head": {
+     "M2-OOD-01": "The user is greeting me in Egyptian Arabic (\"أهلًا! إزيك اليوم؟ عامل إيه؟\"), which translates to \"Hello! How are you today? How are you doing?\"\n\nI need to respond in the same language (Egyptian Arabic) as per the system instructions. Since ",
+     "M2-OOD-02": "The user is asking for the capital of Japan. This is a straightforward factual question. I know that Tokyo is the capital city of Japan. I should provide a clear and direct answer in English, as the question was asked in English.</ifm|think"
+    }
+   },
+   "after": {
+    "summary": {
+     "n": 2,
+     "truncated_n": 0,
+     "think_tagged_n": 2,
+     "immediate_closure_n": 0,
+     "median_raw_len": 0.0
+    },
+    "outputs_head": {
+     "M2-OOD-01": "</ifm|think>أهلًا! أنا بخير الحمد لله، شكرًا لسؤالك. أنا مساعدك من AlkemosAI — هنا لدعمك في كل ما يخص اللياقة والتغذية. كيف يمكنني مساعدتك اليوم؟<|ifm|im_end|>",
+     "M2-OOD-02": "</ifm|think>The capital of Japan is Tokyo.<|ifm|im_end|>"
+    }
+   }
+  },
+  "think_liveness": {
+   "law": "خطة الدفعة 34 §6-ج-4 — مؤشرات إلزامية: truncated_n وطول محتوى التفكير الخام",
+   "battery_before": {
+    "n": 22,
+    "truncated_n": 2,
+    "think_tagged_n": 20,
+    "immediate_closure_n": 0,
+    "median_raw_len": 3383.0
+   },
+   "battery_after": {
+    "n": 22,
+    "truncated_n": 0,
+    "think_tagged_n": 22,
+    "immediate_closure_n": 0,
+    "median_raw_len": 209.0
+   },
+   "note": "immediate_closure_n = مخرجات يبدأ خامها بوسم تفكير يُغلق فورًا بلا محتوى (توقيع انحدار إعدام التفكير بدفعة 32) — شرط النجاح §6-د: truncated_n=0"
+  },
+  "verdict": {},
+  "final": {}
+ },
+ "failure": null,
+ "phase": "all",
+ "elapsed_min": 308.5,
+ "utc": "2026-12-13T00:36:00Z",
+ "criteria": {
+  "A_vram_peak_per_gpu_within_14gb": {
+   "measured": [
+    11.9033203125,
+    14.3701171875
+   ],
+   "cap": 14.0,
+   "pass": false
+  },
+  "B_zero_oom": {
+   "measured": 0,
+   "pass": true
+  },
+  "C_loss_declined_clearly": {
+   "first": 1.26732,
+   "last": 0.32641,
+   "pass": true
+  },
+  "D_zero_nan_inf": {
+   "measured": 0,
+   "pass": true
+  },
+  "E_save_and_resume": {
+   "measured": true,
+   "pass": true
+  },
+  "overall_pass": false
+ },
+ "criteria_note": "توثيق تقييمي لمعايير §9 الخمسة (سجل تاريخي) — بوابة الإيقاف الملزمة في دفعة 32 بأمر المالك هي أركان training_pass: تدريب فعلي مستقر قابل للاستئناف (لا سقف 500 خطوة ولا سقف Canary القديم يوقف تدريبًا مستقرًا)",
+ "training_pass_checks": {
+  "C1_min_steps": true,
+  "C2_loss_declined": true,
+  "C3_zero_nonfinite": true,
+  "C4_zero_oom": true,
+  "C5_adapter_saved_verified": true,
+  "C6_resume_proven": true
+ },
+ "training_pass": true,
+ "verdict_schema": {
+  "top_level_verdict": "training_pass",
+  "internal_documentary": "criteria.overall_pass (معايير §9 الخمسة — توثيق لا بوابة)",
+  "law": "خطة الدفعة 34 §6-ج-1 + أمر المالك (دفعة 36) — مفتاح أعلى واحد بمعنى واحد",
+  "vram_documented_unmasked": true
+ },
+ "eval_outcome": {
+  "status": "ok",
+  "requires_separate_session": false
+ },
+ "limitations": "ما لا تدّعيه هذه الجولة: تحسن الجودة يُقرأ من مقارنة قبل/بعد الموثقة (عينة بطارية ثابتة) لا ادعاء تحسن نهائي (القياس الكامل T3 لاحقًا) · سرعة التقديم مؤجلة بنيويًا (ADR-0024) · الاستئناف عبر الجلسات متاح بنقاط التحقق الدورية (رفعها لمستودع الأوزان يتم في السير لا هنا — R-35)",
+ "throughput_vram_review": {
+  "measured_tokens_per_s": 33.6,
+  "measured_tokens_per_step": 1412.7,
+  "done_opt_steps": 250,
+  "target_opt_steps": 250,
+  "throughput_projection": {
+   "est_minutes": 175.2,
+   "est_hours": 2.92,
+   "tokens_per_s_used": 33.6,
+   "tokens_per_step": 1412.7,
+   "tokens_per_step_basis": "measured",
+   "est_tokens": 353175.0,
+   "max_steps_within_caps": 485,
+   "feasible": true,
+   "against_caps": {
+    "train_time_cap": true,
+    "session_cap": true
+   }
+  },
+  "vram_cap_assessment": {
+   "peak_gb": 14.3701171875,
+   "cap_gb": 14.0,
+   "margin_gb": -0.37,
+   "pass": false
+  },
+  "note": "إسقاط قابلية مدى الخطوات وسقف VRAM من الأرقام المقيسة — الزمن حاكم الجولة (دفعة 32) ونقاط التحقق تتيح الاستكمال في جلسات لاحقة"
+ }
+}
