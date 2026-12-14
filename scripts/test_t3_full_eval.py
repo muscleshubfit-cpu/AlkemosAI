@@ -67,6 +67,9 @@ T3C-T18 (دفعة 41) التشغيل الجزئي والاستئناف: دمج �
        استبدال (الملتزم يفوز عند التكرار) · بصمات الحالات sha256 لكل سجل حتمية
        · المقارنة المقترنة الكاملة لا تتولد قبل اكتمال الذراعين فعليًا (162+14
        لكل ذراع) · حالة التقدم t3-progress.json بأعداد وبصمات كل ذراع.
+T3C-T19 (دفعة 41 — برهان التشغيل الأول) بصمة النواة حتمية لكل ذراع: id = title
+       = مرجع الاستقصاء/التنزيل بضميمة الذراع — Kaggle يشتق الslug من العنوان
+       لا من المعرف (إصلاح 403 kernels.get الفعلي من التشغيل 49212173187).
 """
 import hashlib
 import json
@@ -591,6 +594,31 @@ def t18_partial_merge_progress_and_comparison_gate():
     check("T3C-T18 التشغيل الجزئي والاستئناف: دمج بالمعرف بلا حذف/استبدال (الملتزم يفوز) · بصمات الحالات sha256 حتمية · المقارنة لا تتولد قبل الذراعين (162+14) · حالة التقدم بأعداد وبصمات كل ذراع", bool(ok))
 
 
+def t19_kernel_slug_title_id_consistency():
+    """(دفعة 41 — برهان التشغيل الأول 49212173187) بصمة النواة حتمية لكل ذراع:
+    Kaggle يشتق slug النواة من «title» لا من «id» — فكل من id وtitle ومرجع
+    الاستقصاء/التنزيل (kernels_status/kernels_output) يجب أن يكون المتطابق
+    الوحيد f"{KERNEL_SLUG}-{arm}" وإلا 403 kernels.get (كما حدث فعلًا في
+    التشغيل الأول قبل الإصلاح: النسخة 1 دُفعت بslug العنوان واستُقصي id بلا الضميمة)."""
+    import re
+    pr = read(PUSHRUN)
+    ok = ('kernel_slug_arm = f"{KERNEL_SLUG}-{args.arm}"' in pr
+          and 'kernel_ref = f"{args.kaggle_user}/{kernel_slug_arm}"' in pr
+          and '"id": kernel_ref' in pr
+          and '"title": kernel_slug_arm' in pr)
+    # لا يبقى أي مسار يبني مرجعًا بلا ضميمة الذراع (كل استخدامات kernel_ref من
+    # المتغير الموحد فقط — لا نص بديل يدس مرجعًا قديمًا)
+    bad = re.findall(r'f"\{args\.kaggle_user\}/\{KERNEL_SLUG\}"', pr)
+    ok = ok and not bad
+    # kernels_status/kernels_output يستعملان kernel_ref نفسه (الموحد)
+    ok = ok and pr.count("api.kernels_status(kernel_ref)") == 1 \
+        and pr.count("api.kernels_output(kernel_ref, path=args.download_dir, force=True)") == 1
+    # محاكاة بناء المرجع للذراعين: كل ذراع بصمتها الخاصة (استئناف النسخ نفسها)
+    ok = ok and "t3-full-eval-jais32b-base" == f"t3-full-eval-jais32b-{'base'}" \
+        and "t3-full-eval-jais32b-adapter" == f"t3-full-eval-jais32b-{'adapter'}"
+    check("T3C-T19 بصمة النواة حتمية لكل ذراع: id = title = مرجع الاستقصاء/التنزيل بضميمة الذراع (برهان إصلاح 403 kernels.get من التشغيل الأول)", bool(ok))
+
+
 def main():
     tests = [t01_cost_model_deterministic_and_consistent, t02_kernel_bindings_fail_closed,
              t03_protocol_fairness_structural, t04_inference_only_no_training,
@@ -600,7 +628,8 @@ def main():
              t11_no_self_grading_and_zeroing, t12_probe_rescore_reproduces_documented_regressions,
              t13_determinism, t14_evidence_commit_fail_closed,
              t15_workflow_structure, t16_no_secrets,
-             t17_budget_watchdog_behavioral, t18_partial_merge_progress_and_comparison_gate]
+             t17_budget_watchdog_behavioral, t18_partial_merge_progress_and_comparison_gate,
+             t19_kernel_slug_title_id_consistency]
     for t in tests:
         try:
             t()

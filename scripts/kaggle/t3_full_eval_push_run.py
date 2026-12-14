@@ -174,7 +174,14 @@ def main():
     args = ap.parse_args()
 
     ev_name = f"kaggle-run-evidence-t3-{args.arm}.json"
-    kernel_ref = f"{args.kaggle_user}/{KERNEL_SLUG}"
+    # (دفعة 41 — إصلاح فوري) بصمة النواة = العنوان بالضميمة: Kaggle يشتق slug
+    # النواة من «title» لا من «id» في kernel-metadata.json — فوجب أن يكونا
+    # متطابقين (برهان التشغيل الأول 49212173187: النسخة 1 دُفعت سليمة بslug
+    # t3-full-eval-jais32b-base من العنوان بينما استُقصي id بلا الضميمة → 403
+    # kernels.get) — الضميمة حتمية لكل ذراع فتدفع الاستئنافات نسخًا جديدة لنفس
+    # النواة (لا نواة جديدة لكل دفع).
+    kernel_slug_arm = f"{KERNEL_SLUG}-{args.arm}"
+    kernel_ref = f"{args.kaggle_user}/{kernel_slug_arm}"
     print(f"النواة: {kernel_ref} · الذراع: {args.arm} · الأساس: {MODEL_REPO}")
 
     # 0) فحص صلب لميزانية المهلة قبل أي دفع/مراقبة (فاشل-مغلق — نفس قانون m3)
@@ -279,7 +286,7 @@ def main():
         kernel_sources = [f"{args.kaggle_user}/{ADAPTER_SOURCE_SLUG}"] if args.arm == "adapter" else []
         meta = {
             "id": kernel_ref,
-            "title": f"{KERNEL_SLUG}-{args.arm}",
+            "title": kernel_slug_arm,
             "code_file": "kernel.py",
             "language": "python",
             "kernel_type": "script",
