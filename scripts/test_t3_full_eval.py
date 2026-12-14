@@ -181,7 +181,9 @@ def t02_kernel_bindings_fail_closed():
           and "battery_sha != BATTERY_SHA256" in k
           and "len(battery) != N_BATTERY_TARGET" in k
           and "probe_ids != sorted(PROBE_IDS_TARGET)" in k
-          and "cfg.get(\"base_model_name_or_path\") != ADAPTER_BASE_MODEL" in k
+          and "readme_base == ADAPTER_BASE_MODEL" in k
+          and "peft_base in (ADAPTER_BASE_MODEL, LOCAL_MODEL)" in k
+          and "card_readme_base_model" in k
           and "adapter_sha != ADAPTER_SHA256" in k
           and "len(gpus) < MIN_GPUS" in k)
     check("T3C-T02 روابط النواة فاشلة-مغلقة: بصمة البطارية المجمّدة (تُقاس فعليًا) و162 و14 مجسًا قانونيًا وبصمة المحول = دليل الجلسة العلاجية حرفيًا (مصدران مستقلان)", bool(ok))

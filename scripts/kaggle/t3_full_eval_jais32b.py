@@ -231,6 +231,9 @@ runner_src = open(os.path.join(REPO, "scripts", "m2_run_battery.py"), encoding="
 if "had_pair" not in runner_src or "--full" not in runner_src:
     fail_closed("bindings", "عدّاء البطارية في المستودع أقدم من v2.3/فاقد --full — لا قياس من نسخة متقادمة")
 sys.path.insert(0, os.path.join(REPO, "scripts"))
+import m3_canary_lib as mlib  # المكتبة الصرفة (بلا torch) من المستودع المستنسخ
+import t3_kernel_lib as tlib  # (دفعة 41) حارس ميزانية الحصة — الإيقاف اللطيف عند السقف
+# (دفعة 41: الاستيراد هنا قبل ربط المحول في 4-ب وبذر الاستئناف — لا لاحقًا)
 from m2_run_battery import SYSTEM_PROMPT  # noqa: E402
 import hashlib as _hl
 save_evidence("bindings", {
@@ -260,15 +263,40 @@ if ARM == "adapter":
         fail_closed("adapter_binding",
                     f"بصمة المحول {adapter_sha} ≠ الموثقة {ADAPTER_SHA256} "
                     "(نواة m3-canary بلا مخرجات الجلسة العلاجية؟) — لا قياس بمحول غير مثبت")
+    # (دفعة 41 — إصلاح فوري بعد التشغيل الفعلي الثاني) ربط أساس المحول من مصدرين
+    # موثقين مع بصمة sha256 حاكمة: بطاقة README.md هي المصدر الذي تحقق منه التدريب
+    # نفسه قبل الرفع (دفعة 27/28 — readme_verified=true في دليل الجلسة العلاجية
+    # الملزم 0a24927 · قيمة البطاقة inception42/Jais-3-32B)، وpeft يكتب في
+    # adapter_config.json المسار المحلي الذي حُمّل فعليًا أثناء التدريب
+    # (ثابت النواة LOCAL_MODEL نفسه — أثر قناة موثق لا أساس مغاير) — فالبرهان
+    # الفعلي من التشغيل الأول للذراع العلاجية: البصمة تطابقت ثم رُفضت البطاقة
+    # الخام (base_model=/tmp/jais32b-local) خطأً — الضمان الحاكم يبقى البصمة.
     cfg = json.load(open(os.path.join(adapter_dir, "adapter_config.json"), encoding="utf-8"))
-    if cfg.get("base_model_name_or_path") != ADAPTER_BASE_MODEL:
+    peft_base = cfg.get("base_model_name_or_path")
+    readme_base = None
+    readme_path = os.path.join(adapter_dir, "README.md")
+    if os.path.exists(readme_path):
+        readme_base = mlib.adapter_card_base_model(open(readme_path, encoding="utf-8").read())
+    base_ok = (readme_base == ADAPTER_BASE_MODEL
+               or peft_base in (ADAPTER_BASE_MODEL, LOCAL_MODEL))
+    if not base_ok:
         fail_closed("adapter_binding",
-                    f"بطاقة المحول base_model={cfg.get('base_model_name_or_path')} ≠ {ADAPTER_BASE_MODEL}")
+                    f"ربط أساس المحول فشل: بطاقة README base_model={readme_base!r} ≠ "
+                    f"{ADAPTER_BASE_MODEL} وpeft config base_model={peft_base!r} ليس الأساس "
+                    f"الحاكم ولا مسار القناة الموثق ({LOCAL_MODEL}) — لا قياس بمحول غير مثبت")
     save_evidence("adapter_binding", {"dir": adapter_dir,
                                        "adapter_model_sha256": adapter_sha,
-                                       "base_model": cfg.get("base_model_name_or_path"),
+                                       "base_model": ADAPTER_BASE_MODEL,
+                                       "card_readme_base_model": readme_base,
+                                       "peft_config_base_model": peft_base,
+                                       "binding_rule": "البصمة sha256 الملتزمة (دليل الجلسة "
+                                                      "العلاجية 0a24927) هي الضمان الحاكم + بطاقة "
+                                                      "README المصححة من التدريب نفسه "
+                                                      "(readme_verified=true) أو مسار peft المحلي "
+                                                      "الموثق (ثابت النواة LOCAL_MODEL)",
                                        "files": sorted(os.listdir(adapter_dir))})
-    print(f"المحول مربوط: {adapter_dir} · sha256 {adapter_sha[:16]}…")
+    print(f"المحول مربوط: {adapter_dir} · sha256 {adapter_sha[:16]}… · بطاقة README: "
+          f"{readme_base} · peft config: {peft_base}")
 else:
     save_evidence("adapter_binding", {"arm": "base", "adapter": None,
                                        "note": "الذراع الأساسية — لا محول يُركب"})
@@ -294,8 +322,6 @@ save_evidence("license_and_tree", {"license_tags": tags, "revision": api.get("sh
                                     "n_shards": len(shards), "total_bytes": total_bytes})
 print(f"الترخيص: {tags} · {len(shards)} شريحة ({total_bytes / 1024**3:.1f}GB)")
 
-import m3_canary_lib as mlib  # المكتبة الصرفة (بلا torch) من المستودع المستنسخ
-import t3_kernel_lib as tlib  # (دفعة 41) حارس ميزانية الحصة — الإيقاف اللطيف عند السقف
 mounts = {}
 for m in ("/tmp", "/kaggle/tmp", "/kaggle/working"):
     if os.path.isdir(m):
