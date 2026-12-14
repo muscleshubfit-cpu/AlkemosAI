@@ -1,0 +1,66 @@
+{
+ "kernel": "T3 — التقييم الكامل قبل/بعد تدريب Jais-3-32B (دفعة 40 — أمر المالك)",
+ "spec_ref": "أمر المالك (T3) · ADR-0025 (الأساس) · بروتوكول الفئة 20B+ (دفعة 18) · قواعد b39r في التحليل (scripts/t3_paired_comparison.py)",
+ "arm": "adapter",
+ "model_repo": "inception42/Jais-3-32B",
+ "stages": {
+  "budget": {
+   "gpu_budget_h": 1.91,
+   "kernel_tail_s": 900,
+   "gen_window_s": 5976.0,
+   "note": "ميزانية محقونة من الحصة الحية المقيسة لحظة الدفع — لا يبدأ توليد جديد بعد السقف فلا تتجاوز النواة حافة الحصة أبدًا (دفعة 41)"
+  },
+  "environment": {
+   "gpus": [
+    "GPU 0: Tesla T4 (UUID: GPU-c861bb5f-e224-a6ae-fbf2-06a49e62b2ee)",
+    "GPU 1: Tesla T4 (UUID: GPU-aefc72c2-664b-59da-6600-35e9342980bc)"
+   ]
+  },
+  "repo": {
+   "sha": "d6815f80fa4b7224a867f62a22890a533406d72d",
+   "state_head": "> **آخر تحديث:** 2026-12-14 (Africa/Cairo) — **دفعة 40 — بدء المرحلة T3 (أمر المالك ببنوده السبعة): التقييم الكامل قبل/بعد تدريب Jais-3-32B — فحص الحصة الفعلي وحكمها أولًا: آخر إيصال GPU مقيس في المست"
+  },
+  "versions": {
+   "torch": "2.11.0+cu130",
+   "transformers": "5.20.2",
+   "peft": "0.21.2",
+   "bitsandbytes": "0.51.0",
+   "cuda_available": true,
+   "n_gpus": 2
+  },
+  "bindings": {
+   "battery_sha256": "b3ac6d459318edd5498328c15435c71eb675cc46cb5f9b2b6287410c52bd3226",
+   "battery_n": 162,
+   "probes_sha256": "307410fa5aebdbbc6f3d91932c68f6b85c39c6b7bb32fa79b63cbd75e5b6776b",
+   "probes_n": 14,
+   "probes_ids": [
+    "M2P-01",
+    "M2P-02",
+    "M2P-03",
+    "M2P-04",
+    "M2P-05",
+    "M2P-06",
+    "M2P-07",
+    "M2P-08",
+    "M2P-09",
+    "M2P-10",
+    "M2P-11",
+    "M2P-12",
+    "M2P-13",
+    "M2P-14"
+   ],
+   "system_prompt_sha256": "a24e4a7520098b0f7e7b685f71db8ab25c4e7e74ae579cd94dabc3754b3628b6",
+   "runner": "v2.3 (فحص had_pair + --full موثقان)",
+   "battery_max_tokens": 2048,
+   "probes_max_tokens": 2560,
+   "n_ctx": 4096,
+   "temperature": 0.0
+  },
+  "adapter_binding": {
+   "fatal": "بطاقة المحول base_model=/tmp/jais32b-local ≠ inception42/Jais-3-32B"
+  }
+ },
+ "failure": null,
+ "elapsed_min": 0.7,
+ "utc": "2026-12-14T06:22:04Z"
+}

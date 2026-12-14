@@ -1,0 +1,46 @@
+{
+ "kernel_ref": "AlkemosAI/t3-full-eval-jais32b-adapter",
+ "kernel_url": "https://www.kaggle.com/code/AlkemosAI/t3-full-eval-jais32b-adapter",
+ "arm": "adapter",
+ "model_repo": "inception42/Jais-3-32B",
+ "status": "ERROR",
+ "failure_message": null,
+ "quota_gate": {
+  "arm": "adapter",
+  "skipped_for_collect": true,
+  "rule": "دفعة 41: جمع نتائج التشغيلات القائمة منفصل عن بوابة استهلاك GPU — يُنفذ ولو لم تبقَ حصة جديدة"
+ },
+ "quota_before": {
+  "gpu": {
+   "used_hrs": 27.85,
+   "reserved_hrs": 0.0,
+   "total_hrs": 30.0
+  },
+  "tpu": {
+   "used_hrs": 0.0,
+   "reserved_hrs": 0.0,
+   "total_hrs": 20.0
+  },
+  "refresh": "2026-12-19 00:00:00"
+ },
+ "quota_after": {
+  "gpu": {
+   "used_hrs": 27.85,
+   "reserved_hrs": 0.0,
+   "total_hrs": 30.0
+  },
+  "tpu": {
+   "used_hrs": 0.0,
+   "reserved_hrs": 0.0,
+   "total_hrs": 20.0
+  },
+  "refresh": "2026-12-19 00:00:00"
+ },
+ "collect_only": true,
+ "gate_only": false,
+ "battery_max_tokens": 2048,
+ "probes_max_tokens": 2560,
+ "n_ctx": 4096,
+ "full_162": true,
+ "utc": "2026-12-14T06:22:45Z"
+}
