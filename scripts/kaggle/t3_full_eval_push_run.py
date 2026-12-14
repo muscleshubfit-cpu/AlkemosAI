@@ -3,34 +3,48 @@
 # =============================================================================
 # t3_full_eval_push_run.py — منسّق دفع/مراقبة/جمع نواة T3 + بوابة الحصة الحية
 # =============================================================================
-# (دفعة 40 — أمر المالك: «افحص حصة Kaggle المجانية المتاحة فعليًا، واحسب تكلفة T3
-# قبل تشغيله. إذا كانت الحصة تكفي لإكمال القياس كاملًا، نفّذه. إن لم تكفِ، لا
-# تبدأ تشغيلًا جزئيًا») — يعمل داخل GitHub Actions (سير t3-full-eval-jais32b.yml)
+# (دفعة 40 — أمر المالك: «افحص حصة Kaggle المجانية المتاحة فعليًا… واحسب تكلفة T3
+# قبل تشغيله») — يعمل داخل GitHub Actions (سير t3-full-eval-jais32b.yml)
 # بلا أي أسرار في الكود (R-35): الاعتماد الوحيد متغير البيئة KAGGLE_API_TOKEN
 # (قيمة سر KAGGLE_KEY) الذي يستخدمه عميل kaggle الرسمي حصرًا.
 #
-# البوابة الحية (قلب أمر المالك): قبل أي دفع نواة تُقرأ الحصة الفعلية
-# (kaggle quota_view) وتُقارن المتاح بعتبة الذراع من نموذج التكلفة
-# (evaluation/results/m3/t3/t3-cost-and-quota.json — base ≥ 14.0 · adapter ≥ 5.0)
-# فإذا لم تكفِ: إيصال مكتوب + خروج 3 فاشل-مغلق — لا دفع ولا تشغيل جزئي.
-# الإيصال يُكتب في مجلد التنزيل دائمًا (نجح أم منع) فيلتقطه السير والأرتيفاكت.
+# (دفعة 41 — أمر المالك النافذ على بوابة دفعة 40): «افحص بوابة الحصة والاستئناف
+# وصحّح أي عائق يمنع استغلال الرصيد المتاح. اقرأ حصة Kaggle الفعلية لحظة
+# الإطلاق، ولا تشترط توفر رصيد يكفي تقييم T3 كاملًا. أطلق التقييم الفعلي فورًا
+# بالقدر الذي تسمح به الحصة. احفظ النتائج الجزئية وبصماتها وحالة التقدم
+# باستمرار مع دعم الاستئناف. افصل جمع نتائج التشغيلات القائمة عن بوابة استهلاك
+# GPU؛ نفّذ الجمع والتنزيل حتى لو لم تبقَّ حصة جديدة. لا تبدأ تشغيلًا لا تكفي
+# الحصة لوحدة عمل مفيدة وآمنة. راقب الاستهلاك وتوقف بأمان قبل تجاوز الحصة».
+#
+# البوابة الجديدة (قلب الإصلاح): قبل أي دفع تُقرأ الحصة الفعلية الحية
+# (kaggle quota_view — فاشل-مغلق بلا إيصال) ثم تُبنى خطة التشغيل من نموذج
+# التكلفة المقيس نفسه (scripts/t3_quota_cost.py — min_useful_hrs/plan_run):
+#   - الحد الأدنى = وحدة عمل مفيدة وآمنة (تنزيل/تحميل المقيس + ≥5 حالات بالوتيرة
+#     التحفظية + ذيل النواة) — دون ذلك: إيصال مكتوب وخروج 3 ولا دفع.
+#   - عند السماح: ميزانية التشغيل (budget_hrs) تُحقن في النواة (علامة
+#     GPU_BUDGET_H الوحيدة) فتتوقف النواة بلطف قبل حافة الحصة — التشغيل الجزئي
+#     المفيد مسموح، والذراع الأساسية أولًا (يُحجز للذراع العلاجية كلفة اكتمالها
+#     إن أمكن) ثم العلاجية بالمتبقي.
+#   - جمع المخرجات (collect-only) منفصل بنيويًا عن بوابة الاستهلاك: يُنفذ دائمًا
+#     ولو لم تبقَ حصة — فلا تضيع نتائج تشغيل قائم خلف البوابة.
 #
 # الأطوار:
-#   --gate-only     : بوابة الحصة وحدها (وظيفة quota-gate في السير) — بلا دفع.
+#   --gate-only     : قراءة الحصة الحية + خطة التشغيل وحدها (بلا دفع) — إيصال مكتوب.
 #   (افتراضي)       : تحقق ترخيص + بوابة حصة + دفع النواة ومراقبتها (بلا جمع).
 #   --monitor-only  : راقب حتى الحالة النهائية/السقف بلا تنزيل ولا دليل (فصل
 #                     الجمع عن الانتظار — نفس بنية m3-canary-jais32b.yml).
-#   --collect-only : مراقبة آخر نسخة قائمة وجمع مخرجاتها (بلا دفع جديد) —
-#                     تُستخدم بعد سقف انتظار الوظيفة الأولى.
+#   --collect-only : مراقبة آخر نسخة قائمة وجمع مخرجاتها (بلا دفع جديد — وبلا
+#                     بوابة حصة: الجمع لا يستهلك GPU) — تُستخدم بعد سقف انتظار
+#                     وظيفة المراقبة أو عند نفاد الحصة.
 #
 # ربط المحول العلاجي: ذراع adapter تُربط مخرجات نواة m3-canary-jais32b كمدخل
 # (kernel_sources — القناة العامة الموثقة بدفعة 32: «لا تنزيل من مستودع الأوزان
-# الخاص بلا توكن») والنواة تتحقق من بصمة المحول sha256 فاشلة-مغلقة.
+# الخاص بلا توكن») والنواة تتحقق من بصمة المحول sha256 فاشلة-مغلقًا.
 #
 # الاستخدام (داخل السير):
 #   KAGGLE_API_TOKEN=... python3 scripts/kaggle/t3_full_eval_push_run.py \
 #     --kaggle-user alkemosai --arm base --download-dir /tmp/kernel-out \
-#     [--min-quota-hrs 14] [--gate-only] [--monitor-only] [--collect-only] \
+#     [--min-quota-hrs 1.45] [--gate-only] [--monitor-only] [--collect-only] \
 #     [--max-wait-minutes 330] [--job-started-epoch <epoch>] \
 #     [--budget-minutes 360] [--tail-reserve-minutes 30]
 # =============================================================================
@@ -51,12 +65,13 @@ ALLOWED_LICENSES = ("apache-2.0", "mit")            # ADR-0011
 KERNEL_SLUG = "t3-full-eval-jais32b"
 TERMINAL_OK = {"COMPLETE"}
 TERMINAL_FAIL = {"ERROR", "CANCEL_REQUESTED", "CANCEL_ACKNOWLEDGED"}
-ARM_MARKER = 'ARM = "base"'                          # السطر الوحيد الذي يعدله المنسق
-# عتبات بوابة الحصة — من نموذج التكلفة المقيس (t3-cost-and-quota.json — دفعة 40):
-# الذراع الأساسية: بطارية 10.5س + مجسات 1.2س + تنزيل/تحميل 0.55س + هامش جلسة
-# ثانية ≈ 14.0 · الذراع العلاجية: البطارية بوتيرة العلاجية المقيسة (19.5س/حالة)
-# بتحفظ ×3 + تنزيل/تحميل + هامش ≈ 5.0 — التعديل هنا يستوجب تحديث النموذج والاختبار.
-MIN_QUOTA_HRS = {"base": 14.0, "adapter": 5.0}
+ARM_MARKER = 'ARM = "base"'                          # السطر الوحيد الذي يعدله المنسق (الذراع)
+BUDGET_MARKER = "GPU_BUDGET_H = None"                # (دفعة 41) العلامة الثانية: ميزانية الحصة الحية
+# مصدر الحقيقة الوحيد للعتبات والميزانيات = نموذج التكلفة المقيس نفسه
+# (scripts/t3_quota_cost.py): min_useful_hrs (وحدة العمل المفيدة الآمنة — base 1.45 ·
+# adapter 0.85 من الوتائر المقيسة) + plan_run (ميزانية التشغيل من الحصة الحية:
+# الأساسية أولًا مع حجز اكتمال العلاجية إن أمكن — سقف جلسة 11.5س — هامش أمان 0.25س).
+# التعديل هنا يستوجب تحديث النموذج والاختبارات (T3C-T01/T07).
 
 
 def sh(cmd, **kw):
@@ -112,16 +127,31 @@ def quota_receipt(api):
             "refresh": str(q.quota_refresh_time)}
 
 
-def quota_gate_decision(gpu, min_quota):
-    """حكم بوابة الحصة (حتمي قابل للاختبار): المتبقي الفعلي مقابل عتبة الذراع.
-
-    غياب إيصال الحصة = منع (فشل مغلق — لا دفع بلا دليل حي). المتبقي يشمل
-    المستخدم والمحجوز معًا (reserved) كما يعرضه عميل kaggle الرسمي."""
+def remaining_gpu_hrs(gpu):
+    """المتبقي الفعلي من الحصة (ساعات) — المحجوز يُحتسب ضمن المستهلك؛
+    غياب الإيصال = None (فشل مغلق بلا دليل حي)."""
     if not gpu:
-        return None, True
-    remaining = round(gpu.get("total_hrs", 0) - gpu.get("used_hrs", 0)
-                      - gpu.get("reserved_hrs", 0), 2)
-    return remaining, (remaining is None or remaining < min_quota)
+        return None
+    return round(gpu.get("total_hrs", 0) - gpu.get("used_hrs", 0)
+                 - gpu.get("reserved_hrs", 0), 2)
+
+
+def _cost_model():
+    """استيراد نموذج التكلفة من المستودع (مصدر الحقيقة الحتمي للعتبات والميزانيات)."""
+    sys.path.insert(0, os.path.dirname(HERE))
+    import t3_quota_cost
+    return t3_quota_cost
+
+
+def gate_decision(gpu, arm, min_useful_override=None, cost=None):
+    """قرار بوابة الحصة الحية (حتمي قابل للاختبار — دفعة 41): خطة نموذج التكلفة.
+
+    غياب إيصال الحصة = منع (فشل مغلق — لا دفع بلا دليل حي). المتبقي الفعلي
+    (إجمالي − مستخدم − محجوز) يدخل plan_run فتعود الخطة: منع دون وحدة العمل
+    المفيدة الآمنة، أو ميزانية تشغيل تُحقن في النواة (تشغيل جزئي مسموح)."""
+    cost = cost or _cost_model()
+    remaining = remaining_gpu_hrs(gpu)
+    return cost.plan_run(remaining, arm, min_useful_override=min_useful_override)
 
 
 def main():
@@ -130,9 +160,10 @@ def main():
     ap.add_argument("--arm", choices=["base", "adapter"], required=True)
     ap.add_argument("--download-dir", required=True)
     ap.add_argument("--min-quota-hrs", type=float, default=None,
-                    help=f"عتبة بوابة الحصة (الافتراضية من نموذج التكلفة: {MIN_QUOTA_HRS})")
+                    help="تجاوز الحد الأدنى لوحدة العمل المفيدة للذراع (ساعات — "
+                         "الافتراضي من نموذج التكلفة المقيس: base 1.45 · adapter 0.85)")
     ap.add_argument("--gate-only", action="store_true",
-                    help="بوابة الحصة وحدها — بلا دفع (وظيفة quota-gate في السير)")
+                    help="قراءة الحصة الحية + خطة التشغيل وحدها — بلا دفع")
     ap.add_argument("--collect-only", action="store_true")
     ap.add_argument("--monitor-only", action="store_true")
     ap.add_argument("--max-wait-minutes", type=int, default=330)
@@ -142,7 +173,6 @@ def main():
     ap.add_argument("--tail-reserve-minutes", type=int, default=30)
     args = ap.parse_args()
 
-    min_quota = args.min_quota_hrs if args.min_quota_hrs is not None else MIN_QUOTA_HRS[args.arm]
     ev_name = f"kaggle-run-evidence-t3-{args.arm}.json"
     kernel_ref = f"{args.kaggle_user}/{KERNEL_SLUG}"
     print(f"النواة: {kernel_ref} · الذراع: {args.arm} · الأساس: {MODEL_REPO}")
@@ -164,35 +194,56 @@ def main():
         raise SystemExit(f"تعذر استيراد عميل kaggle (هل ثُبت؟): {e}")
     api = KaggleApi()
     api.authenticate()
+    quota_before = None
     try:
         quota_before = quota_receipt(api)
         print("حصة GPU الفعلية الآن:", json.dumps(quota_before["gpu"], ensure_ascii=False),
               "· التجديد:", quota_before["refresh"])
     except Exception as e:  # noqa: BLE001
-        raise SystemExit(f"فشل مغلق: تعذر قراءة الحصة الحية ({e}) — لا دفع بلا إيصال "
-                         "(أمر المالك: افحص الحصة المتاحة فعليًا قبل التشغيل)")
+        if args.collect_only:
+            # (دفعة 41) الجمع منفصل عن بوابة الاستهلاك: تعذر قراءة الحصة لا يمنع
+            # جمع نتائج تشغيل قائم — تحذير فقط (الجمع لا يستهلك GPU أصلًا).
+            print(f"::warning::تعذر قراءة الحصة الحية ({e}) — الجمع يتابع بلا بوابة "
+                  "(collect-only لا يستهلك GPU — دفعة 41)")
+        else:
+            raise SystemExit(f"فشل مغلق: تعذر قراءة الحصة الحية ({e}) — لا دفع بلا "
+                             "إيصال (أمر المالك: اقرأ الحصة الفعلية لحظة الإطلاق)")
 
-    # 2) بوابة الحصة الحية — قلب أمر المالك (لا تشغيل جزئي)
-    remaining, blocked = quota_gate_decision(quota_before.get("gpu"), min_quota)
-    gate = {"arm": args.arm, "min_quota_hrs": min_quota, "remaining_hrs": remaining,
-            "refresh": quota_before.get("refresh"), "blocked": blocked,
-            "rule": "أمر المالك (T3 بند 5): الحصة لا تكفي لإكمال القياس كاملًا = لا "
-                    "تشغيل جزئي — فشل مغلق بإيصال قبل أي دفع"}
-    with open(os.path.join(args.download_dir, ev_name), "w", encoding="utf-8") as f:
-        json.dump({"kernel_ref": kernel_ref, "arm": args.arm, "quota_gate": gate,
-                   "quota_before": quota_before, "quota_after": None,
-                   "collect_only": args.collect_only, "gate_only": args.gate_only,
-                   "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())},
-                  f, ensure_ascii=False, indent=1)
-    if blocked:
-        print(f"::error::بوابة الحصة: المتبقي {remaining} GPU-س دون عتبة الذراع "
-              f"«{args.arm}» ({min_quota}) — لا تشغيل جزئي (أمر المالك). "
-              f"الإيصال: {os.path.join(args.download_dir, ev_name)}")
-        raise SystemExit(3)
-    print(f"بوابة الحصة: المتبقي {remaining} ≥ {min_quota} — الدفع مسموح")
-    if args.gate_only:
-        print("وضع البوابة فقط: لا دفع (وظيفة quota-gate في السير) — الإيصال مكتوب")
-        raise SystemExit(0)
+    # 2) بوابة الحصة الحية — منفصلة بنيويًا عن الجمع (دفعة 41)
+    gate = None
+    if args.collect_only:
+        gate = {"arm": args.arm, "skipped_for_collect": True,
+                "rule": "دفعة 41: جمع نتائج التشغيلات القائمة منفصل عن بوابة استهلاك "
+                        "GPU — يُنفذ ولو لم تبقَ حصة جديدة"}
+        print("وضع الجمع فقط: لا بوابة حصة ولا دفع — جمع مخرجات آخر نسخة قائمة")
+    else:
+        plan = gate_decision(quota_before.get("gpu") if quota_before else None,
+                             args.arm, args.min_quota_hrs)
+        gate = {"arm": args.arm, "plan": plan,
+                "quota_gpu": (quota_before or {}).get("gpu"),
+                "refresh": (quota_before or {}).get("refresh"),
+                "rule": "دفعة 41 — أمر المالك: لا يُشترط رصيد يكفي T3 كاملًا؛ الحد "
+                        "الأدنى = وحدة عمل مفيدة وآمنة، وعند السماح تُحقن ميزانية "
+                        "التشغيل في النواة فتتوقف بلطف قبل حافة الحصة"}
+        with open(os.path.join(args.download_dir, ev_name), "w", encoding="utf-8") as f:
+            json.dump({"kernel_ref": kernel_ref, "arm": args.arm, "quota_gate": gate,
+                       "quota_before": quota_before, "quota_after": None,
+                       "collect_only": args.collect_only, "gate_only": args.gate_only,
+                       "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())},
+                      f, ensure_ascii=False, indent=1)
+        if plan["blocked"]:
+            print(f"::error::بوابة الحصة: {plan['block_reason']} — المتبقي "
+                  f"{plan.get('remaining_hrs')} GPU-س دون الحد الأدنى لوحدة عمل مفيدة "
+                  f"للذراع «{args.arm}» ({plan['min_useful_hrs']}) — لا دفع يستهلك الحصة "
+                  "بلا إنجاز مفيد (أمر المالك دفعة 41). "
+                  f"الإيصال: {os.path.join(args.download_dir, ev_name)}")
+            raise SystemExit(3)
+        print(f"بوابة الحصة: المتبقي {plan['remaining_hrs']} ≥ الحد الأدنى "
+              f"{plan['min_useful_hrs']} — ميزانية هذه الجلسة {plan['budget_hrs']} GPU-س "
+              f"(حجز علاجي {plan['adapter_reserve_hrs']}) — التشغيل الجزئي المفيد مسموح")
+        if args.gate_only:
+            print("وضع البوابة فقط: لا دفع (وظيفة quota-gate في السير) — الإيصال مكتوب")
+            raise SystemExit(0)
 
     # 3) تحقق حي من ترخيص الأساس قبل أي دفع (فاشل-مغلق)
     if not args.collect_only:
@@ -203,18 +254,26 @@ def main():
                              f"المسموح {ALLOWED_LICENSES} حصرًا (ADR-0011/ADR-0022)")
 
     if not args.collect_only:
-        # 4) بناء مجلد النواة: حقن الذراع سطرًا واحدًا حرفيًا (فشل مغلق عند أي التباس)
+        # 4) بناء مجلد النواة: حقن الذراع والميزانية — كل علامة مرة واحدة حرفيًا
+        #    (فاشل-مغلق عند أي التباس — لا حقن غامض أبدًا)
         with open(KERNEL_SCRIPT, encoding="utf-8") as f:
             source = f.read()
         n_marks = source.count(ARM_MARKER)
         if n_marks != 1:
             raise SystemExit(f"فشل مغلق: علامة الذراع تظهر {n_marks} مرة في النواة "
-                             f"(المطلوب مرة واحدة) — لا حقن غامض")
+                            f"(المطلوب مرة واحدة) — لا حقن غامض")
         source = source.replace(ARM_MARKER, f'ARM = "{args.arm}"')
+        budget = plan["budget_hrs"]
+        n_budget_marks = source.count(BUDGET_MARKER)
+        if n_budget_marks != 1:
+            raise SystemExit(f"فشل مغلق: علامة الميزانية تظهر {n_budget_marks} مرة في "
+                            "النواة (المطلوب مرة واحدة) — لا حقن غامض")
+        source = source.replace(BUDGET_MARKER, f"GPU_BUDGET_H = {budget}")
         kdir = os.path.join(args.download_dir, "_kernel")
         os.makedirs(kdir, exist_ok=True)
         with open(os.path.join(kdir, "kernel.py"), "w", encoding="utf-8") as f:
             f.write(source)
+        print(f"نواة محقونة: ARM={args.arm} · GPU_BUDGET_H={budget} GPU-س (من الحصة الحية)")
         # ذراع المحول تربط مخرجات نواة الجلسة العلاجية (المحول في مخرجاتها) —
         # القناة العامة الموثقة (دفعة 32): مستودع الأوزان خاص فلا تنزيل بلا توكن.
         kernel_sources = [f"{args.kaggle_user}/{ADAPTER_SOURCE_SLUG}"] if args.arm == "adapter" else []
@@ -278,7 +337,7 @@ def main():
         print("حصة GPU بعد التشغيل:", json.dumps(quota_after["gpu"], ensure_ascii=False))
     except Exception as e:  # noqa: BLE001
         quota_after = None
-        print(f"تحذير: تعذر قراءة الحصة بعد التشغيل ({e})")
+        print(f"::warning::تعذر قراءة الحصة بعد التشغيل ({e})")
 
     evidence = {
         "kernel_ref": kernel_ref,

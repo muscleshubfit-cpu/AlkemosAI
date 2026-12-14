@@ -10,16 +10,21 @@ T3 (تعريفه بأمر المالك من تقرير الدفعة 38 §8-بن�
 Jais-3-32B — مقارنة عادلة بين النموذج الأساسي والمحوّل العلاجي على البطارية
 الكاملة 162 والمجسات الـ14 نفسها وبنفس إعدادات التقييم.
 
-قاعدة الحصة الحاكمة (أمر المالك — البند 4/5 من أمر T3):
-  «افحص حصة Kaggle المجانية المتاحة فعليًا، واحسب تكلفة T3 قبل تشغيله. إذا كانت
-  الحصة تكفي لإكمال القياس كاملًا، نفّذه. إن لم تكفِ، لا تبدأ تشغيلًا جزئيًا؛
-  أكمل تجهيز الاختبارات والبيانات والتحقق على CPU حتى يصبح جاهزًا.»
+قاعدة الحصة الحاكمة (أمر المالك — دفعة 41، النافذ على نص دفعة 40):
+  «اقرأ حصة Kaggle الفعلية لحظة الإطلاق، ولا تشترط توفر رصيد يكفي تقييم T3 كاملًا.
+  أطلق التقييم الفعلي فورًا بالقدر الذي تسمح به الحصة، ونفّذ وحدات العمل الممكنة
+  بدل ترك الرصيد دون استخدام. اتبع ترتيب الذراعين في خطة T3 (الأساسية أولًا) ثم
+  استفد من المتبقي للذراع العلاجية متى سمحت الحصة. لا تبدأ تشغيلًا إذا كانت
+  الحصة لا تكفي وحدة عمل مفيدة وآمنة. راقب الاستهلاك وتوقف بأمان قبل تجاوز
+  الحصة. لا تدّعِ اكتمال التقييم أو المقارنة قبل اكتمال جميع الحالات والذراعين»
 
-حكم هذا النموذج (من آخر إيصال حصة مقيس ملزم): الحصة المتبقية 4.04 GPU-س لا تكفي
-ولا لذراع واحدة — فلا يبدأ أي تشغيل جزئي، والتجهيز إلى حالة الجاهزية الكاملة هو
-المسار النافذ (وما أنشأته هذه الدفعة). عند التجديد (2026-12-19) تعاد القراءة
-الحية للإيصال داخل المنسّق (t3_full_eval_push_run.py --min-quota-hrs) فاشلًا
-مغلقًا قبل أي دفع نواة.
+حكم هذا النموذج من آخر إيصال مقيس ملزم (4.04 GPU-س متبقية): كلا الذراعين فوق
+الحد الأدنى لوحدة العمل المفيدة فتُستغل الحصة المتاحة بمدفوعين (base بميزانية
+متحفظة تبقي للذراع العلاجية حصة اكتمالها إن أمكن، ثم adapter بالمتبقي)،
+والدفع الفعلي يقرأ الحصة الحية داخل المنسّق (t3_full_eval_push_run.py) فاشلًا
+مغلقًا قبل أي دفع — هذا الملف مصدر الحقيقة الحتمي للعتبات والميزانيات، ولا
+تغيير في أي تقدير تكلفة مقيس (البند الرقمي لأمر المراجعة: لا تغيّر التقديرات
+بلا دليل).
 
 المخرجات: evaluation/results/m3/t3/t3-cost-and-quota.json (+ طباعة الملخص).
 حتمي: تشغيلان متطابقان بايتًا-ببايت (لا طابع زمني في المخرجات).
@@ -81,6 +86,15 @@ SESSION_LIMIT_H = 12.0
 N_BATTERY = 162
 N_PROBES = 14
 
+# ------------------------- سياسة استغلال الحصة (دفعة 41 — أمر المالك) -------------------------
+# الدافع: رصيد أسبوعي ينتهي بالتجديد (2026-12-19) ولا يُرحّل — تركه بلا استخدام
+# = إهدار الحصة المجانية، وتشغيل بلا سقف = تجاوزها. الحل البنيوي: بوابة وحدة
+# العمل المفيدة + ميزانية تشغيل تُحقن في النواة فتتوقف بلطف قبل الحافة.
+RESERVE_HRS = 0.25       # هامش أمان صريح قبل حافة الحصة (لا تُقارب الحافة)
+SESSION_CAP_H = 11.5     # حد جلسة Kaggle 12س − هامش 0.5س — سقف أية ميزانية
+MIN_CASES_USEFUL = 5      # وحدة العمل المفيدة الدنيا: ≥5 حالات جديدة تُبنك للأبد بالاستئناف
+KERNEL_TAIL_H = 0.25     # ذيل الأرشفة/الدليل داخل النواة (يتوقف التوليد قبله دائمًا)
+
 # عامل أمان التخطيط: وتيرة الذراع الأساسية مقيسة على العينة الحرجة 20 فقط — البطارية
 # الكاملة 162 تشمل مهامًا أطول (ai-job حسابية 82) فالنطاق التحفظي يضاعف الوتيرة.
 SAFETY_PESSIMISTIC = 2.0
@@ -102,10 +116,83 @@ def arm_estimate(mean_s, probes_mean_s, label, evidence):
         "battery_h": battery_h, "probes_h": probes_h,
         "download_and_load_h": DOWNLOAD_AND_LOAD_H,
         "estimated_h": total, "pessimistic_h": pessimistic,
-        # عتبة بوابة الحصة عند الدفع (أمر المالك: لا تشغيل جزئيًا) — قيم تشغيلية
-        # موثقة في المنسّق: تُقارن بالحصة الحية المقيسة لحظة الدفع فاشلًا مغلقًا.
+        # عتبة إرسال كاملة الذراع (تاريخية — توثق تكلفة الذراع كاملة؛ لم تعد شرط
+        # بدء منذ دفعة 41: البوابة تعمل بعتبة «وحدة العمل المفيدة» أدناه).
         "min_quota_hrs_for_dispatch": 14.0 if label == "base" else 5.0,
+        # (دفعة 41) الحد الأدنى لبدء مفيد/آمن لهذه الذراع — من الوتيرة المقيسة حصرًا.
+        "useful_work_unit_min_hrs": min_useful_hrs(label),
     }
+
+
+def min_useful_hrs(arm):
+    """الحد الأدنى لوحدة عمل مفيدة وآمنة (دفعة 41 — أمر المالك: «لا تبدأ تشغيلًا
+    إذا كانت الحصة لا تكفي وحدة عمل مفيدة وآمنة»): تنزيل/تحميل المقيس + ≥5 حالات
+    بالوتيرة التحفظية (×2 — نفس عامل النموذج) + ذيل النواة — حتمي من المقيس."""
+    pace = BASE_ARM["mean_s_per_case"] if arm == "base" else ADAPTER_ARM["mean_s_per_case"]
+    return round(DOWNLOAD_AND_LOAD_H
+                 + MIN_CASES_USEFUL * pace * SAFETY_PESSIMISTIC / 3600.0
+                 + KERNEL_TAIL_H, 2)
+
+
+def plan_run(remaining_hrs, arm, min_useful_override=None, model=None):
+    """خطة تشغيل حتمية من الحصة الحية المتبقية (دفعة 41 — قلب بوابة الحصة المصححة).
+
+    القواعد (كلها من الثوابت المقيسة حصرًا):
+      - غياب إيصال الحصة = منع (فشل مغلق — لا دفع بلا دليل حي).
+      - المحجوز (reserved) يُحسب ضمن المستهلك — المتبقي الفعلي هو ما فوق الحافة.
+      - منع إذا كان المتاح دون الحد الأدنى لوحدة عمل مفيدة (min_useful_hrs) —
+        لا يبدأ تشغيل لا ينجز شيئًا دائمًا ويحرق التنزيل فقط.
+      - ميزانية التشغيل = min(المتبقي − هامش الأمان، سقف الجلسة) — ولا تتجاوز
+        المتبقي أبدًا (التوقف الآمن قبل الحافة مسؤولية النواة بالذيل المحفوظ).
+      - ذراع base: إن أمكن اكتمال الذراع العلاجية بعد الأساسية (المتبقي−هامش −
+        كلفة العلاجية الكاملة ≥ الحد الأدنى للأساسية) تُحجز كلفة العلاجية من
+        ميزانية الأساسية (ترتيب خطة T3: الأساسية أولًا والمتبقي للعلاجية).
+      - ذراع adapter: ميزانتها كل المتاح (الأساسية أخذت فرصتها بالدفع الأول).
+    حتمية قابلة للاختبار — لا طوابع ولا عشوائية."""
+    model = model or compute()
+    full_est = model["arm_base" if arm == "base" else "arm_adapter"]["estimated_h"]
+    adapter_full_est = model["arm_adapter"]["estimated_h"]
+    min_useful = (round(float(min_useful_override), 2)
+                  if min_useful_override else min_useful_hrs(arm))
+    plan = {
+        "arm": arm,
+        "policy": "دفعة 41 — استغلال الحصة المتاحة بلا شرط اكتمال T3 كاملًا: وحدة "
+                  "عمل مفيدة وآمنة أولًا · الأساسية أولًا ثم المتبقي للعلاجية · "
+                  "استئناف بلا إعادة الحالات المكتملة · لا اكتمال قبل الذراعين",
+        "full_arm_estimated_h": full_est,
+        "min_useful_hrs": min_useful,
+        "blocked": True,
+        "block_reason": None,
+        "remaining_hrs": None,
+        "budget_hrs": None,
+        "adapter_reserve_hrs": 0.0,
+        "can_full_arm_now": False,
+    }
+    if remaining_hrs is None:
+        plan["block_reason"] = "no-live-receipt"
+        return plan
+    remaining = round(float(remaining_hrs), 2)
+    plan["remaining_hrs"] = remaining
+    if remaining <= 0:
+        plan["block_reason"] = "no-quota-remaining"
+        return plan
+    usable = round(remaining - RESERVE_HRS, 2)
+    if usable < min_useful:
+        plan["block_reason"] = "below-useful-work-unit"
+        return plan
+    adapter_reserve = 0.0
+    if arm == "base":
+        # ترتيب خطة T3: احجز للذراع العلاجية اكتمالها إن أمكن بعد الأساسية
+        if round(usable - adapter_full_est, 2) >= min_useful:
+            adapter_reserve = adapter_full_est
+    budget = round(min(max(usable - adapter_reserve, min_useful), SESSION_CAP_H), 2)
+    plan.update({
+        "blocked": False,
+        "budget_hrs": budget,
+        "adapter_reserve_hrs": round(adapter_reserve, 2),
+        "can_full_arm_now": bool(remaining >= full_est),
+    })
+    return plan
 
 
 def compute():
@@ -118,24 +205,39 @@ def compute():
         "realistic_h": round(arm_base["estimated_h"] + arm_adapter["estimated_h"], 2),
         "pessimistic_h": round(arm_base["pessimistic_h"] + arm_adapter["pessimistic_h"], 2),
     }
+    plan_base = plan_run(remaining, "base",
+                         model={"arm_base": arm_base, "arm_adapter": arm_adapter,
+                                "t3_total": t3_total})
+    plan_adapter = plan_run(remaining, "adapter",
+                            model={"arm_base": arm_base, "arm_adapter": arm_adapter,
+                                   "t3_total": t3_total})
     suffices = remaining >= max(arm_base["min_quota_hrs_for_dispatch"],
                                 arm_adapter["min_quota_hrs_for_dispatch"])
-    # حكم قاعدة المالك: حتى الذراع الواحدة الأرخص (العلاجية) فوق المتبقي — فلا تشغيل جزئي
+    # حكم دفعة 41: الحصة المتاحة تُستغل — لا يُشترط رصيد يكفي T3 كاملًا؛
+    # يُمنع التشغيل فقط دون وحدة العمل المفيدة الآمنة (المدفوعان أدناه من الإيصال
+    # المقيس؛ والقراءة الحية داخل المنسّق هي الحاكمة لحظة كل دفع).
     verdict = {
         "remaining_hrs": remaining,
         "t3_required_min_hrs": t3_total["realistic_h"],
         "arm_a_alone_exceeds_remaining": remaining < arm_base["estimated_h"],
         "cheapest_arm_alone_exceeds_remaining": remaining < arm_adapter["estimated_h"],
         "suffices_for_full_measurement": suffices,
-        "decision": ("execute" if suffices else
-                     "prepare-only-no-partial-runs"),
-        "rule": "أمر المالك (T3 بند 5): إن لم تكفِ الحصة فلا يبدأ تشغيل جزئي — "
-                "يكتمل التجهيز والاختبارات والبيانات والتحقق على CPU حتى الجاهزية، "
-                "والإطلاق بعد التجديد عبر بوابة الحصة الحية الفاشلة-المغلقة.",
+        "plan_from_latest_receipt": {"base": plan_base, "adapter": plan_adapter},
+        "decision": ("execute-partial-exploiting-available-quota"
+                     if (not plan_base["blocked"] or not plan_adapter["blocked"])
+                     else "blocked-below-useful-work-unit"),
+        "rule": "أمر المالك (دفعة 41 — النافذ على نص دفعة 40): لا يُشترط رصيد يكفي "
+                "T3 كاملًا — تُقرأ الحصة الحية قبل كل تشغيل، ويُستغل المتاح بوحدات "
+                "عمل مفيدة وآمنة (الأساسية أولًا ثم المتبقي للعلاجية)، مع توقف آمن "
+                "قبل تجاوز الحصة واستئناف بلا إعادة الحالات المكتملة، ولا اكتمال "
+                "للتقييم أو المقارنة قبل اكتمال الذراعين كاملة (162+14 لكل ذراع).",
         "refresh": QUOTA_LATEST_RECEIPT["refresh"],
         "live_gate": "scripts/kaggle/t3_full_eval_push_run.py يقيس الحصة الحية "
-                     "(kaggle quota_view) قبل أي دفع ويُخفض الجلسة عند النقص (خروج 3) "
-                     "بإيصال مكتوب — لا اعتماد على هذا الملف الثابت لحظة الإطلاق.",
+                     "(kaggle quota_view) قبل أي دفع ويبني خطة التشغيل من هذه "
+                     "الدوال نفسها (min_useful_hrs/plan_run) فاشلًا مغلقًا: النقص "
+                     "دون وحدة العمل المفيدة = إيصال مكتوب وخروج 3 بلا دفع، والسماح "
+                     "= حقن ميزانية التشغيل في النواة (GPU_BUDGET_H) فتتوقف بلطف "
+                     "قبل الحافة — لا اعتماد على هذا الملف الثابت لحظة الإطلاق.",
     }
     return {
         "kernel": "T3 — التقييم الكامل قبل/بعد تدريب Jais-3-32B (دفعة 40 — أمر المالك)",
@@ -148,6 +250,13 @@ def compute():
                             "probes_base_conservative_s": PROBES_BASE_MEAN_S,
                             "probes_adapter_conservative_s": PROBES_ADAPTER_MEAN_S},
         "session_limit_h": SESSION_LIMIT_H,
+        "quota_policy_batch41": {
+            "reserve_hrs": RESERVE_HRS,
+            "session_cap_h": SESSION_CAP_H,
+            "min_cases_useful": MIN_CASES_USEFUL,
+            "kernel_tail_h": KERNEL_TAIL_H,
+            "safety_pessimistic": SAFETY_PESSIMISTIC,
+        },
         "arm_base": arm_base,
         "arm_adapter": arm_adapter,
         "t3_total": t3_total,
@@ -166,16 +275,23 @@ def main():
     with open(out, "w", encoding="utf-8") as f:
         json.dump(model, f, ensure_ascii=False, indent=1)
     v = model["verdict"]
+    pb, pa = v["plan_from_latest_receipt"]["base"], v["plan_from_latest_receipt"]["adapter"]
     print(f"[T3 cost] الذراع الأساسية: {model['arm_base']['estimated_h']} GPU-س "
-          f"(تحفظي {model['arm_base']['pessimistic_h']}) · بوابة الدفع ≥ {model['arm_base']['min_quota_hrs_for_dispatch']}")
+          f"(تحفظي {model['arm_base']['pessimistic_h']}) · وحدة العمل المفيدة ≥ "
+          f"{model['arm_base']['useful_work_unit_min_hrs']}")
     print(f"[T3 cost] الذراع العلاجية: {model['arm_adapter']['estimated_h']} GPU-س "
-          f"(تحفظي {model['arm_adapter']['pessimistic_h']}) · بوابة الدفع ≥ {model['arm_adapter']['min_quota_hrs_for_dispatch']}")
+          f"(تحفظي {model['arm_adapter']['pessimistic_h']}) · وحدة العمل المفيدة ≥ "
+          f"{model['arm_adapter']['useful_work_unit_min_hrs']}")
     print(f"[T3 cost] T3 كاملًا: {model['t3_total']['realistic_h']}–{model['t3_total']['pessimistic_h']} GPU-س")
     print(f"[T3 quota] آخر إيصال مقيس ({QUOTA_LATEST_RECEIPT['utc']}): "
           f"{QUOTA_LATEST_RECEIPT['used_hrs']}/{QUOTA_LATEST_RECEIPT['total_hrs']} مستخدمة "
           f"→ المتبقي {v['remaining_hrs']} GPU-س · التجديد {v['refresh']}")
+    print(f"[T3 plan] base: {'مسموح — ميزانية ' + str(pb['budget_hrs']) + ' GPU-س (حجز علاجي ' + str(pb['adapter_reserve_hrs']) + ')'
+                          if not pb['blocked'] else 'ممنوع — ' + str(pb['block_reason'])}")
+    print(f"[T3 plan] adapter: {'مسموح — ميزانية ' + str(pa['budget_hrs']) + ' GPU-س'
+                             if not pa['blocked'] else 'ممنوع — ' + str(pa['block_reason'])}")
     print(f"[T3 verdict] {v['decision']} — الحصة {'تكفي' if v['suffices_for_full_measurement'] else 'لا تكفي'} "
-          f"لإكمال القياس كاملًا ({'نفّذ' if v['suffices_for_full_measurement'] else 'لا تشغيل جزئي — تجهيز إلى الجاهزية'})")
+          f"القياس كاملًا ({'نفّذ كاملًا' if v['suffices_for_full_measurement'] else 'تُستغل بوحدات عمل مفيدة — تشغيل جزئي مسموح بأمر دفعة 41'})")
     print(f"[written] {out}")
 
 

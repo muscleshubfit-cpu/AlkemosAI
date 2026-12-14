@@ -30,6 +30,13 @@
   "probes_adapter_conservative_s": 60.0
  },
  "session_limit_h": 12.0,
+ "quota_policy_batch41": {
+  "reserve_hrs": 0.25,
+  "session_cap_h": 11.5,
+  "min_cases_useful": 5,
+  "kernel_tail_h": 0.25,
+  "safety_pessimistic": 2.0
+ },
  "arm_base": {
   "label": "base",
   "pace_evidence": "evaluation/results/m3/before/m2-battery-cases-20-before-base-v3.jsonl",
@@ -38,7 +45,8 @@
   "download_and_load_h": 0.55,
   "estimated_h": 12.25,
   "pessimistic_h": 25.74,
-  "min_quota_hrs_for_dispatch": 14.0
+  "min_quota_hrs_for_dispatch": 14.0,
+  "useful_work_unit_min_hrs": 1.45
  },
  "arm_adapter": {
   "label": "adapter",
@@ -48,7 +56,8 @@
   "download_and_load_h": 0.55,
   "estimated_h": 1.66,
   "pessimistic_h": 4.57,
-  "min_quota_hrs_for_dispatch": 5.0
+  "min_quota_hrs_for_dispatch": 5.0,
+  "useful_work_unit_min_hrs": 0.85
  },
  "t3_total": {
   "realistic_h": 13.91,
@@ -60,10 +69,36 @@
   "arm_a_alone_exceeds_remaining": true,
   "cheapest_arm_alone_exceeds_remaining": false,
   "suffices_for_full_measurement": false,
-  "decision": "prepare-only-no-partial-runs",
-  "rule": "أمر المالك (T3 بند 5): إن لم تكفِ الحصة فلا يبدأ تشغيل جزئي — يكتمل التجهيز والاختبارات والبيانات والتحقق على CPU حتى الجاهزية، والإطلاق بعد التجديد عبر بوابة الحصة الحية الفاشلة-المغلقة.",
+  "plan_from_latest_receipt": {
+   "base": {
+    "arm": "base",
+    "policy": "دفعة 41 — استغلال الحصة المتاحة بلا شرط اكتمال T3 كاملًا: وحدة عمل مفيدة وآمنة أولًا · الأساسية أولًا ثم المتبقي للعلاجية · استئناف بلا إعادة الحالات المكتملة · لا اكتمال قبل الذراعين",
+    "full_arm_estimated_h": 12.25,
+    "min_useful_hrs": 1.45,
+    "blocked": false,
+    "block_reason": null,
+    "remaining_hrs": 4.04,
+    "budget_hrs": 2.13,
+    "adapter_reserve_hrs": 1.66,
+    "can_full_arm_now": false
+   },
+   "adapter": {
+    "arm": "adapter",
+    "policy": "دفعة 41 — استغلال الحصة المتاحة بلا شرط اكتمال T3 كاملًا: وحدة عمل مفيدة وآمنة أولًا · الأساسية أولًا ثم المتبقي للعلاجية · استئناف بلا إعادة الحالات المكتملة · لا اكتمال قبل الذراعين",
+    "full_arm_estimated_h": 1.66,
+    "min_useful_hrs": 0.85,
+    "blocked": false,
+    "block_reason": null,
+    "remaining_hrs": 4.04,
+    "budget_hrs": 3.79,
+    "adapter_reserve_hrs": 0.0,
+    "can_full_arm_now": true
+   }
+  },
+  "decision": "execute-partial-exploiting-available-quota",
+  "rule": "أمر المالك (دفعة 41 — النافذ على نص دفعة 40): لا يُشترط رصيد يكفي T3 كاملًا — تُقرأ الحصة الحية قبل كل تشغيل، ويُستغل المتاح بوحدات عمل مفيدة وآمنة (الأساسية أولًا ثم المتبقي للعلاجية)، مع توقف آمن قبل تجاوز الحصة واستئناف بلا إعادة الحالات المكتملة، ولا اكتمال للتقييم أو المقارنة قبل اكتمال الذراعين كاملة (162+14 لكل ذراع).",
   "refresh": "2026-12-19 00:00:00",
-  "live_gate": "scripts/kaggle/t3_full_eval_push_run.py يقيس الحصة الحية (kaggle quota_view) قبل أي دفع ويُخفض الجلسة عند النقص (خروج 3) بإيصال مكتوب — لا اعتماد على هذا الملف الثابت لحظة الإطلاق."
+  "live_gate": "scripts/kaggle/t3_full_eval_push_run.py يقيس الحصة الحية (kaggle quota_view) قبل أي دفع ويبني خطة التشغيل من هذه الدوال نفسها (min_useful_hrs/plan_run) فاشلًا مغلقًا: النقص دون وحدة العمل المفيدة = إيصال مكتوب وخروج 3 بلا دفع، والسماح = حقن ميزانية التشغيل في النواة (GPU_BUDGET_H) فتتوقف بلطف قبل الحافة — لا اعتماد على هذا الملف الثابت لحظة الإطلاق."
  },
  "constraints": "مجاني حصرًا · صفر مدفوعات · لا تدريب جديد · لا تغيير للأساس ولا لنصوص ADR-0025/0026 ولا D-5/D-15/D-17 · لا بيانات عملاء · أرقام التفكير وأي سجل بلا إجابة لا تُحتسب نجاحًا (قواعد b39r R1/R2/R3 في scripts/t3_paired_comparison.py)"
 }

@@ -156,10 +156,14 @@ PROFILES = {
         "COLLECT_ONLY": {"kind": "bool", "required": True, "default": "false"},
         "MAX_WAIT_MINUTES": {"kind": "int", "required": True, "default": "330", "min": 1, "max": 340},
     },
-    # (دفعة 40) سير t3-full-eval-jais32b: أربعة مدخلات حصرًا — الذراع وcollet_only
+    # (دفعة 40) سير t3-full-eval-jais32b: أربعة مدخلات حصرًا — الذراع وcollect_only
     # وسقف الانتظار وعتبة بوابة الحصة (0 = افتراض نموذج التكلفة المقيس للذراع —
     # تُطبق البوابة الحية داخل المنسق قبل أي دفع). كل شيء آخر ثابت في النواة
     # نفسها (t3_full_eval_jais32b.py — لا مدخلات حرة إلى الشل).
+    # (دفعة 41) صار معنى min_quota_hrs: تجاوز الحد الأدنى «لوحدة العمل المفيدة
+    # الآمنة» (base 1.45 · adapter 0.85 من الوتائر المقيسة) — لا عتبة اكتمال
+    # الذراع (14/5 التاريخية)؛ البوابة تبني ميزانية التشغيل من الحصة الحية
+    # المتاحة وتحقنها في النواة (توقف بلطف قبل حافة الحصة).
     "t3-full-eval": {
         "ARM": {"kind": "alias", "required": True, "default": "base"},
         "COLLECT_ONLY": {"kind": "bool", "required": True, "default": "false"},

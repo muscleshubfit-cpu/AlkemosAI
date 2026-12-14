@@ -4,6 +4,13 @@
 # t3_full_eval_jais32b.py — نواة T3: التقييم الكامل قبل/بعد تدريب Jais-3-32B
 # =============================================================================
 # (دفعة 40 — أمر المالك: «ابدأ المرحلة T3 — التقييم الكامل قبل/بعد تدريب Jais-3-32B»)
+# (دفعة 41 — أمر المالك النافذ: «استغل حصة Kaggle المتاحة فعليًا الآن — أطلق التقييم
+# بالقدر الذي تسمح به الحصة، وحدّد ميزانية تشغيل من الحصة الحية، وراقب الاستهلاك
+# وتوقف بأمان قبل تجاوز الحصة، مع استئناف بلا إعادة الحالات المكتملة، ولا تدّعِ
+# اكتمال التقييم أو المقارنة قبل اكتمال جميع الحالات والذراعين») — لذا تنزل النواة
+# بميزانية تشغيل (GPU_BUDGET_H) يضخّها المنسّق من الحصة الحية المقيسة حصرًا،
+# وتتوقف عن بدء حالات توليد جديدة عند السقف فتبقى النتائج الجزئية سليمة
+# ملتزمة قابلة للاستئناف (بذر الاستئناف عبر الجلسات — المرحلة 6 أدناه).
 #
 # T3 = مقارنة عادلة بين الذراعين على البطارية الكاملة 162 والمجسات الـ14 نفسها
 # وبنفس إعدادات التقييم:
@@ -56,6 +63,13 @@ MIN_GPUS = 2                                   # NF4 لأساس 32B يحتاج T
 EVID_NAME_STEM = "t3-full-eval-jais-32b"       # دليل الجلسة: {stem}-{arm}.json
 TAG_STEM = "t3"                                # وسم مخرجات العدّاء: t3-base | t3-adapter
 SEEDS_REL = "evaluation/results/m3/t3"         # بذر الاستئناف من المستودع (الملتزم آليًا)
+# (دفعة 41) ميزانية التشغيل من الحصة الحية — العلامة يحوّلها المنسّق حصرًا (مرة
+# واحدة حرفيًا)؛ بلا ميزانية = فشل مغلق قبل أي استهلاك: النواة لا تُدفع إلا عبر
+# المنسّق الذي يقرأ الحصة الفعلية (kaggle quota_view) ويبني الخطة من نموذج
+# التكلفة (scripts/t3_quota_cost.py — min_useful_hrs/plan_run).
+GPU_BUDGET_H = None
+KERNEL_TAIL_S = 15 * 60      # ذيل الأرشفة/الدليل داخل الميزانية (لا يبدأ توليد بعده)
+PROBES_MIN_WINDOW_S = 600    # لا تُبدأ المجسات إن قلّ نافذة التوليد عن ذلك (دون مجسين تحفظيًا)
 # -----------------------------------------------------------------------------
 
 import glob
@@ -130,6 +144,23 @@ def fail_closed(stage, msg):
 
 
 # ------------------------------------------------------------------ 1) البيئة
+step(f"T3 — 0) ميزانية الحصة الحية (فاشل-مغلق — دفعة 41)")
+if not isinstance(GPU_BUDGET_H, (int, float)) or GPU_BUDGET_H <= 0:
+    fail_closed("budget",
+                "GPU_BUDGET_H غير مضخوخة/غير صالحة — النواة تُدفع حصرًا عبر المنسّق "
+                "(t3_full_eval_push_run.py) الذي يقرأ الحصة الحية (kaggle quota_view) "
+                "ويبني ميزانية التشغيل من نموذج التكلفة المقيس (plan_run) — لا تشغيل "
+                "بلا سقف حصة (أمر المالك: توقف بأمان قبل تجاوز الحصة)")
+GEN_STOP_S = T0 + GPU_BUDGET_H * 3600 - KERNEL_TAIL_S
+save_evidence("budget", {
+    "gpu_budget_h": GPU_BUDGET_H, "kernel_tail_s": KERNEL_TAIL_S,
+    "gen_window_s": round(GPU_BUDGET_H * 3600 - KERNEL_TAIL_S, 1),
+    "note": "ميزانية محقونة من الحصة الحية المقيسة لحظة الدفع — لا يبدأ توليد جديد "
+            "بعد السقف فلا تتجاوز النواة حافة الحصة أبدًا (دفعة 41)",
+})
+print(f"ميزانية الحصة: {GPU_BUDGET_H} GPU-س · نافذة التوليد {round((GEN_STOP_S - time.time()) / 60, 1)}د "
+      f"(السقف يُحفظ له ذيل أرشفة {KERNEL_TAIL_S}ث)", flush=True)
+
 step(f"T3 — 1) البيئة: الذراع «{ARM}» على جلسة GPU T4×2 (المطلوب ≥{MIN_GPUS} GPUs)")
 run(["nvidia-smi"], check=False)
 gpus = []
@@ -264,6 +295,7 @@ save_evidence("license_and_tree", {"license_tags": tags, "revision": api.get("sh
 print(f"الترخيص: {tags} · {len(shards)} شريحة ({total_bytes / 1024**3:.1f}GB)")
 
 import m3_canary_lib as mlib  # المكتبة الصرفة (بلا torch) من المستودع المستنسخ
+import t3_kernel_lib as tlib  # (دفعة 41) حارس ميزانية الحصة — الإيقاف اللطيف عند السقف
 mounts = {}
 for m in ("/tmp", "/kaggle/tmp", "/kaggle/working"):
     if os.path.isdir(m):
@@ -328,7 +360,7 @@ battery_cmd = [sys.executable, "scripts/m2_run_battery.py",
 if ARM == "adapter":
     battery_cmd += ["--adapter", adapter_dir]
 print(f"$ {' '.join(battery_cmd)} (cwd={REPO})", flush=True)
-battery_rc = subprocess.run(battery_cmd, cwd=REPO).returncode
+battery_rc, battery_stopped = tlib.run_until_deadline(battery_cmd, REPO, GEN_STOP_S)
 
 
 def count_jsonl(name):
@@ -338,48 +370,79 @@ def count_jsonl(name):
 
 n_battery = count_jsonl(f"m2-battery-full-162-{TAG}.jsonl")
 save_evidence("battery", {"returncode": battery_rc, "n_done": n_battery,
-                           "n_target": N_BATTERY_TARGET})
+                           "n_target": N_BATTERY_TARGET,
+                           "stopped_for_budget": battery_stopped})
 shutil.make_archive(os.path.join("/kaggle/working", "t3-out"), "zip", OUT)
 print(f"[battery] rc={battery_rc} · منجز {n_battery}/{N_BATTERY_TARGET} — أرشيف محدث")
 
 # ------------------------------------------------------ 8) مجسات المدرب 14
 step(f"8) مجسات المدرب v1.3 الـ14 بميزانية {PROBES_MAX_TOKENS} رمزًا (الذراع {ARM})")
-probes_cmd = [sys.executable, "scripts/m2_run_battery.py",
-              "--channel", "transformers", "--model", LOCAL_MODEL,
-              "--trust-remote-code", "--load-4bit",
-              "--max-gpu-gib", str(MAX_GPU_GIB),
-              "--probes", "--max-tokens", str(PROBES_MAX_TOKENS),
-              "--n-ctx", str(N_CTX), "--out-dir", OUT, "--tag", TAG, "--resume"]
-if ARM == "adapter":
-    probes_cmd += ["--adapter", adapter_dir]
-print(f"$ {' '.join(probes_cmd)} (cwd={REPO})", flush=True)
-probes_rc = subprocess.run(probes_cmd, cwd=REPO).returncode
-n_probes = count_jsonl(f"m2-probes-{TAG}.jsonl")
-save_evidence("probes", {"returncode": probes_rc, "n_done": n_probes,
-                          "n_target": len(PROBE_IDS_TARGET)})
+probes_skipped = battery_stopped or (GEN_STOP_S - time.time()) < PROBES_MIN_WINDOW_S
+probes_rc, probes_stopped = None, False
+if probes_skipped:
+    save_evidence("probes", {"skipped": True,
+                             "reason": "budget-window",
+                             "window_left_s": round(GEN_STOP_S - time.time(), 1),
+                             "n_done": count_jsonl(f"m2-probes-{TAG}.jsonl"),
+                             "n_target": len(PROBE_IDS_TARGET),
+                             "note": "نافذة التوليد المتبقية دون المجسين التحفظيين — لا "
+                                     "يبدأ ما لا ينجز وحدة مفيدة؛ المجسات تستأنف في "
+                                     "الدفع التالي بالبذر (لا إعادة للمنجز)"})
+    print(f"[probes] تُتخطى هذه الجلسة — نافذة التوليد المتبقية {round((GEN_STOP_S - time.time()) / 60, 1)}د "
+          f"دون الحد {PROBES_MIN_WINDOW_S}ث (دفعة 41: ميزانية الحصة أصلًا)", flush=True)
+else:
+    probes_cmd = [sys.executable, "scripts/m2_run_battery.py",
+                  "--channel", "transformers", "--model", LOCAL_MODEL,
+                  "--trust-remote-code", "--load-4bit",
+                  "--max-gpu-gib", str(MAX_GPU_GIB),
+                  "--probes", "--max-tokens", str(PROBES_MAX_TOKENS),
+                  "--n-ctx", str(N_CTX), "--out-dir", OUT, "--tag", TAG, "--resume"]
+    if ARM == "adapter":
+        probes_cmd += ["--adapter", adapter_dir]
+    print(f"$ {' '.join(probes_cmd)} (cwd={REPO})", flush=True)
+    probes_rc, probes_stopped = tlib.run_until_deadline(probes_cmd, REPO, GEN_STOP_S)
+    save_evidence("probes", {"returncode": probes_rc,
+                             "n_done": count_jsonl(f"m2-probes-{TAG}.jsonl"),
+                             "n_target": len(PROBE_IDS_TARGET),
+                             "skipped": False,
+                             "stopped_for_budget": probes_stopped})
 
 # ------------------------------------------------------------ 9) الحكم الختامي
 shutil.make_archive(os.path.join("/kaggle/working", "t3-out"), "zip", OUT)
+n_probes = count_jsonl(f"m2-probes-{TAG}.jsonl")
 complete = (n_battery == N_BATTERY_TARGET and n_probes == len(PROBE_IDS_TARGET)
             and battery_rc == 0 and probes_rc == 0)
+partial = bool(battery_stopped or probes_stopped or probes_skipped)
 save_evidence("verdict", {
     "arm": ARM,
-    "battery": {"done": n_battery, "target": N_BATTERY_TARGET, "returncode": battery_rc},
-    "probes": {"done": n_probes, "target": len(PROBE_IDS_TARGET), "returncode": probes_rc},
+    "battery": {"done": n_battery, "target": N_BATTERY_TARGET, "returncode": battery_rc,
+                "stopped_for_budget": battery_stopped},
+    "probes": {"done": n_probes, "target": len(PROBE_IDS_TARGET), "returncode": probes_rc,
+                "stopped_for_budget": probes_stopped, "skipped_for_budget": probes_skipped},
+    "gpu_budget_h": GPU_BUDGET_H,
     "complete": complete,
+    "partial_for_budget": partial,
     "resumable": not complete,
-    "note": "انتهت الجلسة عند حد Kaggle 12س؟ النتائج الجزئية الملتزمة تُبذر للدفع التالي "
-            "(collect يلتزمها آليًا ثم أعِد التشغيل لنفس الذراع — إكمال لا إعادة توليد)",
+    "note": ("توقفت الجلسة عند سقف ميزانية الحصة الحية (دفعة 41 — أمر المالك: استغلال "
+             "المتاح والتوقف الآمن قبل الحافة) — النتائج الجزئية ملتزمة سليمة وتُستأنف "
+             "بالبذر بلا إعادة أي حالة مكتملة؛ ولا اكتمال للتقييم أو المقارنة إلا "
+             "باكتمال الذراعين كاملة (162+14 لكل ذراع)" if partial else
+             "انتهت الجلسة عند حد Kaggle 12س؟ النتائج الجزئية الملتزمة تُبذر للدفع التالي "
+             "(collect يلتزمها آليًا ثم أعِد التشغيل لنفس الذراع — إكمال لا إعادة توليد)"),
 })
 print("\n" + "=" * 70)
 print(f"T3 [{ARM}] — بطارية {n_battery}/{N_BATTERY_TARGET} · مجسات "
-      f"{n_probes}/{len(PROBE_IDS_TARGET)} · complete={complete}")
+      f"{n_probes}/{len(PROBE_IDS_TARGET)} · complete={complete} · partial_for_budget={partial}")
 print(f"الدليل: {EVID}")
 print(f"المضغوط: /kaggle/working/t3-out.zip")
-if battery_rc != 0 or probes_rc != 0:
+if partial:
+    # توقف الميزانية = مآل سليم لا فشلًا: خروج 0 ليجمع السير الأدلة ويلتزمها (لا إخفاق مخفي)
+    print("توقف عند سقف ميزانية الحصة — النتائج الجزئية مؤرشفة ومكتوبة في الدليل "
+          "(استئناف الدفع التالي بلا إعادة توليد — دفعة 41)")
+elif battery_rc != 0 or probes_rc != 0:
     if complete:
         print("تحذير: اكتملت الأعداد رغم رمز فشل — راجع سجل العدّاء (لا يعلن اكتمال أعمى)")
     else:
         raise RuntimeError(f"فشل طور التوليد (battery rc={battery_rc} · probes rc={probes_rc}) "
                            "— الأدلة الجزئية مؤرشفة ومكتوبة في الدليل (لا فقد)")
-print("الخطوة التالية: سير t3-full-eval-jais32b يجمع ويلتزم ويشغّل المقارنة المقترنة آليًا.")
+print("الخطوة التالية: سير t3-full-eval-jais32b يجمع ويلتزم ويشغّل المقارنة المقترنة آليًا عند اكتمال الذراعين.")
