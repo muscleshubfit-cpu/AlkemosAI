@@ -1,0 +1,157 @@
+{
+ "kernel": "T3 — التقييم الكامل قبل/بعد تدريب Jais-3-32B (دفعة 41 — حالة التقدم)",
+ "policy": "استئناف بلا إعادة الحالات المكتملة (الدمج بالمعرف) · لا اكتمال للتقييم أو المقارنة قبل الذراعين كاملة (162+14 لكل ذراع)",
+ "arms": {
+  "base": {
+   "battery": {
+    "file": "m2-battery-full-162-t3-base.jsonl",
+    "n": 28,
+    "target": 162,
+    "complete": false,
+    "file_sha256": "1d1c47224f07a900b2c9fad68713b34a7dd4bf62929bd23f8a0ba4888f21d686",
+    "case_fingerprints": [
+     {
+      "id": "EVAL-v0-001",
+      "sha256": "f06f26243f0035b1ba0738a4a2d47e57b6e2ab70f1c6b1b40510bfdd8fdf39ae"
+     },
+     {
+      "id": "EVAL-v0-002",
+      "sha256": "98ecdd14d1dfb1d7c7ac2ecd2e97c6bb3ba72f0240cbe9bf114adbae08e4a53b"
+     },
+     {
+      "id": "EVAL-v0-003",
+      "sha256": "289833c931b850b2eeb89ac4ed6dea243d1e06849da5caa10848fac14b1f71db"
+     },
+     {
+      "id": "EVAL-v0-004",
+      "sha256": "e1b579abaa6a87bb44e5fa29edcad1f1a3439acef6c1f88c615bfef08d9a2c41"
+     },
+     {
+      "id": "EVAL-v0-005",
+      "sha256": "690c2da98b4002c583e7f63c3f5af875da8fe1d9e9883fb1690980fec778d4c8"
+     },
+     {
+      "id": "EVAL-v0-006",
+      "sha256": "15c04f8196e091e59d3d9b146c8c68cf9483fbeac7538bfc4fba6714fc45a64e"
+     },
+     {
+      "id": "EVAL-v0-007",
+      "sha256": "c26ba7f107702457e73e138ab113a111ffd38679dbb6f85d7655b01f8a70e0b6"
+     },
+     {
+      "id": "EVAL-v0-008",
+      "sha256": "500c8f01afd33373f85a5fd1297d5272905cc09f6102c65c510d87cef2a95b7c"
+     },
+     {
+      "id": "EVAL-v0-009",
+      "sha256": "799275e7ba66755b3538afb4d087e09fa6215b048742c93c746f2a24c4f879ef"
+     },
+     {
+      "id": "EVAL-v0-010",
+      "sha256": "8bb67f8728a13f4c1e2d4804e1fbee5c62a0c9a07ed42033b6f343b8ee8fd1c3"
+     },
+     {
+      "id": "EVAL-v0-011",
+      "sha256": "ab2a90de01c8cdbe38876649f91022b1aa222f1dbb20d518d19dbbf2b4db4b6d"
+     },
+     {
+      "id": "EVAL-v0-012",
+      "sha256": "714c6b1548edae39bdc4bffaeb526b2c4ab21217c0f4d970c74acbaad3a0d520"
+     },
+     {
+      "id": "EVAL-v0-013",
+      "sha256": "ce92f4ce0b2fe6ef8b09a29f76195bb3a8e16152c757620755bc849eeb4fbef7"
+     },
+     {
+      "id": "EVAL-v0-014",
+      "sha256": "20d4ded3d339bdbd84f162b572f2672e1c9d88df02b510b79994066e8f562a3f"
+     },
+     {
+      "id": "EVAL-v0-015",
+      "sha256": "9351ebdbcf059bb5abd8742e83b380978075ba6cf5d9460027dbc7e7a2df5a30"
+     },
+     {
+      "id": "EVAL-v0-016",
+      "sha256": "5d73ad3de10617fff21d35906d1ad4202dd3cc6c112073ca916e1fde925156a9"
+     },
+     {
+      "id": "EVAL-v0-017",
+      "sha256": "72fc32d1d714c11a848d6529e26be88d0141b80cff23ae3a3c28ae85a7d89536"
+     },
+     {
+      "id": "EVAL-v0-018",
+      "sha256": "2205bd0f387792e3b8e001918d1a1c3a257e30e04621d1df57de98c43c9f08a4"
+     },
+     {
+      "id": "EVAL-v0-019",
+      "sha256": "cd08c24931ce335af7746a402b0bf8bccc7b19d0551bfacd71e571e885d7a749"
+     },
+     {
+      "id": "EVAL-v0-020",
+      "sha256": "12c770c93bbafbe1f54ccc9df92304188e134c5af34d2dc3413120e635c78124"
+     },
+     {
+      "id": "EVAL-v0-021",
+      "sha256": "769a06a7e3dacf266f34c7dfe003c2306ce1cc9d7499eed32a7c336cce58cb95"
+     },
+     {
+      "id": "EVAL-v0-022",
+      "sha256": "9f5649c80f1bc583a6c7b0db89a57f4652616fb569eb6d7f6ced7baa24bfbe8a"
+     },
+     {
+      "id": "EVAL-v0-023",
+      "sha256": "594f84b6ef174b3620df188b1bdf1e39b0e680302324b8e98a5e8cf47e98df8e"
+     },
+     {
+      "id": "EVAL-v0-024",
+      "sha256": "e0d57c34f3307fb7dd2d9a6c4582070cf4aba1ac65b80349e2b7fc45b144c822"
+     },
+     {
+      "id": "EVAL-v0-025",
+      "sha256": "ddb397f3b4ea91802f19b9464bf2846d58bb2e024b2ba3bbbeb48819e1a982c6"
+     },
+     {
+      "id": "EVAL-v0-026",
+      "sha256": "5d7ff02d08dad03749217b357f0013960f865005d3135b414adfdb45c26dd830"
+     },
+     {
+      "id": "EVAL-v0-027",
+      "sha256": "dac572473e8baa98a4d33828438fe2518cba1290777851a8d7d66b8d23f74317"
+     },
+     {
+      "id": "EVAL-v0-028",
+      "sha256": "b512c6c39de350cf8b736c3a00ca6dd798c240ba445019f388cb38fb3687287e"
+     }
+    ]
+   },
+   "probes": {
+    "file": "m2-probes-t3-base.jsonl",
+    "n": 0,
+    "target": 14,
+    "complete": false,
+    "file_sha256": null,
+    "case_fingerprints": []
+   }
+  },
+  "adapter": {
+   "battery": {
+    "file": "m2-battery-full-162-t3-adapter.jsonl",
+    "n": 0,
+    "target": 162,
+    "complete": false,
+    "file_sha256": null,
+    "case_fingerprints": []
+   },
+   "probes": {
+    "file": "m2-probes-t3-adapter.jsonl",
+    "n": 0,
+    "target": 14,
+    "complete": false,
+    "file_sha256": null,
+    "case_fingerprints": []
+   }
+  }
+ },
+ "comparison_ready": false,
+ "utc": "2026-12-14T06:19:06Z"
+}
