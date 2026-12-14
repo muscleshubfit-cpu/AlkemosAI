@@ -70,6 +70,16 @@ T3C-T18 (دفعة 41) التشغيل الجزئي والاستئناف: دمج �
 T3C-T19 (دفعة 41 — برهان التشغيل الأول) بصمة النواة حتمية لكل ذراع: id = title
        = مرجع الاستقصاء/التنزيل بضميمة الذراع — Kaggle يشتق الslug من العنوان
        لا من المعرف (إصلاح 403 kernels.get الفعلي من التشغيل 49212173187).
+T3C-T20 (دفعة 41 — استكمال بأمر المالك: «راجع حساب ميزانية 1.90 GPU-h
+       مراجعة برمجية فعلية» — حل التعارض الحسابي الموثق) نافذة التوليد
+       وحاجة الذراع من الثوابت المقيسة نفسها: نافذة 1.90 − 0.55 − 0.25 =
+       **1.10** لا «1.11» (خطأ نص تقرير الدفعة 41 §2 الذي صُحح) · الحاجة
+       التحفظية (بطارية مقيسة 0.88 + مجسات تحفظية 0.23) = 1.11 > 1.10 — أي
+       قد يتوقف آخر مجس عند أسوأ الحدود بأمان (partial_for_budget قابل
+       للاستئناف — لا تجاوز للحافة أبدًا) · وبالمجسات المقيسة (18س) تتسع بسهولة
+       (0.95 ≤ 1.10) · الكلفة الكلية مع الذيل 1.91 لا تتجاوز الميزانية+الهامش
+       (1.90+0.25) · الميزانية 1.90 نفسها من خطة plan_run(2.15) بالإيصال
+       الحي الملزم — الحساب كله من دالة واحدة (window_fit) لا من نص مكتوب يدويًا.
 """
 import hashlib
 import json
@@ -621,6 +631,33 @@ def t19_kernel_slug_title_id_consistency():
     check("T3C-T19 بصمة النواة حتمية لكل ذراع: id = title = مرجع الاستقصاء/التنزيل بضميمة الذراع (برهان إصلاح 403 kernels.get من التشغيل الأول)", bool(ok))
 
 
+def t20_window_fit_arithmetic():
+    """(دفعة 41 — استكمال) حل التعارض الحسابي المكتشف بالمراجعة البرمجية الفعلية:
+    نص التقرير كتب «1.90 − 0.55 − 0.25 = 1.11س نافذة» والصحيح 1.10 — والفارق
+    الحرج: الحاجة التحفظية 1.11 > 1.10 فلا يصح ادعاء «الذراع كاملة تتسع» إلا
+    بالوتيرة المقيسة للمجسات؛ الدالة الحتمية window_fit صار مصدر الحساب الوحيد
+    (لا نص يدوي) — والاقتصار عند أسوأ الحدود مآل ميزانية آمن قابل للاستئناف."""
+    import t3_quota_cost as cost
+    ok = True
+    # نافذة التوليد للذراع العلاجية بميزانية 1.90 (الإيصال الحي 2.15):
+    w = cost.window_fit("adapter", 1.90)
+    ok = ok and w["window_gen_h"] == 1.10 and w["budget_hrs"] == 1.90
+    ok = ok and w["need_gen_h"] == 1.11 and w["full_arm_fits"] is False
+    ok = ok and w["full_arm_with_tail_h"] == 1.36 and w["full_arm_total_h"] == 1.91
+    # بالمجسات المقيسة (18ث — دليل الجلسة العلاجية n=4): تتسع الذراع بسهولة
+    wm = cost.window_fit("adapter", 1.90, probes_s=18.0)
+    ok = ok and wm["need_gen_h"] == 0.95 and wm["full_arm_fits"] is True
+    # الميزانية 1.90 نفسها من خطة plan_run بالإيصال الحي (المصدر الملزم) — لا من نص
+    ok = ok and cost.plan_run(2.15, "adapter")["budget_hrs"] == 1.90
+    # أسوأ الحدود (1.91) لا يتجاوز الميزانية + هامش الأمان (1.90 + 0.25) أبدًا
+    ok = ok and w["full_arm_total_h"] <= 1.90 + cost.RESERVE_HRS
+    # نفس الحساب لذراع الأساسية بميزانيتها الموثقة 2.13 (الإيصال 4.04):
+    wb = cost.window_fit("base", 2.13)
+    ok = ok and wb["window_gen_h"] == 1.33 and wb["need_gen_h"] == 11.70 \
+        and wb["full_arm_fits"] is False  # بطاريتها المقيسة 10.53 + مجساتها التحفظية 1.17 = 11.7 ≫ نافذة 1.33 — جزئية بالتصميم (استئناف عبر الجلسات)
+    check("T3C-T20 (استكمال دفعة 41) اتساق نافذة التوليد برمجيًا: 1.90 − 0.55 − 0.25 = 1.10 لا 1.11 (تصحيح نص التقرير) · الحاجة التحفظية 1.11 > 1.10 ⇒ آخر مجس قد يتوقف للميزانية بأمان (partial/resumable — صفر تجاوز) · بالمجسات المقيسة 0.95 تتسع · أسوأ الحدود 1.91 ≤ ميزانية+هامش 2.15 · الميزانية من plan_run بالإيصال نفسه", bool(ok))
+
+
 def main():
     tests = [t01_cost_model_deterministic_and_consistent, t02_kernel_bindings_fail_closed,
              t03_protocol_fairness_structural, t04_inference_only_no_training,
@@ -631,7 +668,7 @@ def main():
              t13_determinism, t14_evidence_commit_fail_closed,
              t15_workflow_structure, t16_no_secrets,
              t17_budget_watchdog_behavioral, t18_partial_merge_progress_and_comparison_gate,
-             t19_kernel_slug_title_id_consistency]
+             t19_kernel_slug_title_id_consistency, t20_window_fit_arithmetic]
     for t in tests:
         try:
             t()

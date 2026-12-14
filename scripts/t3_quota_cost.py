@@ -195,6 +195,38 @@ def plan_run(remaining_hrs, arm, min_useful_override=None, model=None):
     return plan
 
 
+def window_fit(arm, budget_hrs, probes_s=None):
+    """(دفعة 41 — استكمال) اتساق نافذة التوليد مقابل حاجة الذراع الكاملة — حتمي.
+
+    حل التعارض الحسابي الموثق (مراجعة برمجية فعلية بأمر المالك): نص تقرير الدفعة
+    41 §2 كتب نافذة التوليد «1.90 − 0.55 − 0.25 = 1.11س» والصحيح **1.10س** —
+    نافذة التوليد = الميزانية − التنزيل/التحميل المقيس − ذيل الأرشفة/الدليل
+    (كلها داخل الميزانية). حاجة الذراع الكاملة بالتحفظ (بطارية بوتيرتها المقيسة
+    + مجسات تحفظية) = 1.11 > 1.10 — أي عند أسوأ الحدود قد يتوقف آخر مجس عند
+    سقف الميزانية بأمان (partial_for_budget قابل للاستئناف) — **لا تجاوز لحافة
+    الحصة أبدًا**؛ وبالوتيرة المقيسة للمجسات تتسع الذراع بسهولة.
+
+    probes_s: وتيرة مجس اختيارية للفحص (الافتراضي الثابت التحفظي للذراع)."""
+    pace = BASE_ARM["mean_s_per_case"] if arm == "base" else ADAPTER_ARM["mean_s_per_case"]
+    probes = probes_s if probes_s is not None else (
+        PROBES_BASE_MEAN_S if arm == "base" else PROBES_ADAPTER_MEAN_S)
+    budget = round(float(budget_hrs), 2)
+    window = round(budget - DOWNLOAD_AND_LOAD_H - KERNEL_TAIL_H, 2)
+    need = round(_hours(N_BATTERY, pace) + _hours(N_PROBES, probes), 2)
+    return {
+        "arm": arm,
+        "budget_hrs": budget,
+        "window_gen_h": window,
+        "need_gen_h": need,
+        "full_arm_fits": bool(need <= window),
+        "full_arm_with_tail_h": round(need + KERNEL_TAIL_H, 2),
+        "full_arm_total_h": round(need + KERNEL_TAIL_H + DOWNLOAD_AND_LOAD_H, 2),
+        "note": "النافذة = الميزانية − التنزيل/التحميل − الذيل (كلها مقيسة/موثقة) · "
+                "الحاجة = بطارية بوتيرتها المقيسة + مجسات بثابتها التحفظي · "
+                "عدم التسع عند أسوأ الحدود = توقف ميزانية آمن قابل للاستئناف لا تجاوز",
+    }
+
+
 def compute():
     remaining = round(QUOTA_LATEST_RECEIPT["total_hrs"] - QUOTA_LATEST_RECEIPT["used_hrs"], 2)
     arm_base = arm_estimate(BASE_ARM["mean_s_per_case"], PROBES_BASE_MEAN_S,
