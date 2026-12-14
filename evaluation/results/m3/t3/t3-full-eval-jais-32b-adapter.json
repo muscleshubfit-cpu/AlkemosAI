@@ -5,20 +5,20 @@
  "model_repo": "inception42/Jais-3-32B",
  "stages": {
   "budget": {
-   "gpu_budget_h": 1.91,
+   "gpu_budget_h": 1.9,
    "kernel_tail_s": 900,
-   "gen_window_s": 5976.0,
+   "gen_window_s": 5940.0,
    "note": "ميزانية محقونة من الحصة الحية المقيسة لحظة الدفع — لا يبدأ توليد جديد بعد السقف فلا تتجاوز النواة حافة الحصة أبدًا (دفعة 41)"
   },
   "environment": {
    "gpus": [
-    "GPU 0: Tesla T4 (UUID: GPU-c861bb5f-e224-a6ae-fbf2-06a49e62b2ee)",
-    "GPU 1: Tesla T4 (UUID: GPU-aefc72c2-664b-59da-6600-35e9342980bc)"
+    "GPU 0: Tesla T4 (UUID: GPU-27f8123b-74af-cb4a-cd31-dc858d208252)",
+    "GPU 1: Tesla T4 (UUID: GPU-c980b02f-0551-94fa-80b1-4e8b3b0cd60c)"
    ]
   },
   "repo": {
-   "sha": "d6815f80fa4b7224a867f62a22890a533406d72d",
-   "state_head": "> **آخر تحديث:** 2026-12-14 (Africa/Cairo) — **دفعة 40 — بدء المرحلة T3 (أمر المالك ببنوده السبعة): التقييم الكامل قبل/بعد تدريب Jais-3-32B — فحص الحصة الفعلي وحكمها أولًا: آخر إيصال GPU مقيس في المست"
+   "sha": "9e03426d5da4cb9c9aa4ebaf75dc033e894f1e00",
+   "state_head": "> **آخر تحديث:** 2026-12-14 (Africa/Cairo) — **دفعة 41 — تصحيح بوابة الحصة وإطلاق T3 الفعلي بالحصة المتاحة (أمر المالك النافذ على نص دفعة 40: «لا تشترط رصيدًا يكفي تقييم T3 كاملًا؛ اقرأ الحصة الفعلية "
   },
   "versions": {
    "torch": "2.11.0+cu130",
@@ -57,10 +57,145 @@
    "temperature": 0.0
   },
   "adapter_binding": {
-   "fatal": "بطاقة المحول base_model=/tmp/jais32b-local ≠ inception42/Jais-3-32B"
+   "dir": "/kaggle/input/notebooks/alkemosai/m3-canary-jais32b/canary-out/adapter-r8-therapeutic",
+   "adapter_model_sha256": "53715c55daac6ab3853df047711d7accb62263f3bd030689bca904a6fff40441",
+   "base_model": "inception42/Jais-3-32B",
+   "card_readme_base_model": "inception42/Jais-3-32B",
+   "peft_config_base_model": "/tmp/jais32b-local",
+   "binding_rule": "البصمة sha256 الملتزمة (دليل الجلسة العلاجية 0a24927) هي الضمان الحاكم + بطاقة README المصححة من التدريب نفسه (readme_verified=true) أو مسار peft المحلي الموثق (ثابت النواة LOCAL_MODEL)",
+   "files": [
+    "README.md",
+    "adapter_config.json",
+    "adapter_model.safetensors",
+    "chat_template.jinja",
+    "tokenizer.json",
+    "tokenizer_config.json"
+   ]
+  },
+  "license_and_tree": {
+   "license_tags": [
+    "apache-2.0"
+   ],
+   "revision": "c87efc1f6d94b1f5152ba1d2220aa68cdcb5f4ed",
+   "n_shards": 14,
+   "total_bytes": 69588030549
+  },
+  "download": {
+   "bytes": 69558676624,
+   "seconds": 1254.7,
+   "mb_per_s": 52.9,
+   "shards": [
+    {
+     "file": "model-00000-of-00014.safetensors",
+     "bytes": 5132779728,
+     "s": 80.5
+    },
+    {
+     "file": "model-00001-of-00014.safetensors",
+     "bytes": 5179967608,
+     "s": 89.4
+    },
+    {
+     "file": "model-00002-of-00014.safetensors",
+     "bytes": 5179967624,
+     "s": 93.2
+    },
+    {
+     "file": "model-00003-of-00014.safetensors",
+     "bytes": 5179967624,
+     "s": 149.2
+    },
+    {
+     "file": "model-00004-of-00014.safetensors",
+     "bytes": 5179967624,
+     "s": 66.9
+    },
+    {
+     "file": "model-00005-of-00014.safetensors",
+     "bytes": 5179967624,
+     "s": 71.4
+    },
+    {
+     "file": "model-00006-of-00014.safetensors",
+     "bytes": 5179967624,
+     "s": 93.8
+    },
+    {
+     "file": "model-00007-of-00014.safetensors",
+     "bytes": 5179967624,
+     "s": 63.6
+    },
+    {
+     "file": "model-00008-of-00014.safetensors",
+     "bytes": 5179967640,
+     "s": 74.6
+    },
+    {
+     "file": "model-00009-of-00014.safetensors",
+     "bytes": 5179967640,
+     "s": 100.4
+    },
+    {
+     "file": "model-00010-of-00014.safetensors",
+     "bytes": 5179967640,
+     "s": 155.8
+    },
+    {
+     "file": "model-00011-of-00014.safetensors",
+     "bytes": 5368725552,
+     "s": 93.5
+    },
+    {
+     "file": "model-00012-of-00014.safetensors",
+     "bytes": 5326777256,
+     "s": 85.4
+    },
+    {
+     "file": "model-00013-of-00014.safetensors",
+     "bytes": 1930717816,
+     "s": 33.8
+    }
+   ]
+  },
+  "resume_seed": {
+   "note": "لا نتائج سابقة — تشغيل من الصفر"
+  },
+  "battery": {
+   "returncode": 0,
+   "n_done": 162,
+   "n_target": 162,
+   "stopped_for_budget": false
+  },
+  "probes": {
+   "returncode": 0,
+   "n_done": 14,
+   "n_target": 14,
+   "skipped": false,
+   "stopped_for_budget": false
+  },
+  "verdict": {
+   "arm": "adapter",
+   "battery": {
+    "done": 162,
+    "target": 162,
+    "returncode": 0,
+    "stopped_for_budget": false
+   },
+   "probes": {
+    "done": 14,
+    "target": 14,
+    "returncode": 0,
+    "stopped_for_budget": false,
+    "skipped_for_budget": false
+   },
+   "gpu_budget_h": 1.9,
+   "complete": true,
+   "partial_for_budget": false,
+   "resumable": false,
+   "note": "انتهت الجلسة عند حد Kaggle 12س؟ النتائج الجزئية الملتزمة تُبذر للدفع التالي (collect يلتزمها آليًا ثم أعِد التشغيل لنفس الذراع — إكمال لا إعادة توليد)"
   }
  },
  "failure": null,
- "elapsed_min": 0.7,
- "utc": "2026-12-14T06:22:04Z"
+ "elapsed_min": 70.1,
+ "utc": "2026-12-14T19:51:20Z"
 }

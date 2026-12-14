@@ -3,7 +3,7 @@
  "kernel_url": "https://www.kaggle.com/code/AlkemosAI/t3-full-eval-jais32b-adapter",
  "arm": "adapter",
  "model_repo": "inception42/Jais-3-32B",
- "status": "ERROR",
+ "status": "COMPLETE",
  "failure_message": null,
  "quota_gate": {
   "arm": "adapter",
@@ -25,7 +25,7 @@
  },
  "quota_after": {
   "gpu": {
-   "used_hrs": 27.85,
+   "used_hrs": 29.02,
    "reserved_hrs": 0.0,
    "total_hrs": 30.0
   },
@@ -42,5 +42,5 @@
  "probes_max_tokens": 2560,
  "n_ctx": 4096,
  "full_162": true,
- "utc": "2026-12-14T06:22:45Z"
+ "utc": "2026-12-14T19:51:37Z"
 }
