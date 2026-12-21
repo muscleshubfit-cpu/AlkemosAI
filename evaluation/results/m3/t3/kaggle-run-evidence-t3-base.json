@@ -12,7 +12,7 @@
  },
  "quota_before": {
   "gpu": {
-   "used_hrs": 26.01,
+   "used_hrs": 5.34,
    "reserved_hrs": 0.0,
    "total_hrs": 30.0
   },
@@ -21,11 +21,11 @@
    "reserved_hrs": 0.0,
    "total_hrs": 20.0
   },
-  "refresh": "2026-12-19 00:00:00"
+  "refresh": "2026-12-26 00:00:00"
  },
  "quota_after": {
   "gpu": {
-   "used_hrs": 27.84,
+   "used_hrs": 10.37,
    "reserved_hrs": 0.0,
    "total_hrs": 30.0
   },
@@ -34,7 +34,7 @@
    "reserved_hrs": 0.0,
    "total_hrs": 20.0
   },
-  "refresh": "2026-12-19 00:00:00"
+  "refresh": "2026-12-26 00:00:00"
  },
  "collect_only": true,
  "gate_only": false,
@@ -42,5 +42,5 @@
  "probes_max_tokens": 2560,
  "n_ctx": 4096,
  "full_162": true,
- "utc": "2026-12-14T06:19:06Z"
+ "utc": "2026-12-21T04:46:15Z"
 }

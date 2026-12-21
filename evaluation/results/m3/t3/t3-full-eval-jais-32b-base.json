@@ -5,20 +5,20 @@
  "model_repo": "inception42/Jais-3-32B",
  "stages": {
   "budget": {
-   "gpu_budget_h": 2.13,
+   "gpu_budget_h": 11.5,
    "kernel_tail_s": 900,
-   "gen_window_s": 6768.0,
+   "gen_window_s": 40500.0,
    "note": "ميزانية محقونة من الحصة الحية المقيسة لحظة الدفع — لا يبدأ توليد جديد بعد السقف فلا تتجاوز النواة حافة الحصة أبدًا (دفعة 41)"
   },
   "environment": {
    "gpus": [
-    "GPU 0: Tesla T4 (UUID: GPU-49e80092-d641-71f1-49cc-fcee4c1340fb)",
-    "GPU 1: Tesla T4 (UUID: GPU-b982f824-dfbd-095e-54e7-591f3aa4584f)"
+    "GPU 0: Tesla T4 (UUID: GPU-2e66aec3-f80f-baa9-c82a-d4487697fb8e)",
+    "GPU 1: Tesla T4 (UUID: GPU-2faddadd-ed7c-a123-b228-2e36081eafa6)"
    ]
   },
   "repo": {
-   "sha": "f743727477196bcbdff20301421db02afc6c1ef3",
-   "state_head": "> **آخر تحديث:** 2026-12-14 (Africa/Cairo) — **دفعة 40 — بدء المرحلة T3 (أمر المالك ببنوده السبعة): التقييم الكامل قبل/بعد تدريب Jais-3-32B — فحص الحصة الفعلي وحكمها أولًا: آخر إيصال GPU مقيس في المست"
+   "sha": "8d0ebfee54bae65e7da767169f6bc42d3450dcd8",
+   "state_head": "> **آخر تحديث:** 2026-12-14 (Africa/Cairo) — **دفعة 41 — تصحيح بوابة الحصة وإطلاق T3 الفعلي بالحصة المتاحة (أمر المالك النافذ على نص دفعة 40: «لا تشترط رصيدًا يكفي تقييم T3 كاملًا؛ اقرأ الحصة الفعلية "
   },
   "versions": {
    "torch": "2.11.0+cu130",
@@ -71,121 +71,120 @@
   },
   "download": {
    "bytes": 69558676624,
-   "seconds": 660.3,
-   "mb_per_s": 100.5,
+   "seconds": 602.4,
+   "mb_per_s": 110.1,
    "shards": [
     {
      "file": "model-00000-of-00014.safetensors",
      "bytes": 5132779728,
-     "s": 35.9
+     "s": 31.3
     },
     {
      "file": "model-00001-of-00014.safetensors",
      "bytes": 5179967608,
-     "s": 46.6
+     "s": 55.8
     },
     {
      "file": "model-00002-of-00014.safetensors",
      "bytes": 5179967624,
-     "s": 54.8
+     "s": 48.1
     },
     {
      "file": "model-00003-of-00014.safetensors",
      "bytes": 5179967624,
-     "s": 51.1
+     "s": 35.9
     },
     {
      "file": "model-00004-of-00014.safetensors",
      "bytes": 5179967624,
-     "s": 53.7
+     "s": 39.9
     },
     {
      "file": "model-00005-of-00014.safetensors",
      "bytes": 5179967624,
-     "s": 46.7
+     "s": 42.9
     },
     {
      "file": "model-00006-of-00014.safetensors",
      "bytes": 5179967624,
-     "s": 62.7
+     "s": 46.9
     },
     {
      "file": "model-00007-of-00014.safetensors",
      "bytes": 5179967624,
-     "s": 38.3
+     "s": 43.7
     },
     {
      "file": "model-00008-of-00014.safetensors",
      "bytes": 5179967640,
-     "s": 45.7
+     "s": 37.5
     },
     {
      "file": "model-00009-of-00014.safetensors",
      "bytes": 5179967640,
-     "s": 44.1
+     "s": 63.2
     },
     {
      "file": "model-00010-of-00014.safetensors",
      "bytes": 5179967640,
-     "s": 64.6
+     "s": 40.0
     },
     {
      "file": "model-00011-of-00014.safetensors",
      "bytes": 5368725552,
-     "s": 38.6
+     "s": 36.8
     },
     {
      "file": "model-00012-of-00014.safetensors",
      "bytes": 5326777256,
-     "s": 59.0
+     "s": 57.6
     },
     {
      "file": "model-00013-of-00014.safetensors",
      "bytes": 1930717816,
-     "s": 16.3
+     "s": 20.6
     }
    ]
   },
   "resume_seed": {
-   "note": "لا نتائج سابقة — تشغيل من الصفر"
+   "battery": 28
   },
   "battery": {
-   "returncode": -15,
-   "n_done": 28,
+   "returncode": 0,
+   "n_done": 162,
    "n_target": 162,
-   "stopped_for_budget": true
+   "stopped_for_budget": false
   },
   "probes": {
-   "skipped": true,
-   "reason": "budget-window",
-   "window_left_s": -5.9,
-   "n_done": 0,
+   "returncode": 0,
+   "n_done": 14,
    "n_target": 14,
-   "note": "نافذة التوليد المتبقية دون المجسين التحفظيين — لا يبدأ ما لا ينجز وحدة مفيدة؛ المجسات تستأنف في الدفع التالي بالبذر (لا إعادة للمنجز)"
+   "skipped": false,
+   "stopped_for_budget": false
   },
   "verdict": {
    "arm": "base",
    "battery": {
-    "done": 28,
+    "done": 162,
     "target": 162,
-    "returncode": -15,
-    "stopped_for_budget": true
+    "returncode": 0,
+    "stopped_for_budget": false
    },
    "probes": {
-    "done": 0,
+    "done": 14,
     "target": 14,
-    "returncode": null,
+    "returncode": 0,
     "stopped_for_budget": false,
-    "skipped_for_budget": true
+    "skipped_for_budget": false
    },
-   "gpu_budget_h": 2.13,
-   "complete": false,
-   "partial_for_budget": true,
-   "resumable": true,
-   "note": "توقفت الجلسة عند سقف ميزانية الحصة الحية (دفعة 41 — أمر المالك: استغلال المتاح والتوقف الآمن قبل الحافة) — النتائج الجزئية ملتزمة سليمة وتُستأنف بالبذر بلا إعادة أي حالة مكتملة؛ ولا اكتمال للتقييم أو المقارنة إلا باكتمال الذراعين كاملة (162+14 لكل ذراع)"
+   "gpu_budget_h": 11.5,
+   "complete": true,
+   "partial_for_budget": false,
+   "resumable": false,
+   "note": "انتهت الجلسة عند حد Kaggle 12س؟ النتائج الجزئية الملتزمة تُبذر للدفع التالي (collect يلتزمها آليًا ثم أعِد التشغيل لنفس الذراع — إكمال لا إعادة توليد)"
   }
  },
  "failure": null,
- "elapsed_min": 112.9,
- "utc": "2026-12-14T06:18:50Z"
+ "elapsed_min": 622.2,
+ "utc": "2026-12-21T04:45:06Z"
 }
