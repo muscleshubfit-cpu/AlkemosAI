@@ -236,11 +236,23 @@ def main():
 
     # المقارنة المقترنة الكاملة تتجدد فقط باكتمال الذراعين فعليًا (162+14 لكل
     # ذراع) — لا ادعاء اكتمال قبل ذلك (أمر المالك دفعة 41)
+    #
+    # (دفعة 41 — استكمال: برهان التشغيل الفعلي لا محاكاة) توليد t3-full الآلي
+    # الأول (التزام 42c9960) استُدعي بلا ملخصي القياس فخرج جدول العدالة «—»
+    # (fairness من ملخصي العدّاء: القناة/الوسم والنمط وحد الرموز — دعم موجود
+    # في الأداة واختبار T3C-T10 يستعمله) — الإصلاح من الجذر: تمرير ملخصَي
+    # البطارية الملتزمين بجوار النتائج (نمط -summary.json المعياري للعدّاء).
     if comparison_ready(args.out_dir):
         r = subprocess.run([sys.executable,
                            os.path.join(args.repo, "scripts", "t3_paired_comparison.py"),
                            "--battery-base", os.path.join(args.out_dir, BATTERY_STEM.format(arm="base")),
                            "--battery-adapter", os.path.join(args.out_dir, BATTERY_STEM.format(arm="adapter")),
+                           "--battery-base-summary",
+                           os.path.join(args.out_dir,
+                                       BATTERY_STEM.format(arm="base").replace(".jsonl", "-summary.json")),
+                           "--battery-adapter-summary",
+                           os.path.join(args.out_dir,
+                                       BATTERY_STEM.format(arm="adapter").replace(".jsonl", "-summary.json")),
                            "--probes-base", os.path.join(args.out_dir, PROBES_STEM.format(arm="base")),
                            "--probes-adapter", os.path.join(args.out_dir, PROBES_STEM.format(arm="adapter")),
                            "--out-dir", args.out_dir, "--label", "t3-full"],

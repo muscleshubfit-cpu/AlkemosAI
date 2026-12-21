@@ -6,28 +6,28 @@
   "battery_adapter": "evaluation/results/m3/t3/m2-battery-full-162-t3-adapter.jsonl",
   "probes_base": "evaluation/results/m3/t3/m2-probes-t3-base.jsonl",
   "probes_adapter": "evaluation/results/m3/t3/m2-probes-t3-adapter.jsonl",
-  "probes_defs": "/home/runner/work/AlkemosAI/AlkemosAI/scripts/../evaluation/m2/m2-trainer-probes-v1.3.jsonl"
+  "probes_defs": "/home/z/my-project/AlkemosAI/scripts/../evaluation/m2/m2-trainer-probes-v1.3.jsonl"
  },
  "probes_target_n": 14,
  "fairness": {
   "rows": [
    {
     "setting": "القناة/الوسم",
-    "base": null,
-    "adapter": null,
-    "equal": "غير قابل للمقارنة"
+    "base": "jais32b-local [transformers-4bit-nf4]",
+    "adapter": "jais32b-local+adapter [transformers-4bit-nf4]",
+    "equal": "نعم"
    },
    {
     "setting": "نمط الحالات",
-    "base": null,
-    "adapter": null,
-    "equal": "غير قابل للمقارنة"
+    "base": "full-162",
+    "adapter": "full-162",
+    "equal": "نعم"
    },
    {
     "setting": "حد الرموز",
-    "base": null,
-    "adapter": null,
-    "equal": "غير قابل للمقارنة"
+    "base": 2048,
+    "adapter": 2048,
+    "equal": "نعم"
    }
   ],
   "protocol_equal": true,
