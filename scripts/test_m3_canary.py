@@ -243,8 +243,14 @@ def t03_kernel_spec_compliance():
         and "evaluate_criteria" in k and "criteria" in k
         and "load_peft_weights" in k and "def save_checkpoint(" in k
         and "def load_checkpoint_into(" in k and "validate_ckpt_dir" in k
-        and 'ADAPTER_DIR_NAME = "adapter-r8-v3"' in k
-        and 'EVID_NAME = "train-jais-32b-qlora-r8-t4x2-v3.json"' in k
+        and 'ADAPTER_DIR_NAME = "adapter-r8-v4"' in k
+        and 'EVID_NAME = "train-jais-32b-qlora-r8-t4x2-v4.json"' in k
+        # (دفعة 45 — سقك التفكير الفارغ) الثابت والاستدعاء حرفيان في النواة
+        and "MAX_EMPTY_THINK_FRAC = 0.2" in k
+        and "mlib.think_capped_sample(records, N_TRAIN_RECORDS," in k
+        and "empty_think_capped" in k
+        and 'EVID_NAME = "train-jais-32b-qlora-r8-t4x2-v3.json"' not in k
+        and 'ADAPTER_DIR_NAME = "adapter-r8-v3"' not in k
         and "save_pretrained" in k
         and "فشلت أركان التدريب الفعلي" in k
         # (دفعة 42) بوابة قبول الجودة حاكمة: الحكم الأعلى round_acceptance
@@ -263,7 +269,7 @@ def t03_kernel_spec_compliance():
         and 'ev["training_pass"] = training_pass' in k
         and 'ev["verdict_schema"]' in k
     )
-    check("M3C-T03 النواة: ترخيص فاشل-مغلق قبل التنزيل + إعدادات §9-8 والجولة 3 حرفيًا (r8α16 · تراكم 8 · lr 1e-4 · سياق 1024 · أفق 250 خطوة كامل داخل الجلسة · مزيج v0.3) + أهداف LoRA مستخرجة من التعريف الفعلي + فصل صارم برمجي + نقاط تحقق دورية + أسماء أدلة الجولة الجديدة (لا مساس بأدلة سابقة) + حكم أعلى واحد round_acceptance (ميكانيكي + بوابة جودة — دفعة 42)", bool(ok))
+    check("M3C-T03 النواة: ترخيص فاشل-مغلق قبل التنزيل + إعدادات §9-8 والجولات 3/4 حرفيًا (r8α16 · تراكم 8 · lr 1e-4 · سياق 1024 · أفق 250 خطوة كامل داخل الجلسة · مزيج v0.3 · سقك التفكير الفارغ ≤20% بالجولة 4 — دفعة 45) + أهداف LoRA مستخرجة من التعريف الفعلي + فصل صارم برمجي + نقاط تحقق دورية + أسماء أدلة الجولة الجديدة (لا مساس بأدلة سابقة) + حكم أعلى واحد round_acceptance (ميكانيكي + بوابة جودة — دفعة 42)", bool(ok))
 
 
 def t04_strict_data_separation():
@@ -1825,7 +1831,7 @@ def t23_workflow_collect_separation():
     for marker in ("Upload adapter + latest checkpoint", "m3_evidence_commit.py",
                    "Upload artifacts", "Outcome gate",
                    "m3-canary-jais32b-${{ github.run_number }}",
-                   "ckpt-latest.json", "train-jais-3-32b-qlora-r8-v3"):
+                   "ckpt-latest.json", "train-jais-3-32b-qlora-r8-v4"):
         ok = ok and marker in col_part
     ok = ok and "m3_evidence_commit.py" not in mon_part and "Outcome gate" not in mon_part
     check("M3C-T23 بنية السير (فصل الجمع عن الانتظار): وظيفتان لكل منهما "
@@ -2034,10 +2040,14 @@ def t25_therapeutic_session_readiness():
             ok = False
     # السير رُفع لمسار أوزان الجولة 3 الجديد (لا يطابق مسارات الجولات السابقة)
     wf = read(WF)
-    ok = ok and 'train-jais-3-32b-qlora-r8-v3' in wf \
-        and 'adapter-r8-v3' in wf \
-        and 'base_path = "train-jais-3-32b-qlora-r8-v3"' in wf \
-        and 'base_path = "train-jais-3-32b-qlora-r8-v2-therapeutic"' not in wf
+    ok = ok and 'train-jais-3-32b-qlora-r8-v4' in wf \
+        and 'adapter-r8-v4' in wf \
+        and 'base_path = "train-jais-3-32b-qlora-r8-v4"' in wf \
+        and '--evidence-json train-jais-32b-qlora-r8-t4x2-v4.json' in wf \
+        and '--training-log train-jais-32b-r8-v4-training-log.jsonl' in wf \
+        and 'base_path = "train-jais-3-32b-qlora-r8-v2-therapeutic"' not in wf \
+        and 'train-jais-3-32b-qlora-r8-v3' not in wf \
+        and 'adapter-r8-v3' not in wf
     check("M3C-T25 جاهزية جولة التدريب 3 قبل أي GPU (دفعة 42): بصمات v0.3 (مزيج النواة) وv0.2 (المعتمد سابقًا) تتحقق فعليًا من MANIFEST (والتلاعب يُكشف) · العينة الحرجة المجمّدة 20 مربوطة بالبطارية وهي مصدر قياس النواة (وفك الربط يُرفض) · أصل OOD معزول بمعرفات ood-selfcheck-only (صفر تداخل + دمج موثق البصمات) · حارس الأساس النظيف يرفض أي مصدر استئناف قبل التدريب · مقاييس حيوية التفكير سلوكية · الدليل العلاجي بعد التشغيل الفعلي (دفعة 38) موجودًا بحكم training_pass مفردًا True وبلا فشل — وأي غياب أو تلفيف يُفشل الفحص · السير بمسارات الأوزان العلاجية الجديدة", bool(ok))
 
 
@@ -2587,6 +2597,81 @@ def t30_round3_regressions_root_cause():
           bool(ok))
 
 
+def t31_think_capped_sample_fix():
+    """M3C-T31 — (دفعة 45 — أمر المالك للجولة التالية) سقف حصة السجلات
+    الفارغة التفكير في عينة التدريب ≤ 20%: المعالجة «أ» من معالجة الدفعة 44
+    المقترحة، المدعومة بالتشخيص M3C-T30 (47.9% من عينة الجولة 3 بلا حقل
+    تفكير يُحقن فيها think="" فيتدرب النموذج إغلاق التفكير الفوري — 20/20
+    بطارية و4/4 مجسات تبدأ خامها بوسم الإغلاق ووسيط الخام 3398→219).
+    الدالة الصرفة حتمية بايت-ببايت ومستوفية للسقف، وحوافها الموثقة تُختبر
+    سلوكيًا، والبيانات الملتزمة v0.3 نفسها تُطبَّق عليها: 400/2000 فارغًا
+    (20.0%) بعد أن كانت 958/2000 (47.9%) — بلا أي مساس لملفات المزيج
+    (بصمات MANIFEST باقية) وبلا تداخل مع معرفات البطارية/المجسات."""
+    import m3_canary_lib as mlib
+    ok = True
+    # (أ) بيانات اصطناعية: 80 سجلًا بتفكير + 20 بلا تفكير؛ عينة 50 بسقف 20%
+    recs = []
+    for i in range(100):
+        rec = {"id": f"R{i:03d}", "messages": [
+            {"role": "user", "content": "س"},
+            {"role": "assistant", "content": "ج"}]}
+        if i % 5 == 0:
+            recs.append(rec)                      # بلا حقل تفكير إطلاقًا
+        else:
+            rec["messages"][1]["think"] = "تفكير حقيقي"
+            recs.append(rec)
+    s1 = mlib.think_capped_sample(recs, 50, 0.2)
+    s2 = mlib.think_capped_sample(recs, 50, 0.2)
+    empty_n = sum(1 for r in s1 if not mlib.record_has_real_thinking(r))
+    think_n = sum(1 for r in s1 if mlib.record_has_real_thinking(r))
+    ok = ok and [r["id"] for r in s1] == [r["id"] for r in s2]   # حتمية
+    ok = ok and len(s1) == 50 and empty_n == 10 and think_n == 40  # السقف مستوفى
+    ok = ok and empty_n / 50 <= 0.2
+    ok = ok and sorted(r["id"] for r in s1) == [r["id"] for r in s1]  # ترتيب بالمعرف
+    # (ب) حافة «ذوو التفكير أقل من المطلوب»: 2 بتفكير + 10 بلا؛ عينة 10
+    # بسقف 20% → 2 ذوي تفكير + 8 فارغين (تجاوز اضطراري موثق لا إخفاق صامت)
+    few = ([{"id": f"T{i:02d}", "messages": [{"role": "assistant", "content": "ج", "think": "تفكير"}]} for i in range(2)]
+           + [{"id": f"E{i:02d}", "messages": [{"role": "assistant", "content": "ج"}]} for i in range(10)])
+    f1 = mlib.think_capped_sample(few, 10, 0.2)
+    f_empty = sum(1 for r in f1 if not mlib.record_has_real_thinking(r))
+    ok = ok and len(f1) == 10 and f_empty == 8
+    # (ج) حافة «صفر ذوي تفكير»: عينة منتظمة من الفارغين وحدهم (توافق النمط القديم)
+    all_empty = [{"id": f"X{i:02d}", "messages": [{"role": "assistant", "content": "ج"}]} for i in range(10)]
+    a1 = mlib.think_capped_sample(all_empty, 5, 0.2)
+    ok = ok and len(a1) == 5 and a1 == mlib.think_capped_sample(all_empty, 5, 0.2)
+    # (د) حافة «n ≥ المجموعة»: تُعاد المجموعة كاملة بلا تغيير
+    ok = ok and [r["id"] for r in mlib.think_capped_sample(recs, 100, 0.2)] == \
+        sorted(r["id"] for r in recs)
+    # (هـ) البيانات الملتزمة v0.3 فعليًا: 5562 سجلًا → عينة 2000 بسقف 20%
+    import glob as _glob
+    ds_dir = os.path.join(ROOT, "datasets", "v0.3")
+    records = []
+    for f in sorted(_glob.glob(os.path.join(ds_dir, "sft-*.jsonl"))):
+        for line in open(f, encoding="utf-8"):
+            if line.strip():
+                records.append(json.loads(line))
+    v1 = mlib.think_capped_sample(records, 2000, 0.2)
+    v2 = mlib.think_capped_sample(records, 2000, 0.2)
+    v_empty = sum(1 for r in v1 if not mlib.record_has_real_thinking(r))
+    ok = ok and len(records) == 5562 and len(v1) == 2000
+    ok = ok and v_empty == 400 and v_empty / 2000 <= 0.2     # 20.0% بعد 47.9%
+    ok = ok and [r["id"] for r in v1] == [r["id"] for r in v2]  # حتمية بايت-ببايت
+    # بلا مساس للسجلات نفسها (نفس كائنات المجموعة — لا نسخ ولا تعديل) وبلا
+    # تداخل مع معرفات البطارية/المجسات (الفصل الصارم قائم على المجموعة كلها)
+    ids = {id(r) for r in records}
+    ok = ok and all(id(r) in ids for r in v1)
+    prot_texts, prot_ids = mlib.protected_texts(BATTERY, PROBES)
+    ok = ok and not [r for r in v1 if str(r.get("id", "")) in prot_ids]
+    check("M3C-T31 (دفعة 45) سقك السجلات الفارغة التفكير ≤20% في عينة التدريب: "
+          "الدالة الصرفة حتمية بايت-ببايت ومستوفية للسقف على بيانات اصطناعية "
+          "(10/50 فارغًا) وترتيبها بالمعرف · الحواف الموثقة سلوكيًا (ذوو "
+          "التفكير الأقل من المطلوب: 8/10 اضطرارًا لا إخفاقًا · صفر ذوي تفكير: "
+          "توافق النمط القديم · n≥المجموعة: إعادة كاملة) · بيانات v0.3 "
+          "الملتزمة: 400/2000 فارغًا = 20.0% بعد أن كانت 958/2000 = 47.9% "
+          "بالجولة 3 — نفس كائنات المجموعة بلا أي مساس (بصمات MANIFEST "
+          "باقية) وصفر تداخل مع معرفات البطارية/المجسات", bool(ok))
+
+
 def main():
     print("== دفعة 32/36: اختبارات التدريب الفعلي والجلسة العلاجية — العدة والدليل (قراءة-فقط) ==")
     for t in (t01_files_exist, t02_guard_profile, t03_kernel_spec_compliance,
@@ -2612,7 +2697,8 @@ def main():
               t27_coordinator_live_quota_gate,
               t28_collect_only_bypasses_quota_read_and_gate,
               t29_immediate_closure_detector_matches_generation_reality,
-              t30_round3_regressions_root_cause):
+              t30_round3_regressions_root_cause,
+              t31_think_capped_sample_fix):
         try:
             t()
         except Exception as e:  # فشل الاستثناء = فشل الفحص

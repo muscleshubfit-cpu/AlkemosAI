@@ -72,6 +72,69 @@ def deterministic_sample(records, n, seedless=True):
     return [pool[int(i * step)] for i in range(n)]
 
 
+# ------------------------------------------------- سقف التفكير الفارغ (دفعة 45)
+
+# حقول التفكير المعتمدة نفسها في m2_run_battery.ensure_thinking_fields (نفس
+# القيم حرفيًا — النص العقد المستقر هنا، لا استيراد المحرك الثقيل في المكتبة
+# الصرفة). السجلات التي لا تحمل أيًّا منها تُحقن think="" في قالب Jais فيتدرب
+# النموذج على إغلاق التفكير فورًا — وهو السبب الجذري الموثق بدفعة 44 (M3C-T30:
+# 958/2000 = 47.9% من عينة الجولة 3 بلا تفكير → 20/20 بطارية و4/4 مجسات
+# تبدأ خامها بوسم الإغلاق ووسيط الخام 3398→219).
+THINKING_FIELD_KEYS = ("think", "reasoning", "reasoning_content", "think_fast", "think_faster")
+
+
+def record_has_real_thinking(rec):
+    """True إذا حملت أي رسالة مساعد في السجل حقل تفكير غير فارغ المحتوى."""
+    for m in rec.get("messages", []) or []:
+        if m.get("role") == "assistant":
+            for k in THINKING_FIELD_KEYS:
+                if k in m and str(m[k]).strip():
+                    return True
+    return False
+
+
+def think_capped_sample(records, n, max_empty_frac=0.2, has_think=None):
+    """(دفعة 45 — أمر المالك بعد الدفعة 44) عينة حتمية بسقف حصة السجلات
+    الفارغة التفكير ≤ max_empty_frac — المعالجة الأدنى المباشرة لسبب إعدام
+    التفكير الموثق بالتشخيص (الخيار «أ» من معالجة الدفعة 44 المقترحة على
+    المالك واعتمدها المالك أمرًا للجولة التالية).
+
+    التوزيع: طبقتان (ذوات التفكير الحقيقي والفارغون منه) على المجموعة
+    المرتبة بالمعرف، وكل طبقة تُختار بانتظام بخطوة موزعة (نمط
+    deterministic_sample نفسه — بلا عشوائية إطلاقًا فالحتمية بايت-ببايت)
+    ثم تُدمج الطبقتان مرتبة بالمعرف. حواف السلوك موثقة:
+      - n ≥ المجموعة كلها: تُعاد المجموعة كاملة (لا سبيل للسقف دون حذف).
+      - ذوو التفكير أقل من المطلوب: تُستوفى البقية من الفارغين (يتجاوز
+        السقف مضطرين — السلوك الأقصي المتاح لا إخفاق صامت).
+      - صفر ذوي تفكير: عينة منتظمة من الفارغين وحدهم (توافق نمط العينة
+        القديم).
+    يعاد قائمة جديدة من السجلات نفسها (لا نسخ للسجلات ولا تعديلها —
+    بصمات MANIFEST للمزيج محفوظة فالمساس بالبيانات ممنوع)."""
+    has_think = has_think or record_has_real_thinking
+    pool = sorted(records, key=lambda r: str(r.get("id", "")))
+    if n >= len(pool):
+        return pool
+    think_pool = [r for r in pool if has_think(r)]
+    empty_pool = [r for r in pool if not has_think(r)]
+    if not think_pool:
+        step = len(empty_pool) / n
+        return [empty_pool[int(i * step)] for i in range(n)]
+    target_empty = min(int(round(n * max_empty_frac)), len(empty_pool), n)
+    target_think = n - target_empty
+    if target_think > len(think_pool):
+        target_think = len(think_pool)
+        target_empty = n - target_think
+    out = []
+    if target_think:
+        step_t = len(think_pool) / target_think
+        out.extend(think_pool[int(i * step_t)] for i in range(target_think))
+    if target_empty:
+        step_e = len(empty_pool) / target_empty
+        out.extend(empty_pool[int(i * step_e)] for i in range(target_empty))
+    out.sort(key=lambda r: str(r.get("id", "")))
+    return out
+
+
 # ---------------------------------------------------------------- توزيع التنزيل
 
 def spread_plan(file_sizes, free_bytes, margin_bytes=1024 ** 3):

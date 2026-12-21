@@ -77,12 +77,21 @@
 #             التفعيل (mlib.inject_gc_probe) + تسلسل تحرير الذاكرة الموثق.
 # =============================================================================
 
-# ------------- الإعدادات (دفعة 42 — الجولة 3 بعد مراجعة الجاهزية) -------------
+# ------------- الإعدادات (دفعة 45 — الجولة 4 بعد تشخيص الدفعة 44) -------------
+# (دفعة 45 — أمر المالك للجولة التالية): اعتماد Jais-3-32B وإعدادات التدريب
+#  المجربة نفسها كأساس، مع معالجة مشكلة سجلات التفكير الفارغة بأقل تعديل
+#  ضروري ومدعوم بالأدلة: الخيار «أ» من معالجة الدفعة 44 المقترحة — سقف حصة
+#  السجلات الفارغة التفكير في عينة التدريب ≤ 20% (كانت 47.9% = 958/2000 في
+#  الجولة 3 فدُرّب النموذج على إغلاق التفكير فورًا — 20/20 بطارية و4/4 مجسات
+#  تبدأ خامها بوسم الإغلاق ووسيط الخام 3398→219 — M3C-T30). التنفيذ عبر
+#  mlib.think_capped_sample على المجموعة نفسها بلا أي مساس لبيانات v0.3
+#  المجمّدة (بصمات MANIFEST باقية) وبقاء كل بوابة تقييم كما هي بلا خفض أي
+#  معيار (Q1-Q6 هي نفسها اختبارات الانحدار الحرجة).
 # (دفعة 42 — مراجعة جاهزية التدريب بأمر المالك): مدخلات الجولة الجديدة وحدها
 #  تغيرت — (أ) مزيج v0.3 المسدد لفجوات T3 المقيسة (سياسات ودروع + إعادة حساب
 #  بعد تغيير + شرح مفاهيمي + أداة JSON — 5,562 سجلًا بسقف فئة 25.2% وفصل صارم
-#  وبصمات MANIFEST فاشلة-مغلقة)، و(ب) أسماء أدلة الجولة v3 الجديدة لا تمس
-#  أدلة v1/v2-therapeutic أبدًا (قانون أسماء الأدلة — لا حذف ولا استبدال)،
+#  وبصمات MANIFEST فاشلة-مغلقة)، و(ب) أسماء أدلة كل جولة جديدة لا تمس
+#  أدلة الجولات السابقة أبدًا (قانون أسماء الأدلة — لا حذف ولا استبدال)،
 #  و(ج) بوابة قبول جودة الجولة (mlib.quality_acceptance) صارت حاكمة:
 #  round_acceptance = training_pass (الأركان الميكانيكية) AND جودة القياس
 #  قبل/بعد (صفر تراجع رقمي/حكم/سلامة/لغة + صفر بتر + صفر غياب إجابة) —
@@ -98,6 +107,7 @@ LORA_R, LORA_ALPHA, LORA_DROPOUT = 8, 16, 0.05   # §9-8 + أمر المالك: 
 COMPUTE_DTYPE = "float16"                     # T4 لا تدعم bf16 (§1.2 — عتاد حاسم)
 DATASET_VERSION = "v0.3"                      # (دفعة 42) مزيج v0.3 — سد فجوات T3 المقيسة (سياسات/تعديل/شرح/أداة JSON) — بصمات MANIFEST فاشلة-مغلقة
 N_TRAIN_RECORDS = 2000                        # عينة التدريب (بلا أي معرف بطارية/مجس)
+MAX_EMPTY_THINK_FRAC = 0.2                    # (دفعة 45) سقف حصة السجلات الفارغة التفكير في العينة (كانت 47.9% بالجولة 3 — السبب الجذري الموثق M3C-T30) — تُفرض عبر mlib.think_capped_sample
 TARGET_OPT_STEPS = 250                        # (دفعة 36) أفق كوزيني مكتمل داخل الجلسة: حقبة واحدة من عينة 2000 (2000÷8=250) — خطة §6-ب (كان 3000)
 THERAPEUTIC_CLEAN_BASE = True                 # أساس نظيف حصرًا — يُرفض أي مصدر استئناف قبل بدء التدريب (لا استئناف لمحول جولة سابقة) — خطة §6-ب
 TRAIN_TIME_CAP_MIN = 340                      # سقف زمن تدريبي داخل ميزانية الجلسة
@@ -120,11 +130,11 @@ CKPT_EVERY_STEPS = 50                         # نقطة تحقق دورية ك�
 CKPT_MIN_INTERVAL_MIN = 15                    # وبفاصل زمني أدنى (لا إفراط إدخال/إخراج)
 RESUME_VERIFY_STEPS = 2                       # خطوتا محسّن فعليتان في إثبات الاستئناف
 TIME_BUDGET_MIN = 510                         # ميزانية الجلسة الكلية (8.5 ساعات)
-EVID_NAME = "train-jais-32b-qlora-r8-t4x2-v3.json"     # (دفعة 42) دليل الجولة 3 — اسم جديد لا يمس أدلة v1/v2-therapeutic أبدًا
-TRAIN_LOG_NAME = "train-jais-32b-r8-v3-training-log.jsonl"
-ADAPTER_DIR_NAME = "adapter-r8-v3"           # (دفعة 42) محول الجولة 3 (أدلة الجولات السابقة باقية لم تُمس)
-EVAL_TAG_BEFORE = "before-base-v4"            # وسم قياس جديد (لا يستبدل ملفات قبلية قديمة)
-EVAL_TAG_AFTER = "after-v3"
+EVID_NAME = "train-jais-32b-qlora-r8-t4x2-v4.json"     # (دفعة 45) دليل الجولة 4 — اسم جديد لا يمس أدلة v1/v2-therapeutic/v3 أبدًا
+TRAIN_LOG_NAME = "train-jais-32b-r8-v4-training-log.jsonl"
+ADAPTER_DIR_NAME = "adapter-r8-v4"           # (دفعة 45) محول الجولة 4 (أدلة الجولات السابقة باقية لم تُمس)
+EVAL_TAG_BEFORE = "before-base-v5"            # وسم قياس جديد (لا يستبدل ملفات قبلية قديمة — before-base-v4 كانت وسوم الجولة 3)
+EVAL_TAG_AFTER = "after-v4"
 CKPT_A, CKPT_B = "ckpt-a", "ckpt-b"           # دليلان متناوبان + مؤشر ckpt-latest.json (لا حذف أبدًا)
 # -----------------------------------------------------------------------------
 
@@ -580,16 +590,26 @@ def build_training_data(tok):
     violations = mlib.exclusion_violations(records, prot_texts, prot_ids)
     if violations:
         raise RuntimeError(f"فصل صارم منتهك (فشل مغلق): {violations[:5]}")
-    train_records = mlib.deterministic_sample(records, N_TRAIN_RECORDS)
+    train_records = mlib.think_capped_sample(records, N_TRAIN_RECORDS,
+                                            MAX_EMPTY_THINK_FRAC)
+    n_empty_think = sum(1 for r in train_records
+                        if not mlib.record_has_real_thinking(r))
+    empty_frac = round(n_empty_think / len(train_records), 4) if train_records else 0.0
     print(f"المجموع {len(records)} سجلًا من مزيج {DATASET_VERSION} (بصمات متطابقة) · "
           f"محمي {len(prot_texts)} نصًا · "
-          f"عينة التدريب {len(train_records)} (صفر تداخل — تحقق برمجي)")
+          f"عينة التدريب {len(train_records)} (صفر تداخل — تحقق برمجي) · "
+          f"فارغ التفكير {n_empty_think} ({empty_frac:.2%}) بسقف ≤ {MAX_EMPTY_THINK_FRAC:.0%} "
+          f"(دفعة 45 — كان 47.9% بالجولة 3)")
     save_evidence("training_data", {
         "pool": len(records), "sample_n": len(train_records),
         "dataset": DATASET_VERSION, "manifest_ok": True,
         "manifest_checked_files": manifest_report["checked"],
         "protected_texts": len(prot_texts), "violations": 0,
         "exclusion_verified_programmatically": True,
+        "empty_think_n": n_empty_think, "empty_think_frac": empty_frac,
+        "max_empty_think_frac": MAX_EMPTY_THINK_FRAC,
+        "empty_think_capped": bool(empty_frac <= MAX_EMPTY_THINK_FRAC),
+        "think_capped_sample": True,
     })
 
     # توكنة: قالب المحادثة نفسه + أقنعة الخسارة على جزء الإجابة حصرًا

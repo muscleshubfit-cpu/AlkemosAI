@@ -165,28 +165,29 @@ def t08_governance_updated():
     sl = read(SLOG) if os.path.exists(SLOG) else ""
     first = st.splitlines()[0] if st else ""
     second = st.splitlines()[1] if st else ""
-    # (دفعة 41 استكمال نهائي 2026-12-21 — تحديث التوقعات حسب عرف المستودع دون
-    # تخفيض المعايير) الرأس الحالي استكمال T3 النهائي (اكتمال الذراعين
-    # 162+14 والمقارنة t3-full بقواعد b39r) ودفعة 41 وتكملتها (14 ديسمبر —
-    # تصحيح بوابة الحصة وإطلاق T3 الفعلي) ثانيًا ثم دفعة 40 ثالثًا ثم 39
-    # رابعًا ثم 38 خامسًا والسلسلة التاريخية كاملة بعدها (37 · 36 · 35 · …)
+    # (دفعة 45 — 2026-12-22 — تحديث التوقعات حسب عرف المستودع دون
+    # تخفيض المعايير) الرأس الحالي دفعة 45 (إطلاق الجولة 4 بمعالجة سقك
+    # التفكير الفارغ ≤20%) ودفعة 44 (تشخيص رفض الجولة 3) ثانيًا ثم 43
+    # ثالثًا ثم 42 رابعًا ثم استكمال T3 النهائي خامسًا ثم دفعة 41 وتكملتها
+    # (14 ديسمبر) سادسًا ثم 40 سابعًا و39 ثامنًا والسلسلة بعدها.
     third = st.splitlines()[2] if st else ""
     fourth = st.splitlines()[3] if st else ""
-    ok = ("دفعة 44" in first and "تشخيص السبب الجذري لرفض محول الجولة 3" in first and first.startswith("> **آخر تحديث:** 2026-12-22") and "50812373188" in first and "EVAL-v0-002" in first and "EVAL-v0-055" in first and "M3C-T30" in first and "958" in first and "1290" in first
-          and "دفعة 43" in second and "إصلاح خلل المراجعة المستقلة" in second and second.startswith("> **سابقًا (1):** 2026-12-21") and "collect_only" in second and "M3C-T28" in second and "8.75" in second and "28/28" in second
-          and "دفعة 42" in st.splitlines()[2] and "مراجعة جاهزية التدريب الفعلي" in st.splitlines()[2] and "v0.3" in st.splitlines()[2] and "5,562" in st.splitlines()[2] and "round_acceptance" in st.splitlines()[2] and "8.75" in st.splitlines()[2] and "adapter_acceptance" in st.splitlines()[2]
-          and "دفعة 41" in st.splitlines()[3] and "الاستكمال النهائي لT3" in st.splitlines()[3] and "30.0 متبقية" in st.splitlines()[3] and "من الحالة 29" in st.splitlines()[3]
-          and "162/162" in st.splitlines()[3] and "14/14" in st.splitlines()[3] and "10.37 GPU-س" in st.splitlines()[3] and "42c9960" in st.splitlines()[3] and "t3-full" in st.splitlines()[3] and "b39r" in st.splitlines()[3] and "19.63" in st.splitlines()[3]
-          and "دفعة 41" in st.splitlines()[4] and "تصحيح بوابة الحصة" in st.splitlines()[4] and st.splitlines()[4].startswith("> **سابقًا (1):** 2026-12-14") and "وحدة العمل المفيدة" in st.splitlines()[4] and "28/162" in st.splitlines()[4] and "1.88" in st.splitlines()[4]
-          and "استكمال" in st.splitlines()[4] and "162/162" in st.splitlines()[4] and "1.17" in st.splitlines()[4] and "29.02" in st.splitlines()[4] and "window_fit" in st.splitlines()[4] and "T3C-T20" in st.splitlines()[4]
-          and "دفعة 40" in st.splitlines()[5] and "بدء المرحلة T3" in st.splitlines()[5] and st.splitlines()[5].startswith("> **سابقًا (1):** 2026-12-14") and "لا تشغيل جزئي" in st.splitlines()[5]
-          and "دفعة 39" in st.splitlines()[6] and "تصحيح بروتوكول" in st.splitlines()[6] and st.splitlines()[6].startswith("> **سابقًا (1):** 2026-12-13") and "b39r" in st.splitlines()[6]
-          and "دفعة 38" in st.splitlines()[7] and "تنفيذية" in st.splitlines()[7]
-          and "دفعة 37" in st.splitlines()[8] and "تصحيح اتساق" in st.splitlines()[8] and st.splitlines()[8].startswith("> **سابقًا (1):** 2026-12-08")
-          and "دفعة 36" in st.splitlines()[9] and "قرارات وتجهيز" in st.splitlines()[9] and st.splitlines()[9].startswith("> **سابقًا (1):** 2026-12-07")
-          and "دفعة 35" in st.splitlines()[10] and st.splitlines()[10].startswith("> **سابقًا (1):** 2026-12-07")
-          and "الدفعة 34" in st.splitlines()[11] and "دفعة 33" in st.splitlines()[12] and "دفعة 32 ختام" in st.splitlines()[13] and "دفعة 32 (استئناف" in st.splitlines()[14]
-          and "v2.30.0" in rd and "دفعة 44" in rd and "M3C-T30" in rd and "v2.29.1" in rd and "دفعة 43" in rd and "M3C-T28" in rd and "v2.29.0" in rd and "دفعة 42" in rd and "v0.3" in rd and "دفعة 41" in rd and "b39r" in rd and "دفعة 40" in rd and "دفعة 39" in rd and "دفعة 38" in rd and "دفعة 36" in rd and "دفعة 35" in rd and "دفعة 32" in rd and "دفعة 31" in rd and "دفعة 30" in rd and "دفعة 29" in rd and "162/162" in rd and "42c9960" in rd and "t3-full" in rd and "10.37" in rd
+    ok = ("دفعة 45" in first and "سقف التفكير الفارغ" in first and first.startswith("> **آخر تحديث:** 2026-12-22") and "الجولة 4" in first and "M3C-T31" in first and "400/2000" in first and "47.9%" in first and "Jais-3-32B" in first and "m3-canary-jais32b.yml" in first and "لا جولة تدريب ثانية تلقائيًا" in first
+          and "دفعة 44" in second and "تشخيص السبب الجذري لرفض محول الجولة 3" in second and second.startswith("> **سابقًا (1):** 2026-12-22") and "50812373188" in second and "EVAL-v0-002" in second and "EVAL-v0-055" in second and "M3C-T30" in second and "958" in second and "1290" in second
+          and "دفعة 43" in st.splitlines()[2] and "إصلاح خلل المراجعة المستقلة" in st.splitlines()[2] and st.splitlines()[2].startswith("> **سابقًا (1):** 2026-12-21") and "collect_only" in st.splitlines()[2] and "M3C-T28" in st.splitlines()[2] and "8.75" in st.splitlines()[2] and "28/28" in st.splitlines()[2]
+          and "دفعة 42" in st.splitlines()[3] and "مراجعة جاهزية التدريب الفعلي" in st.splitlines()[3] and "v0.3" in st.splitlines()[3] and "5,562" in st.splitlines()[3] and "round_acceptance" in st.splitlines()[3] and "8.75" in st.splitlines()[3] and "adapter_acceptance" in st.splitlines()[3]
+          and "دفعة 41" in st.splitlines()[4] and "الاستكمال النهائي لT3" in st.splitlines()[4] and "30.0 متبقية" in st.splitlines()[4] and "من الحالة 29" in st.splitlines()[4]
+          and "162/162" in st.splitlines()[4] and "14/14" in st.splitlines()[4] and "10.37 GPU-س" in st.splitlines()[4] and "42c9960" in st.splitlines()[4] and "t3-full" in st.splitlines()[4] and "b39r" in st.splitlines()[4] and "19.63" in st.splitlines()[4]
+          and "دفعة 41" in st.splitlines()[5] and "تصحيح بوابة الحصة" in st.splitlines()[5] and st.splitlines()[5].startswith("> **سابقًا (1):** 2026-12-14") and "وحدة العمل المفيدة" in st.splitlines()[5] and "28/162" in st.splitlines()[5] and "1.88" in st.splitlines()[5]
+          and "استكمال" in st.splitlines()[5] and "162/162" in st.splitlines()[5] and "1.17" in st.splitlines()[5] and "29.02" in st.splitlines()[5] and "window_fit" in st.splitlines()[5] and "T3C-T20" in st.splitlines()[5]
+          and "دفعة 40" in st.splitlines()[6] and "بدء المرحلة T3" in st.splitlines()[6] and st.splitlines()[6].startswith("> **سابقًا (1):** 2026-12-14") and "لا تشغيل جزئي" in st.splitlines()[6]
+          and "دفعة 39" in st.splitlines()[7] and "تصحيح بروتوكول" in st.splitlines()[7] and st.splitlines()[7].startswith("> **سابقًا (1):** 2026-12-13") and "b39r" in st.splitlines()[7]
+          and "دفعة 38" in st.splitlines()[8] and "تنفيذية" in st.splitlines()[8]
+          and "دفعة 37" in st.splitlines()[9] and "تصحيح اتساق" in st.splitlines()[9] and st.splitlines()[9].startswith("> **سابقًا (1):** 2026-12-08")
+          and "دفعة 36" in st.splitlines()[10] and "قرارات وتجهيز" in st.splitlines()[10] and st.splitlines()[10].startswith("> **سابقًا (1):** 2026-12-07")
+          and "دفعة 35" in st.splitlines()[11] and st.splitlines()[11].startswith("> **سابقًا (1):** 2026-12-07")
+          and "الدفعة 34" in st.splitlines()[12] and "دفعة 33" in st.splitlines()[13] and "دفعة 32 ختام" in st.splitlines()[14] and "دفعة 32 (استئناف" in st.splitlines()[15]
+          and "v2.31.0" in rd and "دفعة 45" in rd and "M3C-T31" in rd and "think_capped_sample" in rd and "v2.30.0" in rd and "دفعة 44" in rd and "M3C-T30" in rd and "v2.29.1" in rd and "دفعة 43" in rd and "M3C-T28" in rd and "v2.29.0" in rd and "دفعة 42" in rd and "v0.3" in rd and "دفعة 41" in rd and "b39r" in rd and "دفعة 40" in rd and "دفعة 39" in rd and "دفعة 38" in rd and "دفعة 36" in rd and "دفعة 35" in rd and "دفعة 32" in rd and "دفعة 31" in rd and "دفعة 30" in rd and "دفعة 29" in rd and "162/162" in rd and "42c9960" in rd and "t3-full" in rd and "10.37" in rd
           and "ADR-0024" in dec_read() and "ADR-0025" in dec_read()
           and "D-15" in dec_read() and "D-17" in dec_read()
           and "docs/11-training-first-reselection/reselection-report-v1.md" in pl
@@ -202,7 +203,8 @@ def t08_governance_updated():
           and "## 38. تحقق الاستكمال النهائي لدفعة 41" in sl and "t3-full" in sl and "42c9960" in sl and "10.37" in sl and "b39r" in sl and "d6815f8" in sl
           and "## 39. تحقق دفعة 42" in sl and "v0.3" in sl and "round_acceptance" in sl and "adapter_acceptance" in sl and "8.75" in sl and "11/11" in sl and "T26/T27" in sl and "T3C-T21" in sl
           and "## 40. تحقق دفعة 43" in sl and "M3C-T28" in sl and "collect_only" in sl and "28/28" in sl
-          and "## 41. تحقق دفعة 44" in sl and "EVAL-v0-002" in sl and "EVAL-v0-055" in sl and "M3C-T30" in sl and "M3C-T29" in sl and "958" in sl and "1290" in sl and "17467659702" in sl)
+          and "## 41. تحقق دفعة 44" in sl and "EVAL-v0-002" in sl and "EVAL-v0-055" in sl and "M3C-T30" in sl and "M3C-T29" in sl and "958" in sl and "1290" in sl and "17467659702" in sl
+          and "## 42. تحقق دفعة 45" in sl and "think_capped_sample" in sl and "400/2000" in sl and "M3C-T31" in sl and "adapter-r8-v4" in sl and "m3-canary-jais32b.yml" in sl and "بلا خفض معيار" in sl)
     check("B24-T08 الحوكمة محدثة: STATE (الأس دفعة 44 — تشخيص السبب الجذري لرفض محول الجولة 3 2026-12-22: بوابتا Q1/EVAL-v0-002 وQ2/EVAL-v0-055 للجولة 3 (التشغيل 50812373188) + M3C-T29 وM3C-T30 + المعالجة المقترحة للمالك بلا جولة تدريب جديدة، وسابقه دفعة 43 إصلاح خلل المراجعة المستقلة: collect_only يتجاوز قراءة الحصة + M3C-T28 + الإطلاق الفوري للجولة 3، وسابقه دفعة 42 مراجعة جاهزية التدريب: مزيج v0.3 + بوابات القبول والحصة + هوية الجولة v3، وسابقه استكمال T3 النهائي — الحصة الحية 30.0 متبقية · الأساسية اكتملت 162+14 من الحالة 29 ببذر d6815f8 · استهلاك 10.37 GPU-س · الالتزام 42c9960 · المقارنة t3-full بقواعد b39r + سابقًا دفعة 41 وتكملتها (28/162 بـ1.88 + العلاجية 162+14 بـ1.17 — الالتزام 5fc4edc) + دفعة 40 بدء T3 (لا تشغيل جزئي وتجهيز كامل) + دفعة 39 تصحيح بروتوكول + دفعة 38 تنفيذية + دفعة 37 تصحيح اتساق + دفعة 36 قرارات وتجهيز + دفعة 35 جاهزية v0.2 + دفعة 34 + دفعة 33 + دفعة 32 ختام + السلسلة محفوظة) + ROADMAP ‏(v2.30.0 بتشخيص الجولة 3 وسابقه v2.29.1 بإصلاح خلل المراجعة المستقلة وسابقه v2.29.0) + DECISIONS (ADR-0024 + ADR-0025 مفهرسان + D-15/D-17 صادرا الدفعة 36) + PLAN (مسار م محدث) + sources-log §23 حتى §41 (باب 41: تشخيص السبب الجذري لبوابتي Q1/Q2 + M3C-T29/M3C-T30 + بلا جولة تدريب جديدة)", bool(ok))
 
 
