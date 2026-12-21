@@ -30,12 +30,20 @@
 #   (فصل الجمع عن الانتظار — أولوية المالك) — مخرجات النواة تظل على
 #   خوادم Kaggle لالتقاطها من أي تشغيل لاحق.
 #
+# (دفعة 42 — أمر المالك في مراجعة الجاهزية) بوابة الحصة الحية فاشلة-مغلق قبل
+#   أي دفع لجلسة تدريب: تُقرأ حصة Kaggle فعليًا (kaggle quota_view) لحظة
+#   الإطلاق — غياب الإيصال أو فشل قراءته = خروج أحمر بلا دفع (لا نجاح زائف)،
+#   والمتبقي المحسوب (المجموع − المستخدم − المحجوز) دون الحد الأدنى لوحدة
+#   العمل المفيدة لجلسة التدريب (ميزانية الجلسة 510د = 8.5 GPU-س + هامش 0.25)
+#   = خروج أحمر بإيصال مكتوب بلا دفع — والمسؤولية النمط نفسه المعتمد في
+#   منسق T3 (بوابة وحدة العمل المفيدة — دفعة 41).
+#
 # الاستخدام (داخل السير):
 #   KAGGLE_API_TOKEN=... python3 scripts/kaggle/m3_canary_push_run.py \
 #     --kaggle-user alkemosai --download-dir /tmp/kernel-out \
 #     [--collect-only] [--monitor-only] [--max-wait-minutes 330] \
 #     [--job-started-epoch <epoch>] [--budget-minutes 360] \
-#     [--tail-reserve-minutes 30]
+#     [--tail-reserve-minutes 30] [--min-quota-hrs 8.75] [--gate-only]
 # =============================================================================
 
 import argparse
@@ -133,6 +141,14 @@ def main():
                          "كمصدر إدخال للنواة الجديدة — استئناف التدريب من نقطة "
                          "تحققها عبر الجلسات (بلا أسرار: مستودع الأوزان خاص "
                          "فربط مخرجات النواة القناة العامة)")
+    ap.add_argument("--min-quota-hrs", type=float, default=8.75,
+                    help="(دفعة 42) الحد الأدنى للمتبقي من حصة GPU بالساعات قبل "
+                         "دفع جلسة تدريب (افتراضي 8.75 = ميزانية الجلسة 510د/60 "
+                         "+ هامش 0.25) — البوابة فاشلة-مغلقة: دونها خروج أحمر "
+                         "بإيصال مكتوب بلا دفع")
+    ap.add_argument("--gate-only", action="store_true",
+                    help="(دفعة 42) قراءة الحصة الحية وكتابة الإيصال فقط — بلا "
+                         "دفع (فحص الاستطاعة قبل الإطلاق الفعلي)")
     args = ap.parse_args()
 
     kernel_ref = f"{args.kaggle_user}/{KERNEL_SLUG}"
@@ -171,8 +187,50 @@ def main():
         print("حصة GPU قبل التشغيل:", json.dumps(quota_before["gpu"], ensure_ascii=False),
               "· التجديد:", quota_before["refresh"])
     except Exception as e:  # noqa: BLE001
-        print(f"تحذير: تعذر قراءة الحصة قبل التشغيل ({e})")
-        quota_before = None
+        raise SystemExit(
+            f"بوابة الحصة الحية (دفعة 42 — فشل مغلق): تعذر قراءة حصة Kaggle قبل "
+            f"الدفع ({e}) — لا دفع جلسة تدريب بلا إيصال حصة فعلي. أعد المحاولة "
+            "أو شغّل فحص البنية (infra-connectivity-check) أولًا.")
+
+    # (دفعة 42) بوابة وحدة العمل المفيدة لجلسة التدريب — فاشلة-مغلق قبل أي دفع.
+    # وضع الجمع (collect_only) يتخطى البوابة بنيويًا: جمع نتائج تشغيل قائم لا
+    # يستهلك حصة (فصل الجمع عن بوابة الاستهلاك — نفس قانون منسق T3 دفعة 41)،
+    # وتعذر قراءة الحصة في وضع الجمع تحذير لا فشلًا (يُجمع حتى لو لم تبق حصة).
+    if args.collect_only:
+        print("وضع الجمع (collect_only): بوابة الحصة متخطاة بنيويًا — جمع نتائج "
+              "تشغيل قائم بلا استهلاك حصة")
+        os.makedirs(args.download_dir, exist_ok=True)
+    else:
+        gpu = quota_before["gpu"]
+        remaining = round(gpu["total_hrs"] - gpu["used_hrs"] - gpu["reserved_hrs"], 2)
+        gate = {
+            "law": ("دفعة 42 — بوابة الحصة الحية فاشلة-مغلق قبل أي دفع لجلسة تدريب: "
+                    "الحصة تُقرأ فعليًا لحظة الإطلاق والمتبقي المحسوب يجب أن يستوعب "
+                    "ميزانية الجلسة كاملة (TIME_BUDGET_MIN=510د = 8.5 GPU-س + هامش "
+                    "0.25) — دونها خروج أحمر بإيصال بلا دفع؛ صفر تجاوز للحافة"),
+            "min_useful_hrs": args.min_quota_hrs,
+            "used_hrs": gpu["used_hrs"], "reserved_hrs": gpu["reserved_hrs"],
+            "total_hrs": gpu["total_hrs"], "remaining_hrs": remaining,
+            "refresh": quota_before["refresh"],
+            "gate_pass": bool(remaining >= args.min_quota_hrs),
+            "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        }
+        os.makedirs(args.download_dir, exist_ok=True)
+        with open(os.path.join(args.download_dir, "train-quota-gate.json"), "w",
+                  encoding="utf-8") as f:
+            json.dump(gate, f, ensure_ascii=False, indent=1)
+        print("بوابة الحصة:", json.dumps({k: gate[k] for k in
+              ("min_useful_hrs", "remaining_hrs", "gate_pass", "refresh")},
+              ensure_ascii=False))
+        if args.gate_only:
+            print("وضع الفحص فقط (--gate-only): لا دفع — الإيصال مكتوب")
+            return 0
+        if not gate["gate_pass"]:
+            raise SystemExit(
+                f"بوابة الحصة الحية (دفعة 42): المتبقي {remaining} GPU-س دون وحدة "
+                f"العمل المفيدة لجلسة التدريب ({args.min_quota_hrs}) — لا دفع الآن "
+                f"(إيصال مكتوب في train-quota-gate.json). الاستئناف بعد التجديد أو "
+                "بأمر المالك.")
 
     os.makedirs(args.download_dir, exist_ok=True)
 

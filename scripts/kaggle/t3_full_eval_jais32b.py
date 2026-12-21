@@ -52,8 +52,13 @@ LICENSE_ALLOWED = ("apache-2.0", "mit")        # ADR-0011/ADR-0022
 BATTERY_SHA256 = "b3ac6d459318edd5498328c15435c71eb675cc46cb5f9b2b6287410c52bd3226"
 N_BATTERY_TARGET = 162
 PROBE_IDS_TARGET = [f"M2P-{i:02d}" for i in range(1, 15)]   # مجسات v1.3 الـ14 القانونية
-ADAPTER_SHA256 = "53715c55daac6ab3853df047711d7accb62263f3bd030689bca904a6fff40441"
-ADAPTER_DIR_NAME = "adapter-r8-therapeutic"    # (دفعة 38) محول الجلسة العلاجية — دليله 0a24927
+# (دفعة 42 — قانون عدم استبدال أدلة T3 السابقة) بصمة محول الجولة تُقرأ من دليل
+# التدريب الملتزم في المستودع (فاشل-مغلق عند غيابه) — لا ثابتًا مضمّنًا بعد
+# اليوم: كل جولة تدريب تدفع دليلها أولاً (stages.adapter_saved.adapter_model_sha256)
+# ثم يقيَس محولها بهذه البصمة الحاكمة. أدلة جولة 2 العلاجية ودليلها
+# (53715c55… · التزام 0a24927) محفوظة في ملفاتها ولا تُمس.
+ROUND_TRAIN_EVID_REL = "evaluation/results/m3/train-jais-32b-qlora-r8-t4x2-v3.json"
+ADAPTER_DIR_NAME = "adapter-r8-v3"              # (دفعة 42) محول الجولة 3 — دليله ملف الجولة أعلاه
 ADAPTER_BASE_MODEL = "inception42/Jais-3-32B"
 BATTERY_MAX_TOKENS = 2048                      # بروتوكول الفئة 20B+ الموحد (دفعة 18)
 PROBES_MAX_TOKENS = 2560                       # المجسات بنفس الرأس أعلى (+25%)
@@ -61,8 +66,8 @@ N_CTX = 4096
 MAX_GPU_GIB = 13.0                             # (دفعة 27) ميزانية توزيع صريحة لكل GPU
 MIN_GPUS = 2                                   # NF4 لأساس 32B يحتاج T4×2 — فشل مغلق دونه
 EVID_NAME_STEM = "t3-full-eval-jais-32b"       # دليل الجلسة: {stem}-{arm}.json
-TAG_STEM = "t3"                                # وسم مخرجات العدّاء: t3-base | t3-adapter
-SEEDS_REL = "evaluation/results/m3/t3"         # بذر الاستئناف من المستودع (الملتزم آليًا)
+TAG_STEM = "t3v3"                              # (دفعة 42) وسم مخرجات الجولة 3: t3v3-base | t3v3-adapter — لا يتصادم مع أدلة t3 (جولة 2) المحفوظة
+SEEDS_REL = "evaluation/results/m3/t3-v3"      # (دفعة 42) بذر استئناف الجولة 3 — دليل t3 جولة 2 محفوظ لا يُمس
 # (دفعة 41) ميزانية التشغيل من الحصة الحية — العلامة يحوّلها المنسّق حصرًا (مرة
 # واحدة حرفيًا)؛ بلا ميزانية = فشل مغلق قبل أي استهلاك: النواة لا تُدفع إلا عبر
 # المنسّق الذي يقرأ الحصة الفعلية (kaggle quota_view) ويبني الخطة من نموذج
@@ -249,7 +254,25 @@ save_evidence("bindings", {
 # ------------------------------------- 4-ب) ربط المحول العلاجي (ذراع adapter)
 adapter_dir = None
 if ARM == "adapter":
-    step("4-ب) ربط المحول العلاجي من مخرجات نواة m3-canary (بصمة فاشلة-مغلقة)")
+    step("4-ب) ربط محول الجولة من دليل التدريب الملتزم (بصمة فاشلة-مغلقة)")
+    # (دفعة 42) البصمة الحاكمة تُقرأ من دليل تدريب الجولة الملتزم في المستودع —
+    # لا ثابتًا مضمنًا: غياب الدليل = فشل مغلق قبل أي تنزيل (الجولة لم تكتمل
+    # بعد أو دليلها لم يُلتزم) — لا قياس بمحول غير مثبت.
+    evid_path = os.path.join(REPO, ROUND_TRAIN_EVID_REL)
+    if not os.path.exists(evid_path):
+        fail_closed("adapter_binding",
+                    f"دليل تدريب الجولة غير موجود: {ROUND_TRAIN_EVID_REL} — اكتملت جولة "
+                    "التدريب والتزام أدلتها أولاً (سير m3-canary-jais32b) قبل قياس "
+                    "الذراع العلاجية")
+    try:
+        with open(evid_path, encoding="utf-8") as f:
+            train_evid = json.load(f)
+        ADAPTER_SHA256 = train_evid["stages"]["adapter_saved"]["adapter_model_sha256"]
+        assert isinstance(ADAPTER_SHA256, str) and len(ADAPTER_SHA256) == 64
+    except Exception as exc:  # noqa: BLE001
+        fail_closed("adapter_binding",
+                    f"دليل تدريب الجولة معيب (stages.adapter_saved.adapter_model_sha256): "
+                    f"{type(exc).__name__}: {exc} — لا قياس بمحول غير مثبت")
     candidates = sorted(glob.glob(os.path.join(
         "/kaggle", "input", "**", ADAPTER_DIR_NAME, "adapter_model.safetensors"),
         recursive=True))
@@ -261,8 +284,8 @@ if ARM == "adapter":
     adapter_sha = sha256_file(candidates[0])
     if adapter_sha != ADAPTER_SHA256:
         fail_closed("adapter_binding",
-                    f"بصمة المحول {adapter_sha} ≠ الموثقة {ADAPTER_SHA256} "
-                    "(نواة m3-canary بلا مخرجات الجلسة العلاجية؟) — لا قياس بمحول غير مثبت")
+                    f"بصمة المحول {adapter_sha} ≠ الموثقة في دليل الجولة {ADAPTER_SHA256} "
+                    "(نواة m3-canary بلا مخرجات جولة 3؟) — لا قياس بمحول غير مثبت")
     # (دفعة 41 — إصلاح فوري بعد التشغيل الفعلي الثاني) ربط أساس المحول من مصدرين
     # موثقين مع بصمة sha256 حاكمة: بطاقة README.md هي المصدر الذي تحقق منه التدريب
     # نفسه قبل الرفع (دفعة 27/28 — readme_verified=true في دليل الجلسة العلاجية

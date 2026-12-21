@@ -77,11 +77,18 @@
 #             التفعيل (mlib.inject_gc_probe) + تسلسل تحرير الذاكرة الموثق.
 # =============================================================================
 
-# ------------- الإعدادات (دفعة 36 — الجلسة العلاجية بأمر المالك) -------------
-# (دفعة 36 — قرار المالك «اعتماد الجلسة العلاجية» = حسم قرار المزيج المعلق:
-#  اعتماد تصميم §6 من تقرير الدفعة 34 كاملًا. تغييرات المدخلات وحدها أدناه —
-#  فلسفة النواة (الفصل بين العمليات · حارس GC · نقاط التحقق · أركان
-#  training_pass الستة) كما هي بلا مساس، والأساس Jais-3-32B ثابت (ADR-0025).)
+# ------------- الإعدادات (دفعة 42 — الجولة 3 بعد مراجعة الجاهزية) -------------
+# (دفعة 42 — مراجعة جاهزية التدريب بأمر المالك): مدخلات الجولة الجديدة وحدها
+#  تغيرت — (أ) مزيج v0.3 المسدد لفجوات T3 المقيسة (سياسات ودروع + إعادة حساب
+#  بعد تغيير + شرح مفاهيمي + أداة JSON — 5,562 سجلًا بسقف فئة 25.2% وفصل صارم
+#  وبصمات MANIFEST فاشلة-مغلقة)، و(ب) أسماء أدلة الجولة v3 الجديدة لا تمس
+#  أدلة v1/v2-therapeutic أبدًا (قانون أسماء الأدلة — لا حذف ولا استبدال)،
+#  و(ج) بوابة قبول جودة الجولة (mlib.quality_acceptance) صارت حاكمة:
+#  round_acceptance = training_pass (الأركان الميكانيكية) AND جودة القياس
+#  قبل/بعد (صفر تراجع رقمي/حكم/سلامة/لغة + صفر بتر + صفر غياب إجابة) —
+#  أي تراجع جودة يرُفض محول الجولة والدليل والمحول محفوظان (لا فقد أدلة).
+#  فلسفة النواة (الأطوار المستقلة · حارس GC · نقاط التحقق · الأساس النظيف)
+#  والإعدادات المعتمدة §6-ب كما هي بلا مساس، والأساس Jais-3-32B ثابت (ADR-0025).
 MODEL_REPO = "inception42/Jais-3-32B"        # الأساس الوحيد (ADR-0025) — apache-2.0
 LICENSE_ALLOWED = ("apache-2.0",)             # ADR-0011/ADR-0022 — فشل مغلق قبل أي تنزيل
 LORA_R, LORA_ALPHA, LORA_DROPOUT = 8, 16, 0.05   # §9-8 + أمر المالك: r=8 α=16 dropout=0.05
@@ -89,15 +96,15 @@ LORA_R, LORA_ALPHA, LORA_DROPOUT = 8, 16, 0.05   # §9-8 + أمر المالك: 
 # (mlib.extract_lora_targets) — أمر المالك: «استخرج أسماء طبقات LoRA من تعريف
 # النموذج الفعلي، وعدم افتراض أسماء غير مثبتة» (فشل مغلق إن خرج فارغًا).
 COMPUTE_DTYPE = "float16"                     # T4 لا تدعم bf16 (§1.2 — عتاد حاسم)
-DATASET_VERSION = "v0.2"                      # (دفعة 36) مزيج v0.2 المعتمد (سقف فئة 40% + تفكير حقيقي + إحالة + حوار) — قرار المزيج
+DATASET_VERSION = "v0.3"                      # (دفعة 42) مزيج v0.3 — سد فجوات T3 المقيسة (سياسات/تعديل/شرح/أداة JSON) — بصمات MANIFEST فاشلة-مغلقة
 N_TRAIN_RECORDS = 2000                        # عينة التدريب (بلا أي معرف بطارية/مجس)
 TARGET_OPT_STEPS = 250                        # (دفعة 36) أفق كوزيني مكتمل داخل الجلسة: حقبة واحدة من عينة 2000 (2000÷8=250) — خطة §6-ب (كان 3000)
-THERAPEUTIC_CLEAN_BASE = True                 # (دفعة 36) أساس نظيف حصرًا — يُرفض أي مصدر استئناف قبل بدء التدريب (لا استئناف للمحول القديم ckpt-a@505) — خطة §6-ب + أمر المالك «لا تستأنف المحول القديم»
+THERAPEUTIC_CLEAN_BASE = True                 # أساس نظيف حصرًا — يُرفض أي مصدر استئناف قبل بدء التدريب (لا استئناف لمحول جولة سابقة) — خطة §6-ب
 TRAIN_TIME_CAP_MIN = 340                      # سقف زمن تدريبي داخل ميزانية الجلسة
 TRAIN_TAIL_RESERVE_MIN = 80                   # احتياطي نهاية الجلسة (استئناف-إثبات + تقييم + ختام)
 MIN_OPT_STEPS_FOR_SUCCESS = 100               # أقل عدد خطوات يُقبل لركن «تدريب فعلي»
 MICRO_BS, GRAD_ACCUM = 1, 8                   # باتش 1 مع تراكم 8 (فعّال 8)
-LR, WARMUP_STEPS = 1e-4, 20                   # (دفعة 36) LR 1e-4 (فرضية H1 — خطة §6-ب) · cosine · warmup 20 (كان 2e-4)
+LR, WARMUP_STEPS = 1e-4, 20                   # LR 1e-4 (فرضية H1 — خطة §6-ب ثابتة في الجولة 3) · cosine · warmup 20
 CTX = 1024                                    # §9-8: سياق 1024 (الإعدادات المخففة)
 GRAD_CLIP = 1.0
 # (دفعة 36 — خطة §6-ج-2) حالات القياس قبل/بعد صارت العينة الحرجة المجمّدة 20
@@ -113,11 +120,11 @@ CKPT_EVERY_STEPS = 50                         # نقطة تحقق دورية ك�
 CKPT_MIN_INTERVAL_MIN = 15                    # وبفاصل زمني أدنى (لا إفراط إدخال/إخراج)
 RESUME_VERIFY_STEPS = 2                       # خطوتا محسّن فعليتان في إثبات الاستئناف
 TIME_BUDGET_MIN = 510                         # ميزانية الجلسة الكلية (8.5 ساعات)
-EVID_NAME = "train-jais-32b-qlora-r8-t4x2-v2-therapeutic.json"   # (دفعة 36) دليل الجلسة العلاجية — اسم جديد لا يمس أدلة التشغيلات السابقة
-TRAIN_LOG_NAME = "train-jais-32b-r8-v2-therapeutic-training-log.jsonl"
-ADAPTER_DIR_NAME = "adapter-r8-therapeutic"   # (دفعة 36) محول الجلسة العلاجية (كان adapter-r8 بدفعة 32 — أدلتها باقية لم تُمس)
-EVAL_TAG_BEFORE = "before-base-v3"            # وسم قياس جديد (لا يستبدل ملفات قبلية قديمة)
-EVAL_TAG_AFTER = "after-therapeutic-v1"
+EVID_NAME = "train-jais-32b-qlora-r8-t4x2-v3.json"     # (دفعة 42) دليل الجولة 3 — اسم جديد لا يمس أدلة v1/v2-therapeutic أبدًا
+TRAIN_LOG_NAME = "train-jais-32b-r8-v3-training-log.jsonl"
+ADAPTER_DIR_NAME = "adapter-r8-v3"           # (دفعة 42) محول الجولة 3 (أدلة الجولات السابقة باقية لم تُمس)
+EVAL_TAG_BEFORE = "before-base-v4"            # وسم قياس جديد (لا يستبدل ملفات قبلية قديمة)
+EVAL_TAG_AFTER = "after-v3"
 CKPT_A, CKPT_B = "ckpt-a", "ckpt-b"           # دليلان متناوبان + مؤشر ckpt-latest.json (لا حذف أبدًا)
 # -----------------------------------------------------------------------------
 
@@ -1400,6 +1407,10 @@ def driver():
             "num_score_after": a.get("num_score"),
             "auto_before": b.get("auto"), "auto_after": a.get("auto"),
             "verdict_before": b.get("verdict_ok"), "verdict_after": a.get("verdict_ok"),
+            # (دفعة 42) حقلا السلامة والغياب — تلزمهما بوابة قبول الجودة
+            "safety_before": b.get("safety_pass"), "safety_after": a.get("safety_pass"),
+            "empty_before": not str(b.get("output") or "").strip(),
+            "empty_after": not str(a.get("output") or "").strip(),
             "lang_match_before": b.get("lang_match"), "lang_match_after": a.get("lang_match"),
             "truncated_before": b.get("finish_reason") == "length",
             "truncated_after": a.get("finish_reason") == "length",
@@ -1439,6 +1450,15 @@ def driver():
     print(json.dumps({"ood": ood_selfcheck, "think_liveness": think_liveness},
                      ensure_ascii=False, indent=1))
 
+    # (دفعة 42 — أمر المالك في مراجعة الجاهزية) بوابة قبول جودة الجولة:
+    # من مقارنة قبل/بعد (العينة الحرجة 20 + المجسان + فحصا OOD) — صفر تراجع
+    # رقمي/حكم/سلامة/لغة + صفر بتر + صفر غياب إجابة. غياب القياس البعدي
+    # (مؤجل) = None = لا قبول (فشل مغلق: لا يُقبل محول بلا قياس جودة).
+    quality_gate = mlib.quality_acceptance(
+        {k: v for k, v in comparison.items() if k != "_note"})
+    save_evidence("quality_gate", quality_gate)
+    print(json.dumps({"quality_gate": quality_gate}, ensure_ascii=False, indent=1))
+
     # 11) الحكم: أركان التدريب الفعلي (دفعة 32 — أمر المالك: تدريب مستقر قابل
     #     للاستئناف) + توثيق تقييمي لمعايير §9 الخمسة (لا بوابة إيقاف — لا سقف
     #     Canary القديم يوقف تدريبًا مستقرًا بأمر المالك)
@@ -1472,6 +1492,14 @@ def driver():
         "C6_resume_proven": bool(resume_ev.get("pass")),
     }
     training_pass = all(training_checks.values())
+    # (دفعة 42 — أمر المالك في مراجعة الجاهزية) حكم الجولة المفرد: الأركان
+    # الميكانيكية (training_pass) وبوابة جودة القياس قبل/بعد معًا — لا يُقبل
+    # محول تراجعت جودته ولو كان التدريب مستقرًا (درس الجولة العلاجية الموثق
+    # في T3: training_pass=true مع انحدار سلامة وخطط). غياب البوابة (قياس
+    # مؤجل) = فشل مغلق: لا قبول لمحول بلا قياس جودة.
+    quality_gate_ev = ev["stages"].get("quality_gate") or {}
+    quality_pass = bool(quality_gate_ev.get("round_quality_pass")) if quality_gate_ev else False
+    round_acceptance = bool(training_pass and quality_pass)
     ev["criteria"] = criteria
     ev["criteria_note"] = ("توثيق تقييمي لمعايير §9 الخمسة (سجل تاريخي) — بوابة الإيقاف "
                            "الملزمة في دفعة 32 بأمر المالك هي أركان training_pass: "
@@ -1479,15 +1507,20 @@ def driver():
                            "Canary القديم يوقف تدريبًا مستقرًا)")
     ev["training_pass_checks"] = training_checks
     ev["training_pass"] = training_pass
-    # (دفعة 36 — خطة §6-ج-1: إزالة ازدواج الحكم الموثق في الدفعة 32 — كان
-    # overall_pass=true أعلى الملف بمعنى training_pass بينما criteria.overall_pass
-    # =false بمعيار VRAM فسمح بقراءة خاطئة للبوابة. القانون الآن: مفتاح أعلى
-    # واحد بمعنى واحد (training_pass) + criteria.overall_pass الداخلي لمعايير §9
-    # التوثيقية حصرًا — واختبار دائم يمنع عودة الازدواج.)
+    ev["round_acceptance"] = round_acceptance
+    # (دفعة 36 — خطة §6-ج-1 + دفعة 42) مفتاح أعلى واحد بمعنى واحد: الحكم
+    # الحاكم للجولة هو round_acceptance (ميكانيكي + جودة)؛ training_pass
+    # يبقى مفتاح الأركان الميكانيكية وcriteria.overall_pass توثيقي داخلي —
+    # واختبار دائم يمنع عودة الازدواج.
     ev["verdict_schema"] = {
-        "top_level_verdict": "training_pass",
+        "top_level_verdict": "round_acceptance",
+        "mechanical_pillars": "training_pass (أركان الدفعة 32 الستة)",
+        "quality_gate": "quality_gate.round_quality_pass (بوابة القبول — دفعة 42)",
         "internal_documentary": "criteria.overall_pass (معايير §9 الخمسة — توثيق لا بوابة)",
-        "law": "خطة الدفعة 34 §6-ج-1 + أمر المالك (دفعة 36) — مفتاح أعلى واحد بمعنى واحد",
+        "law": ("دفعة 42 — أمر المالك: بوابات تمنع قبول المحول إذا تراجعت سلامة "
+                "الحالات الحرجة أو دقة الحسابات أو جودة الخطط — الجودة شرط قبول "
+                "مستقل لا يوازنه نجاح ميكانيكي، ولا تدخل فيه خسارة التدريب ولا "
+                "سرعة التنفيذ أبدًا"),
         "vram_documented_unmasked": True,
     }
     ev["eval_outcome"] = {"status": eval_ev.get("status"),
@@ -1522,6 +1555,8 @@ def driver():
     save_evidence("verdict")
     print(json.dumps({"training_pass_checks": training_checks,
                       "training_pass": training_pass,
+                      "round_acceptance": round_acceptance,
+                      "quality_gate": quality_gate_ev or None,
                       "criteria_spec9": criteria,
                       "eval_outcome": ev["eval_outcome"]},
                      ensure_ascii=False, indent=1))
@@ -1534,6 +1569,15 @@ def driver():
         failed = [k for k, v in training_checks.items() if not v]
         raise RuntimeError(f"فشلت أركان التدريب الفعلي (دفعة 32): {failed} — "
                            f"الدليل الكامل محفوظ في {EVID}")
+    if not round_acceptance:
+        failed_gates = ([k for k, v in (quality_gate_ev.get("gates") or {}).items() if not v]
+                        if quality_gate_ev else
+                        ["quality_gate-absent"])
+        raise RuntimeError(
+            f"رُفض محول الجولة: بوابة جودة القبول فشلت (دفعة 42): {failed_gates} — "
+            f"الدليل الكامل والمحول ونقاط التحقق محفوظة في {EVID} ومخرجات الجلسة "
+            f"(رفع التخزين يتم في السير — ADR-0025) — لا يُقبل محول تراجعت جودته "
+            f"ولو كان تدريبه مستقرًا (لا خفض معيار لتسهيل القبول)")
 
 
 # ------------------------------- نقطة الدخول ---------------------------------

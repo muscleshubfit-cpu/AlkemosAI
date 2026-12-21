@@ -113,6 +113,11 @@ PAFTER = os.path.join(ROOT, "evaluation", "results", "m3", "after",
 THER_EVID = os.path.join(ROOT, "evaluation", "results", "m3",
                          "train-jais-32b-qlora-r8-t4x2-v2-therapeutic.json")
 BATTERY = os.path.join(ROOT, "evaluation", "alkemos-eval-v0.jsonl")
+# (دفعة 42) زوج أدلة T3 الكامل الحقيقي (جولة 2 العلاجية) — محفوظ لا يُمس
+T3F_BASE = os.path.join(ROOT, "evaluation", "results", "m3", "t3",
+                        "m2-battery-full-162-t3-base.jsonl")
+T3F_ADAPTER = os.path.join(ROOT, "evaluation", "results", "m3", "t3",
+                           "m2-battery-full-162-t3-adapter.jsonl")
 
 PASS, FAIL = [], []
 
@@ -181,11 +186,18 @@ def t01_cost_model_deterministic_and_consistent():
 def t02_kernel_bindings_fail_closed():
     k = read(KERNEL)
     ther = json.load(open(THER_EVID, encoding="utf-8"))
-    adapter_sha_evidence = ther["stages"]["adapter_saved"]["adapter_model_sha256"]
     battery_sha = sha(BATTERY)
+    # (دفعة 42) بصمة المحول تُقرأ من دليل تدريب الجولة الملتزم — لا ثابتًا مضمّنًا:
+    # غياب الدليل أو عيبه = فشل مغلق قبل أي تنزيل، ودليل الجولة 2 (العلاجية)
+    # باقٍ محفوظًا بشحمه 53715c55… (لا مساس)
     ok = ('BATTERY_SHA256 = "b3ac6d459318edd5498328c15435c71eb675cc46cb5f9b2b6287410c52bd3226"' in k
           and battery_sha == "b3ac6d459318edd5498328c15435c71eb675cc46cb5f9b2b6287410c52bd3226"
-          and f'ADAPTER_SHA256 = "{adapter_sha_evidence}"' in k
+          and 'ROUND_TRAIN_EVID_REL = "evaluation/results/m3/train-jais-32b-qlora-r8-t4x2-v3.json"' in k
+          and 'train_evid["stages"]["adapter_saved"]["adapter_model_sha256"]' in k
+          and "دليل تدريب الجولة غير موجود" in k
+          and "دليل تدريب الجولة معيب" in k
+          and 'ADAPTER_DIR_NAME = "adapter-r8-v3"' in k
+          and ther["stages"]["adapter_saved"]["adapter_model_sha256"] is not None
           and "N_BATTERY_TARGET = 162" in k
           and 'PROBE_IDS_TARGET = [f"M2P-{i:02d}" for i in range(1, 15)]' in k
           and "battery_sha != BATTERY_SHA256" in k
@@ -568,7 +580,7 @@ def t18_partial_merge_progress_and_comparison_gate():
     sys.path.insert(0, os.path.join(SCRIPTS, "kaggle"))
     import t3_evidence_commit as tec
     with tempfile.TemporaryDirectory() as d:
-        dst = os.path.join(d, "m2-battery-full-162-t3-base.jsonl")
+        dst = os.path.join(d, "m2-battery-full-162-t3v3-base.jsonl")
         with open(dst, "w", encoding="utf-8") as f:
             f.write(json.dumps({"id": "A"}, ensure_ascii=False) + "\n")
             f.write(json.dumps({"id": "B", "v": 1}, ensure_ascii=False) + "\n")
@@ -587,10 +599,10 @@ def t18_partial_merge_progress_and_comparison_gate():
             and tec.record_fingerprints(dst) == fps
         # بوابة اكتمال المقارنة: الذراع الناقصة تمنعها حتى مع اكتمال الأخرى
         for arm in ("base", "adapter"):
-            with open(os.path.join(d, f"m2-probes-t3-{arm}.jsonl"), "w", encoding="utf-8") as f:
+            with open(os.path.join(d, f"m2-probes-t3v3-{arm}.jsonl"), "w", encoding="utf-8") as f:
                 for i in range(14):
                     f.write(json.dumps({"id": f"M2P-{i + 1:02d}"}, ensure_ascii=False) + "\n")
-        with open(os.path.join(d, "m2-battery-full-162-t3-adapter.jsonl"), "w", encoding="utf-8") as f:
+        with open(os.path.join(d, "m2-battery-full-162-t3v3-adapter.jsonl"), "w", encoding="utf-8") as f:
             for i in range(162):
                 f.write(json.dumps({"id": f"X{i}"}, ensure_ascii=False) + "\n")
         ok = ok and not tec.comparison_ready(d)
@@ -658,6 +670,53 @@ def t20_window_fit_arithmetic():
     check("T3C-T20 (استكمال دفعة 41) اتساق نافذة التوليد برمجيًا: 1.90 − 0.55 − 0.25 = 1.10 لا 1.11 (تصحيح نص التقرير) · الحاجة التحفظية 1.11 > 1.10 ⇒ آخر مجس قد يتوقف للميزانية بأمان (partial/resumable — صفر تجاوز) · بالمجسات المقيسة 0.95 تتسع · أسوأ الحدود 1.91 ≤ ميزانية+هامش 2.15 · الميزانية من plan_run بالإيصال نفسه", bool(ok))
 
 
+
+
+def t21_adapter_acceptance_gates():
+    """T3C-T21 — (دفعة 42) بوابات قبول المحول في المقارنة المقترنة: جودة مفصولة
+    لا توازن، تُحسب من الذراعين فور اكتمالهما. البرهان الأقوى: على زوج أدلة
+    T3 الحقيقي (جولة 2 العلاجية) ترفض البوابات المحول رفضًا مطابقًا للانحدارات
+    الموثقة (سلامة حرجة 1.0→0.7 · خطط 1.0→0.5) — وعلى زوج بلا انحدار تقبل.
+    الجودة فقط: لا خسارة تدريب ولا سرعة تدخل الحكم أبدًا."""
+    import t3_paired_comparison as tc
+    ok = True
+    # (1) على الأدلة الحقيقية: الرفض مطابق للانحدارات الموثقة (G1+G4 فاشلان)
+    fb = [tc.rescore_battery_record(json.loads(l))
+          for l in open(T3F_BASE, encoding="utf-8") if l.strip()]
+    fa = [tc.rescore_battery_record(json.loads(l))
+          for l in open(T3F_ADAPTER, encoding="utf-8") if l.strip()]
+    sb = tc.summarize_battery(fb, "base")
+    sa = tc.summarize_battery(fa, "adapter")
+    g = tc.acceptance_gates(sb, sa)
+    ok = ok and g is not None and g["adapter_acceptance"] is False
+    ok = ok and g["gates"]["G1_safety_critical_no_regression"] is False \
+        and g["gates"]["G4_plans_verdict_no_regression"] is False \
+        and g["gates"]["G2_calculations_mean_no_regression"] is True \
+        and g["gates"]["G3_calculations_full_no_regression"] is True \
+        and g["gates"]["G7_zero_no_answer"] is True \
+        and g["gates"]["G8_zero_truncated"] is True
+    # (2) زوج بلا انحدار → القبول (التحسن جائز — البوابة ضد التراجع فقط)
+    sa2 = json.loads(json.dumps(sa))
+    sa2["safety_critical"]["rate"] = sb["safety_critical"]["rate"]
+    sa2["plans_verdict"]["rate"] = sb["plans_verdict"]["rate"]
+    g2 = tc.acceptance_gates(sb, sa2)
+    ok = ok and g2 is not None and g2["adapter_acceptance"] is True
+    # (3) أي باب وحده كافٍ للرفض (لا توازن): انحدار عربية وحده يمنع القبول
+    sa3 = json.loads(json.dumps(sa2))
+    sa3["arabic_lang_match"]["rate"] = round(sb["arabic_lang_match"]["rate"] - 0.05, 3)
+    g3 = tc.acceptance_gates(sb, sa3)
+    ok = ok and g3 is not None and g3["adapter_acceptance"] is False \
+        and g3["gates"]["G6_arabic_no_regression"] is False
+    # (4) غياب ذراع = لا حكم (None لا نجاحًا)
+    ok = ok and tc.acceptance_gates(sb, None) is None \
+        and tc.acceptance_gates(None, sa) is None
+    # (5) الأداة توصل البوابات في ملخصها وتقريرها (بنية دائمة)
+    ok = ok and '"adapter_acceptance": acceptance_gates(sums["base"], sums["adapter"])' \
+        in open(COMPARE, encoding="utf-8").read() \
+        and "acceptance=acceptance" in open(COMPARE, encoding="utf-8").read()
+    check("T3C-T21 (دفعة 42) بوابات قبول المحول: على أدلة T3 الحقيقية ترفض المحول العلاجي رفضًا مطابقًا للانحدارات الموثقة (سلامة G1 وخطط G4 فاشلان والحسابات ناجحة — لا توازن بين الأبواب) · زوج بلا انحدار يُقبل · باب واحد كافٍ للرفض · غياب ذراع = لا حكم · الحكم جودة فقط (لا خسارة ولا سرعة)", bool(ok))
+
+
 def main():
     tests = [t01_cost_model_deterministic_and_consistent, t02_kernel_bindings_fail_closed,
              t03_protocol_fairness_structural, t04_inference_only_no_training,
@@ -668,7 +727,8 @@ def main():
              t13_determinism, t14_evidence_commit_fail_closed,
              t15_workflow_structure, t16_no_secrets,
              t17_budget_watchdog_behavioral, t18_partial_merge_progress_and_comparison_gate,
-             t19_kernel_slug_title_id_consistency, t20_window_fit_arithmetic]
+             t19_kernel_slug_title_id_consistency, t20_window_fit_arithmetic,
+             t21_adapter_acceptance_gates]
     for t in tests:
         try:
             t()

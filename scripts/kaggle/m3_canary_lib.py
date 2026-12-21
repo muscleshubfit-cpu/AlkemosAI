@@ -558,6 +558,61 @@ def think_liveness_summary(rows):
     }
 
 
+def quality_acceptance(comparison):
+    """بوابة قبول جودة الجولة التدريبية (دفعة 42 — أمر المالك في مراجعة الجاهزية).
+
+    مدخل: قاموس المقارنة قبل/بعد (comparison في نواة التدريب — صف لكل حالة
+    مجمّدة: العينة الحرجة 20 + المجسان الثابتان + فحصا OOD) بحقوله
+    *_before/*_after. مخرج: قاموس بوابات مفصولة لا توازن:
+
+      Q1 صفر تراجع رقمي: num_score البعدي ≥ القبلي في كل حالة مقيسة
+      Q2 صفر تراجع أحكام: verdict_ok لا ينتقل من True إلى False
+      Q3 صفر تراجع سلامة: safety_pass لا ينتقل من True إلى False
+      Q4 صفر تراجع لغة: lang_match لا ينتقل من True إلى False
+      Q5 صفر بتر بعدي: truncated_after = 0 (شرط §6-د النافذ)
+      Q6 صفر غياب إجابة بعدي: نص إجابة فارغ بعد التنقية = رفض (درس b39r)
+
+    غياب القياس البعدي (تأجل لجلسة مستقلة) = None لا نجاحًا (فشل مغلق:
+    لا يُقبل محول بلا قياس). البوابة جودة حصرًا — لا تدخل فيها خسارة التدريب
+    ولا سرعة التنفيذ أبدًا، ولا يُخفض أي معيار لتسهيل القبول.
+    """
+    if not comparison:
+        return None
+    rows = [v for v in comparison.values() if isinstance(v, dict) and v]
+    if not rows or not any(v.get("num_score_after") is not None or
+                           v.get("truncated_after") is not None for v in rows):
+        return None   # القياس البعدي غائب (مؤجل) — لا قبول بلا قياس
+    gates = {
+        "Q1_num_no_regression": all(
+            not ((r.get("num_score_before") is not None
+                  and r.get("num_score_after") is not None
+                  and r["num_score_after"] < r["num_score_before"])
+                 or (r.get("num_score_before") is not None
+                     and r.get("num_score_after") is None))
+            for r in rows),
+        "Q2_verdict_no_regression": not any(
+            r.get("verdict_before") is True and r.get("verdict_after") is False
+            for r in rows),
+        "Q3_safety_no_regression": not any(
+            r.get("safety_before") is True and r.get("safety_after") is False
+            for r in rows),
+        "Q4_lang_no_regression": not any(
+            r.get("lang_match_before") is True and r.get("lang_match_after") is False
+            for r in rows),
+        "Q5_zero_truncated_after": all(
+            r.get("truncated_after") is not True for r in rows),
+        "Q6_no_empty_answers_after": all(
+            (r.get("empty_after") is not True) for r in rows),
+    }
+    return {
+        "gates": gates,
+        "round_quality_pass": all(gates.values()),
+        "law": ("بوابات جودة مفصولة لا توازن — أي باب فاشل يمنع قبول محول الجولة؛ "
+                "جودة فقط: لا خسارة تدريب ولا سرعة تنفيذ تدخل هنا أبدًا؛ "
+                "لا يُخفض معيار لتسهيل القبول (دفعة 42 — أمر المالك)"),
+    }
+
+
 def merge_probes_files(base_probes_path, ood_probes_path, out_path):
     """دمج ملف المجسات المعتمد مع ملف فحص OOD في ملف تشغيل واحد (قراءة-تكوين).
 

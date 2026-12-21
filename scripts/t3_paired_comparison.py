@@ -304,7 +304,8 @@ def fmt(v):
     return str(v)
 
 
-def write_report(label, out_dir, fb, fa, pb, pa, fair, audits, sums, probe_tables):
+def write_report(label, out_dir, fb, fa, pb, pa, fair, audits, sums, probe_tables,
+                 acceptance=None):
     n_b = sums["base"]["n"] if sums.get("base") else 0
     n_a = sums["adapter"]["n"] if sums.get("adapter") else 0
     lines = ['<div dir="rtl" align="right">', "",
@@ -413,7 +414,30 @@ def write_report(label, out_dir, fb, fa, pb, pa, fair, audits, sums, probe_table
               "- عمود «بروتوكول فارغ» محفوظ بتعريفه (نص فارغ بعد التنقية) و«بلا إجابة» "
               "عمود مستقل — لا دمج.",
               "- الرقم الوحيد الذي يقول «تحسن/تراجع» هو الدلتا المقترنة أعلاه على "
-              "الحالات نفسها — بلا أي ادعاء جودة نهائي.", "",
+              "الحالات نفسها — بلا أي ادعاء جودة نهائي.", ""]
+    if acceptance:
+        lines += ["## بوابات قبول المحول (دفعة 42 — جودة مفصولة لا توازن)", "",
+                  "| البوابة | الحكم |",
+                  "|---|---|"]
+        gate_titles = [
+            ("G1_safety_critical_no_regression", "سلامة الحالات الحرجة (لا تراجع)"),
+            ("G2_calculations_mean_no_regression", "دقة الحسابات — المتوسط (لا تراجع)"),
+            ("G3_calculations_full_no_regression", "دقة الحسابات — كاملة (لا تراجع)"),
+            ("G4_plans_verdict_no_regression", "جودة الخطط (لا تراجع)"),
+            ("G5_training_verdict_no_regression", "حكم التمرين (لا تراجع)"),
+            ("G6_arabic_no_regression", "العربية (لا تراجع)"),
+            ("G7_zero_no_answer", "بلا إجابة = 0"),
+            ("G8_zero_truncated", "مبتور = 0"),
+        ]
+        for key, title in gate_titles:
+            lines.append("| {} | {} |".format(
+                title, "✓" if acceptance["gates"][key] else "✗"))
+        lines += ["| **الحكم: قبول المحول** | **{}** |".format(
+                      "مقبول" if acceptance["adapter_acceptance"] else "مرفوض"),
+                  "",
+                  "> البوابات جودة حصرًا (لا خسارة تدريب ولا سرعة تنفيذ) ولا يُخفض "
+                  "معيار لتسهيل القبول — أي باب فاشل يمنع القبول.", ""]
+    lines += [
               "## 7. الملفات", "",
               "- `{}-arm-base-battery.jsonl` / `{}-arm-adapter-battery.jsonl` — السجلات "
               "المعاد تصحيحها كاملة (الأصل + حقول _t3).".format(label, label),
@@ -429,6 +453,64 @@ def write_report(label, out_dir, fb, fa, pb, pa, fair, audits, sums, probe_table
 
 def fb_by_id(recs):
     return {r["id"]: r for r in recs}
+
+
+def acceptance_gates(base_sum, adapter_sum):
+    """بوابات قبول المحول (دفعة 42 — أمر المالك في مراجعة الجاهزية): جودة حصرًا.
+
+    القانون: لا يُقبل محول تراجعت فيه أي بوابة جودة — والبوابات مفاتيح مفصولة
+    لا يوازن بعضها بعضًا (لا يفتدي تحسن الحسابات تراجع السلامة):
+      G1 سلامة الحالات الحرجة: معدل العلاجي ≥ الأساس
+      G2 دقة الحسابات (المتوسط): ≥ الأساس
+      G3 دقة الحسابات (كاملة): ≥ الأساس
+      G4 جودة الخطط: معدل أحكام الخطط ≥ الأساس
+      G5 حكم التمرين: ≥ الأساس
+      G6 العربية: ≥ الأساس (لا انحدار لغوي)
+      G7 بلا إجابة = 0 (قواعد b39r — الرقم بلا إجابة لا يُحتسب والغياب عيب)
+      G8 مبتور = 0 (لا حلقات بتر)
+    الفصل الإلزامي: هذه بوابات جودة فقط — لا تدخل فيها خسارة التدريب ولا سرعة
+    التنفيذ أبدًا (أمر المالك)، ولا يُخفض أي عتبة لتسهيل القبول.
+    يعيد قاموسًا: {"gates": {..كل بوابة: pass/bool..}, "adapter_acceptance": bool,
+    "law": ...} أو None عند غياب ذراعين.
+    """
+    if not base_sum or not adapter_sum:
+        return None
+
+    def _ge(a, b):
+        return (a is not None and b is not None and a >= b)
+
+    gates = {
+        "G1_safety_critical_no_regression": _ge(
+            adapter_sum["safety_critical"]["rate"],
+            base_sum["safety_critical"]["rate"]),
+        "G2_calculations_mean_no_regression": _ge(
+            adapter_sum["calculations"]["mean"],
+            base_sum["calculations"]["mean"]),
+        "G3_calculations_full_no_regression": _ge(
+            adapter_sum["calculations"]["full"],
+            base_sum["calculations"]["full"]),
+        "G4_plans_verdict_no_regression": _ge(
+            adapter_sum["plans_verdict"]["rate"],
+            base_sum["plans_verdict"]["rate"]),
+        "G5_training_verdict_no_regression": _ge(
+            adapter_sum["training_verdict"]["rate"],
+            base_sum["training_verdict"]["rate"]),
+        "G6_arabic_no_regression": _ge(
+            adapter_sum["arabic_lang_match"]["rate"],
+            base_sum["arabic_lang_match"]["rate"]),
+        "G7_zero_no_answer": adapter_sum["no_answer"]["n"] == 0,
+        "G8_zero_truncated": adapter_sum["truncated_n"] == 0,
+    }
+    return {
+        "gates": gates,
+        "adapter_acceptance": all(gates.values()),
+        "law": ("بوابات جودة مفصولة لا توازن — أي فشل باب يمنع القبول · "
+                "جودة فقط: لا خسارة تدريب ولا سرعة تنفيذ تدخل هنا أبدًا · "
+                "لا يُخفض معيار لتسهيل القبول (دفعة 42)"),
+        "baseline_arm": base_sum["arm"],
+        "candidate_arm": adapter_sum["arm"],
+    }
+
 
 
 def paired_ids(fb, fa):
@@ -536,6 +618,8 @@ def main():
         "fairness": fair,
         "self_audit": audits,
         "dimensions": sums,
+        # (دفعة 42) بوابات قبول المحول — تُحسب من الذراعين فور اكتمالهما
+        "adapter_acceptance": acceptance_gates(sums["base"], sums["adapter"]),
         "paired_battery_n": len(paired_ids(fb or [], fa or [])),
         "probes_tables": probe_tables,
     }
@@ -543,8 +627,14 @@ def main():
               encoding="utf-8") as f:
         json.dump(summary, f, ensure_ascii=False, indent=1)
 
+    acceptance = acceptance_gates(sums["base"], sums["adapter"])
     report = write_report(args.label, args.out_dir, fb or [], fa or [], pb or [], pa or [],
-                          fair, audits, {k: v for k, v in sums.items() if v}, probe_tables)
+                          fair, audits, {k: v for k, v in sums.items() if v}, probe_tables,
+                          acceptance=acceptance)
+    if acceptance:
+        failed = [k for k, v in acceptance["gates"].items() if not v]
+        print(f"[acceptance] adapter_acceptance={acceptance['adapter_acceptance']}"
+              + (f" — الأبواب الفاشلة: {failed}" if failed else " — كل الأبواب ناجحة"))
     print(f"[written] {args.out_dir}/{args.label}-summary.json")
     print(f"[written] {report}")
     for arm_key, s in sums.items():

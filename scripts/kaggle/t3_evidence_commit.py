@@ -41,8 +41,11 @@ COMMIT_MESSAGE_STEM = (
     "مع بصمات الحالات وحالة التقدم وإيصال الحصة وخطة البوابة الحية "
     "(وحدة العمل المفيدة + ميزانية التشغيل) — سير t3-full-eval-jais32b، بلا أسرار)")
 
-BATTERY_STEM = "m2-battery-full-162-t3-{arm}.jsonl"
-PROBES_STEM = "m2-probes-t3-{arm}.jsonl"
+# (دفعة 42 — قانون عدم استبدال أدلة T3 السابقة) أسماء جولة 3: وسم t3v3
+# لا يتصادم مع أدلة t3 جولة 2 المحفوظة في evaluation/results/m3/t3/ (162+14
+# والالتزامان 5fc4edc/42c9960 والمقارنة t3-full — كلها باقية لم تُمس).
+BATTERY_STEM = "m2-battery-full-162-t3v3-{arm}.jsonl"
+PROBES_STEM = "m2-probes-t3v3-{arm}.jsonl"
 N_BATTERY_TARGET = 162
 N_PROBES_TARGET = 14
 
@@ -197,7 +200,7 @@ def collect_evidence_t3(out_dir, kernel_out, arm):
 def main():
     ap = argparse.ArgumentParser(description="التزام أدلة T3: فاشل-مغلق بلا فقد (دفعة 41)")
     ap.add_argument("--repo", default=".", help="مجلد عمل git (جذر المستودع)")
-    ap.add_argument("--out-dir", default="evaluation/results/m3/t3")
+    ap.add_argument("--out-dir", default="evaluation/results/m3/t3-v3")
     ap.add_argument("--kernel-out", default="/tmp/kernel-out")
     ap.add_argument("--arm", choices=["base", "adapter"], required=True)
     ap.add_argument("--kernel-outcome", default="",
@@ -255,12 +258,12 @@ def main():
                                        BATTERY_STEM.format(arm="adapter").replace(".jsonl", "-summary.json")),
                            "--probes-base", os.path.join(args.out_dir, PROBES_STEM.format(arm="base")),
                            "--probes-adapter", os.path.join(args.out_dir, PROBES_STEM.format(arm="adapter")),
-                           "--out-dir", args.out_dir, "--label", "t3-full"],
+                           "--out-dir", args.out_dir, "--label", "t3-v3"],
                           cwd=args.repo, check=False)
         if r.returncode != 0:
             print("::error::فشل توليد المقارنة المقترنة الكاملة (فشل مغلق)", flush=True)
             return 1
-        print("تولّد تقرير المقارنة المقترنة الكاملة (t3-full) — الذراعان مكتملتان "
+        print("تولّد تقرير المقارنة المقترنة الكاملة (t3-v3) — الذراعان مكتملتان "
               "فعليًا (162+14 لكل ذراع)", flush=True)
     else:
         print("المقارنة المقترنة الكاملة لا تتولد بعد — ذراع واحدة على الأقل ناقصة "

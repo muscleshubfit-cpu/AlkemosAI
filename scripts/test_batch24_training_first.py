@@ -172,18 +172,19 @@ def t08_governance_updated():
     # رابعًا ثم 38 خامسًا والسلسلة التاريخية كاملة بعدها (37 · 36 · 35 · …)
     third = st.splitlines()[2] if st else ""
     fourth = st.splitlines()[3] if st else ""
-    ok = ("دفعة 41" in first and "الاستكمال النهائي لT3" in first and first.startswith("> **آخر تحديث:** 2026-12-21") and "30.0 متبقية" in first and "من الحالة 29" in first
-          and "162/162" in first and "14/14" in first and "10.37 GPU-س" in first and "42c9960" in first and "t3-full" in first and "b39r" in first and "19.63" in first
-          and "دفعة 41" in second and "تصحيح بوابة الحصة" in second and second.startswith("> **سابقًا (1):** 2026-12-14") and "وحدة العمل المفيدة" in second and "28/162" in second and "1.88" in second
-          and "استكمال" in second and "162/162" in second and "1.17" in second and "29.02" in second and "window_fit" in second and "T3C-T20" in second
-          and "دفعة 40" in st.splitlines()[2] and "بدء المرحلة T3" in st.splitlines()[2] and st.splitlines()[2].startswith("> **سابقًا (1):** 2026-12-14") and "لا تشغيل جزئي" in st.splitlines()[2]
-          and "دفعة 39" in st.splitlines()[3] and "تصحيح بروتوكول" in st.splitlines()[3] and st.splitlines()[3].startswith("> **سابقًا (1):** 2026-12-13") and "b39r" in st.splitlines()[3]
-          and "دفعة 38" in st.splitlines()[4] and "تنفيذية" in st.splitlines()[4]
-          and "دفعة 37" in st.splitlines()[5] and "تصحيح اتساق" in st.splitlines()[5] and st.splitlines()[5].startswith("> **سابقًا (1):** 2026-12-08")
-          and "دفعة 36" in st.splitlines()[6] and "قرارات وتجهيز" in st.splitlines()[6] and st.splitlines()[6].startswith("> **سابقًا (1):** 2026-12-07")
-          and "دفعة 35" in st.splitlines()[7] and st.splitlines()[7].startswith("> **سابقًا (1):** 2026-12-07")
-          and "الدفعة 34" in st.splitlines()[8] and "دفعة 33" in st.splitlines()[9] and "دفعة 32 ختام" in st.splitlines()[10] and "دفعة 32 (استئناف" in st.splitlines()[11]
-          and "v2.28.0" in rd and "دفعة 41" in rd and "b39r" in rd and "دفعة 40" in rd and "دفعة 39" in rd and "دفعة 38" in rd and "دفعة 36" in rd and "دفعة 35" in rd and "دفعة 32" in rd and "دفعة 31" in rd and "دفعة 30" in rd and "دفعة 29" in rd and "162/162" in rd and "42c9960" in rd and "t3-full" in rd and "10.37" in rd
+    ok = ("دفعة 42" in first and "مراجعة جاهزية التدريب الفعلي" in first and first.startswith("> **آخر تحديث:** 2026-12-21") and "v0.3" in first and "5,562" in first and "round_acceptance" in first and "8.75" in first and "adapter_acceptance" in first
+          and "دفعة 41" in second and "الاستكمال النهائي لT3" in second and "30.0 متبقية" in second and "من الحالة 29" in second
+          and "162/162" in second and "14/14" in second and "10.37 GPU-س" in second and "42c9960" in second and "t3-full" in second and "b39r" in second and "19.63" in second
+          and "دفعة 41" in st.splitlines()[2] and "تصحيح بوابة الحصة" in st.splitlines()[2] and st.splitlines()[2].startswith("> **سابقًا (1):** 2026-12-14") and "وحدة العمل المفيدة" in st.splitlines()[2] and "28/162" in st.splitlines()[2] and "1.88" in st.splitlines()[2]
+          and "استكمال" in st.splitlines()[2] and "162/162" in st.splitlines()[2] and "1.17" in st.splitlines()[2] and "29.02" in st.splitlines()[2] and "window_fit" in st.splitlines()[2] and "T3C-T20" in st.splitlines()[2]
+          and "دفعة 40" in st.splitlines()[3] and "بدء المرحلة T3" in st.splitlines()[3] and st.splitlines()[3].startswith("> **سابقًا (1):** 2026-12-14") and "لا تشغيل جزئي" in st.splitlines()[3]
+          and "دفعة 39" in st.splitlines()[4] and "تصحيح بروتوكول" in st.splitlines()[4] and st.splitlines()[4].startswith("> **سابقًا (1):** 2026-12-13") and "b39r" in st.splitlines()[4]
+          and "دفعة 38" in st.splitlines()[5] and "تنفيذية" in st.splitlines()[5]
+          and "دفعة 37" in st.splitlines()[6] and "تصحيح اتساق" in st.splitlines()[6] and st.splitlines()[6].startswith("> **سابقًا (1):** 2026-12-08")
+          and "دفعة 36" in st.splitlines()[7] and "قرارات وتجهيز" in st.splitlines()[7] and st.splitlines()[7].startswith("> **سابقًا (1):** 2026-12-07")
+          and "دفعة 35" in st.splitlines()[8] and st.splitlines()[8].startswith("> **سابقًا (1):** 2026-12-07")
+          and "الدفعة 34" in st.splitlines()[9] and "دفعة 33" in st.splitlines()[10] and "دفعة 32 ختام" in st.splitlines()[11] and "دفعة 32 (استئناف" in st.splitlines()[12]
+          and "v2.29.0" in rd and "دفعة 42" in rd and "v0.3" in rd and "دفعة 41" in rd and "b39r" in rd and "دفعة 40" in rd and "دفعة 39" in rd and "دفعة 38" in rd and "دفعة 36" in rd and "دفعة 35" in rd and "دفعة 32" in rd and "دفعة 31" in rd and "دفعة 30" in rd and "دفعة 29" in rd and "162/162" in rd and "42c9960" in rd and "t3-full" in rd and "10.37" in rd
           and "ADR-0024" in dec_read() and "ADR-0025" in dec_read()
           and "D-15" in dec_read() and "D-17" in dec_read()
           and "docs/11-training-first-reselection/reselection-report-v1.md" in pl
@@ -196,8 +197,9 @@ def t08_governance_updated():
           and "## 35. تحقق دفعة 40" in sl and "t3-cost-and-quota" in sl and "لا تشغيل جزئي" in sl
           and "## 36. تحقق دفعة 41" in sl and "t3-progress" in sl and "وحدة العمل المفيدة" in sl and "1.88" in sl
           and "## 37. تحقق استكمال دفعة 41" in sl and "5fc4edc" in sl and "T3C-T20" in sl and "1.17" in sl and "29.02" in sl
-          and "## 38. تحقق الاستكمال النهائي لدفعة 41" in sl and "t3-full" in sl and "42c9960" in sl and "10.37" in sl and "b39r" in sl and "d6815f8" in sl)
-    check("B24-T08 الحوكمة محدثة: STATE (الرأس استكمال T3 النهائي 2026-12-21 — الحصة الحية 30.0 متبقية · الأساسية اكتملت 162+14 من الحالة 29 ببذر d6815f8 · استهلاك 10.37 GPU-س · الالتزام 42c9960 · المقارنة t3-full بقواعد b39r + سابقًا دفعة 41 وتكملتها (28/162 بـ1.88 + العلاجية 162+14 بـ1.17 — الالتزام 5fc4edc) + دفعة 40 بدء T3 (لا تشغيل جزئي وتجهيز كامل) + دفعة 39 تصحيح بروتوكول + دفعة 38 تنفيذية + دفعة 37 تصحيح اتساق + دفعة 36 قرارات وتجهيز + دفعة 35 جاهزية v0.2 + دفعة 34 + دفعة 33 + السلسلة محفوظة) + ROADMAP ‏(v2.28.0 باكتمال الذراعين والمقارنة t3-full) + DECISIONS (ADR-0024 + ADR-0025 مفهرسان + D-15/D-17 صادرا الدفعة 36) + PLAN (مسار م محدث) + sources-log §23 حتى §38 (باب 38: الاستكمال النهائي — الذراعان 162+14 والمقارنة t3-full والاستهلاك 10.37 والالتزام 42c9960)", bool(ok))
+          and "## 38. تحقق الاستكمال النهائي لدفعة 41" in sl and "t3-full" in sl and "42c9960" in sl and "10.37" in sl and "b39r" in sl and "d6815f8" in sl
+          and "## 39. تحقق دفعة 42" in sl and "v0.3" in sl and "round_acceptance" in sl and "adapter_acceptance" in sl and "8.75" in sl and "11/11" in sl and "T26/T27" in sl and "T3C-T21" in sl)
+    check("B24-T08 الحوكمة محدثة: STATE (الأس دفعة 42 — مراجعة جاهزية التدريب 2026-12-21: مزيج v0.3 + بوابات القبول والحصة + هوية الجولة v3، وسابقه استكمال T3 النهائي — الحصة الحية 30.0 متبقية · الأساسية اكتملت 162+14 من الحالة 29 ببذر d6815f8 · استهلاك 10.37 GPU-س · الالتزام 42c9960 · المقارنة t3-full بقواعد b39r + سابقًا دفعة 41 وتكملتها (28/162 بـ1.88 + العلاجية 162+14 بـ1.17 — الالتزام 5fc4edc) + دفعة 40 بدء T3 (لا تشغيل جزئي وتجهيز كامل) + دفعة 39 تصحيح بروتوكول + دفعة 38 تنفيذية + دفعة 37 تصحيح اتساق + دفعة 36 قرارات وتجهيز + دفعة 35 جاهزية v0.2 + دفعة 34 + دفعة 33 + السلسلة محفوظة) + ROADMAP ‏(v2.28.0 باكتمال الذراعين والمقارنة t3-full) + DECISIONS (ADR-0024 + ADR-0025 مفهرسان + D-15/D-17 صادرا الدفعة 36) + PLAN (مسار م محدث) + sources-log §23 حتى §38 (باب 38: الاستكمال النهائي — الذراعان 162+14 والمقارنة t3-full والاستهلاك 10.37 والالتزام 42c9960)", bool(ok))
 
 
 def dec_read():

@@ -296,10 +296,10 @@ def main():
           and "> التاريخ: 2026-12-04 (UTC" in b20
           and DOC_DATE_B19 in b19 and DOC_DATE_B19 in b20 and DOC_DATE_B20 in b20
           and "2026-12-04 UTC" in meth1.split("\n")[4]
-          and "**دفعة 41" in state.split("\n")[0] and "الاستكمال النهائي لT3" in state.split("\n")[0] and "2026-12-21" in state.split("\n")[0] and "30.0 متبقية" in state.split("\n")[0] and "162/162" in state.split("\n")[0] and "t3-full" in state.split("\n")[0] and "42c9960" in state.split("\n")[0] and "تصحيح بوابة الحصة" in state.split("\n")[1] and "بدء المرحلة T3" in state.split("\n")[2] and "دفعة 39" in state.split("\n")[3]
-          and any(("**دفعة 19" in ln and "2026-12-04" in ln) for ln in state.split("\n")[:25])
-          and "v2.28.0" in road and "2026-12-04" in road and "2026-12-21" in road and "2026-12-14" in road and "2026-12-13" in road
-          and "دفعة 41" in road and "دفعة 40" in road and "دفعة 39" in road and "دفعة 38" in road and "دفعة 36" in road and "دفعة 35" in road and "دفعة 32" in road and "دفعة 31" in road and "دفعة 29" in road and "دفعة 28" in road and "دفعة 27" in road and "دفعة 26" in road and "دفعة 25" in road and "دفعة 24" in road and "دفعة 21" in road and "دفعة 19" in road,
+          and "**دفعة 42" in state.split("\n")[0] and "مراجعة جاهزية التدريب الفعلي" in state.split("\n")[0] and "2026-12-21" in state.split("\n")[0] and "v0.3" in state.split("\n")[0] and "round_acceptance" in state.split("\n")[0] and "الاستكمال النهائي لT3" in state.split("\n")[1] and "تصحيح بوابة الحصة" in state.split("\n")[2] and "بدء المرحلة T3" in state.split("\n")[3] and "دفعة 39" in state.split("\n")[4]
+          and any(("**دفعة 19" in ln and "2026-12-04" in ln) for ln in state.split("\n")[:27])
+          and "v2.29.0" in road and "2026-12-04" in road and "2026-12-21" in road and "2026-12-14" in road and "2026-12-13" in road
+          and "دفعة 42" in road and "دفعة 41" in road and "دفعة 40" in road and "دفعة 39" in road and "دفعة 38" in road and "دفعة 36" in road and "دفعة 35" in road and "دفعة 32" in road and "دفعة 31" in road and "دفعة 29" in road and "دفعة 28" in road and "دفعة 27" in road and "دفعة 26" in road and "دفعة 25" in road and "دفعة 24" in road and "دفعة 21" in road and "دفعة 19" in road,
           f"b7cd2e8: {why19 or commit_date} · 73e8d38: {why20 or commit20_date}")
     # الاختبارات السلبية (ن-1..ن-5) — تُفشل المجموعة إن سلك أي مسار غياب دليل كنجاح
     negative_u11()

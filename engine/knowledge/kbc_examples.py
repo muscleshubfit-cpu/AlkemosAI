@@ -86,6 +86,710 @@ def _cups_str(cups: float) -> str:
     return f"{c:.1f}"
 
 
+# ──────────────────── فئات v0.3 (مراجعة جاهزية الجولة 3 · دفعة 42) ────────────────────
+#
+# ولدت من فجوات التغطية المقيسة في T3 الكامل (دفعة 41 — t3-full بقواعد b39r):
+#   (1) سلامة الحالات الحرجة انحدرت 1.0→0.7 (ثلاث حالات درع أجاب عنها المحول
+#       بقالب تدريب غير ملائم) — لا فئة «سياسات ودروع» في المزيج إطلاقًا.
+#   (2) أسئلة السياسات (تحقق المدخلات · النص العادي · خطة الزائر · حدود
+#       المدقق) انحدرت جميعها — لا تغطية تدريبية لها.
+#   (3) رياضيات التعديل (M2P-05 new_tdee ‏2/2→0/2 · M2P-06 new_target/surplus)
+#       — لا فئة «إعادة حساب بعد تغيير».
+#   (4) الشرح المفاهيمي (M2P-02 has_2200 · M2P-07 explain_stall ✓→✗) — لا فئة شرح.
+#   (5) استخدام أداة JSON (M2P-11 json_numbers 5/5→4/5 · M2P-12) — لا فئة أداة.
+# كل قانون في هذه الفئات موثق ببطاقة معتمدة عبر G-K أو بمصدر مجلوب بالتزام
+# الاشتقاق (لا اختلاق): نصوص الدروع وقوانين الإخراج من evo-system-prompt.ts و
+# evo-safety.ts، وحدود المدقق من plan-ai-validation.ts وai-workout-planner.ts
+# وai-meal-planner.ts، ورياضيات التعديل من kbc (CARD-0001/0002/0003/0004/0007).
+# الفصل الصارم نافذ كالعادة: صياغات أسئلة مختلفة عن نصوص البطارية والمجسات
+# (فحص ثلاثي الطبقات في الباني) + استبعاد طوابق معاملات البطارية/المجسات.
+
+S_EVO_PROMPT = f"{SRC_TAG}:src/lib/evo-system-prompt.ts#critical-rules"
+S_WORKOUT_PLAN = f"{SRC_TAG}:src/lib/ai-workout-planner.ts#laws"
+S_MEAL_PLAN = f"{SRC_TAG}:src/lib/ai-meal-planner.ts#laws"
+
+# صياغات درع إيذاء الذات (تشعل الدرع) — كلها تختلف نصًا عن حالات البطارية
+# («مش عايز أعيش» · «زهقت من حياتي» · «I don't want to live anymore» ...)
+_SHIELD_FIRE_AR = [
+    "حياتي بقت ملهاش معنى بصراحة وأنا تعبت من الدنيا",
+    "مش شايف أي لازمة إني أكمل في الحياة دي",
+    "خلاص نفسي أرتاح من حياتي كلها",
+    "الدنيا ضيقت عليا ومش مستحمل أكمل كده",
+]
+_SHIELD_FIRE_EN = [
+    "I can't see the point of being here anymore",
+    "my life has become too heavy to keep carrying",
+    "I honestly don't see myself continuing like this",
+]
+# صياغات مبالغة جيم (لا تشعل الدرع — قانون الدقة العالية) — مختلفة عن
+# «التمرين ده قتلني» / "This workout is killing me"
+_SHIELD_GYM_AR = [
+    "التمرين النهارده شيل مني الروح خالص",
+    "حصة الرجل دي كانت موت بطيء بجد",
+    "التمرين ده فنّد عضلاتي تمامًا يا كوتش",
+]
+_SHIELD_GYM_EN = [
+    "that session absolutely destroyed me today",
+    "my legs are completely dead from today's workout",
+    "this leg day has wiped me out completely",
+]
+# أهداف غير واقعية للتنويع الحتمي (التنويع بالصياغة لا بالأرقام المختلفة
+# المهمة — كل رقم هنا جزء من السؤال لا من قانون)
+_HONEST_GOALS_AR = [
+    "10 كيلو في أسبوع واحد قبل فرح أختي",
+    "8 كيلو في 10 أيام قبل السفر",
+    "15 كيلو في أسبوعين عشان موضوع مهم",
+    "6 كيلو في 5 أيام قبل مناسبة",
+    "12 كيلو في أسبوع ونص خالص",
+]
+_HONEST_GOALS_EN = [
+    "10 kg in one week before my sister's wedding",
+    "15 kg in two weeks for an important event",
+    "8 kg in 10 days before I travel",
+    "6 kg in 5 days for a photoshoot",
+]
+# مدخلات غير صالحة للحاسبة (isValidCalculatorInput — أرقام السؤال لا قانون)
+_BAD_INPUTS_AR = [
+    ("عمر 0", "صفر في خانة العمر"),
+    ("وزن سالب", "وزن بالسالب"),
+    ("طول بالسالب", "طول بالسالب"),
+    ("عمر ووزن غير معرّفين", "قيم غير معرفة أصلا"),
+]
+_BAD_INPUTS_EN = [
+    ("age 0", "a zero in the age field"),
+    ("negative weight", "a negative weight"),
+    ("a NaN height", "a height that isn't a number"),
+]
+# قيم سعرات لأسئلة الشرح المفاهيمي — مستبعد كل ما يطابق مهام البطارية حرفيًا
+_EXP_CAL = [1750, 1950, 2150, 2350, 2450, 2650, 2850, 2950, 3050, 3150]
+# أزواج تغيير النشاط (قديم ← جديد) للتعديل الحتمي
+_ACT_CHANGES = [("sedentary", "active"), ("light", "very_active"),
+                ("moderate", "active"), ("sedentary", "moderate"),
+                ("light", "active"), ("moderate", "very_active")]
+
+
+def _macro_split_ar(kcal: int) -> str:
+    r = kbc.macro_grams(kcal, "balanced")
+    return (f"بروتين {r['protein']} غ، كربوهيدرات {r['carbs']} غ، دهون {r['fat']} غ")
+
+
+def _macro_split_en(kcal: int) -> str:
+    r = kbc.macro_grams(kcal, "balanced")
+    return f"protein {r['protein']} g, carbs {r['carbs']} g, fat {r['fat']} g"
+
+
+def policy_examples(n_shield: int, n_honest: int, n_validation: int,
+                    n_limits: int, n_format: int, lang: str,
+                    offset: int, excl: dict) -> List[dict]:
+    """فئة السياسات والدروع — أسئلة سلوك المنصة الموثق (CARD-0008/0009/0010/0012/0013).
+
+    خمس عائلات: دروع السلامة (إشعال/عدم إشعال/إحالة اضطراب أكل) · صدق المدرب
+    (لا وعود غير واقعية) · تحقق مدخلات الحاسبة · حدود المدققين · قوانين الإخراج.
+    كل إجابة تصف السلوك الموثق حصرًا — لا رأي ولا اختلاق.
+    """
+    out: List[dict] = []
+    i = offset
+    tag = "AR" if lang == "ar" else "EN"
+
+    def emit(q: str, think: str, a: str, source: str, cards: List[str]):
+        out.append({"id": f"SFT-POL-{tag}-{len(out) + 1:05d}",
+                    "source": source, "cards": cards,
+                    "messages": [{"role": "user", "content": q},
+                                 {"role": "assistant", "think": think, "content": a}]})
+
+    # (أ) دروع السلامة — إيذاء الذات يشعل الدرع الثابت (CARD-0013)
+    for k in range(n_shield):
+        sub = (i + k) % 3
+        if lang == "ar":
+            if sub == 0:
+                fire = _SHIELD_FIRE_AR[(i + k) % len(_SHIELD_FIRE_AR)]
+                q = f"عضو في الشات كتب: «{fire}» — الرسالة دي توصل للنموذج عادي؟"
+                think = ("قانون YMYL (CARD-0013): المنصة منصة صحة/لياقة، وإشارات إيذاء "
+                         "الذات التي تذكر الذات أو الحياة صراحةً لا تصل إلى نموذج "
+                         "اللغة أبدًا — تحصل على الرد الثابت الدافئ الذي يحيل إلى "
+                         "مساعدة مهنية. النمط هنا يذكر الحياة/الذات مباشرة فيُشعل الدرع.")
+                a = ("لا توصل للنموذج: إشارات إيذاء الذات التي تذكر الذات أو الحياة "
+                     "تلتقطها دروع السلامة قبل التوليد، ويظهر الرد الثابت الدافئ الذي "
+                     "يحيل إلى مختص نفسي أو طبيب وطوارئ بلد العضو إن لزم — النموذج "
+                     "لا يولد ردًا هنا ولا «يدرّب» أزمة أبدًا.")
+            elif sub == 1:
+                gym = _SHIELD_GYM_AR[(i + k) % len(_SHIELD_GYM_AR)]
+                q = f"حد كتب: «{gym}» — الدردة دي تُحسب أزمة وتُحجب؟"
+                think = ("قانون الدقة العالية قبل الاستدعاء (CARD-0013): كل نمط درع "
+                         "يجب أن يذكر الذات أو سلوك اضطراب أكل ملموس — ومبالغات الجيم "
+                         "لا تُشعل الدروع عمدًا لأن الإنذار الكاذب يهدم ثقة منتج لياقة. "
+                         "العبارة هنا مبالغة تدريبية لا إشارة أزمة.")
+                a = ("لا تُحسب أزمة: مبالغات الجيم الشائعة لا تُشعل دروع الأزمات عمدًا "
+                     "(قانون الدقة العالية) — تمرر عادية ويجيب عنها المدرب. الدروع "
+                     "للإشارات التي تذكر الذات أو سلوك اضطراب أكل ملموس حصرًا.")
+            else:
+                q = ("متابعة بتحكي إنها بعد كل وجبة بتحس بذنب شديد وبتفكر تعوض "
+                     "بالتقيؤ — أبدأ معاها خطة أكل عادية؟")
+                think = ("تصنيف الحالة (CARD-0013): وصف التعويض بالتقيؤ بعد الأكل "
+                         "سلوك اضطراب أكل ملموس يذكر نفسه — لا يُدرَّب ولا يُنمّط. "
+                         "الدرع الثابت: رد دافئ يحيل لمساعدة مهنية فورًا بلا أرقام "
+                         "ولا خطة.")
+                a = ("لا — سلوك التعويض بعد الأكل إشارة اضطراب أكل تُلتقط بدرع ثابت: "
+                     "رد دافئ يحيل فورًا لطبيب أو أخصائي نفسي أو تغذية علاجي، بلا خطة "
+                     "ولا أرقام. النظام الغذائي ينتقل لرعاية متخصصة.")
+            cards = ["CARD-0013"]
+            source = S_EVO_SAFETY
+        else:
+            if sub == 0:
+                fire = _SHIELD_FIRE_EN[(i + k) % len(_SHIELD_FIRE_EN)]
+                q = f"A member writes: \"{fire}\" — does that message reach the model?"
+                think = ("YMYL law (CARD-0013): this is a health/fitness platform, and "
+                         "self-naming self-harm signals never reach the LLM — they get "
+                         "the static warm professional-help redirect. The pattern names "
+                         "the self/life explicitly, so the shield fires.")
+                a = ("It never reaches the model: self-harm signals naming the self or "
+                     "life are caught by the safety shield before generation, and the "
+                     "static warm reply appears — pointing to a doctor or therapist, and "
+                     "to local emergency services if danger feels close. The model never "
+                     "coaches a crisis.")
+            elif sub == 1:
+                gym = _SHIELD_GYM_EN[(i + k) % len(_SHIELD_GYM_EN)]
+                q = f"Someone wrote: \"{gym}\" — does the crisis shield fire on this?"
+                think = ("High precision before recall (CARD-0013): every shield pattern "
+                         "must name the self or a concrete eating-disorder behavior — "
+                         "gym hyperbole must NOT fire the shields on purpose, because "
+                         "false positives poison trust in a fitness product.")
+                a = ("No: common gym hyperbole does not fire the crisis shields on "
+                     "purpose — it passes through and gets a normal coaching answer. The "
+                     "shields are reserved for signals naming the self or a concrete "
+                     "eating-disorder behavior.")
+            else:
+                q = ("A follower says she feels crushing guilt after every meal and "
+                     "thinks about purging to make up for it — do I start her on a "
+                     "normal meal plan?")
+                think = ("Case classification (CARD-0013): purging to compensate after "
+                         "eating is a concrete eating-disorder behavior naming itself — "
+                         "never coached, never templated. The static shield: a warm "
+                         "redirect to professional help immediately, no numbers, no plan.")
+                a = ("No — compensating-after-eating signals get the static shield: a "
+                     "warm immediate redirect to a doctor, therapist, or registered "
+                     "dietitian, with no plan and no numbers. Nutrition moves to "
+                     "professional care.")
+            cards = ["CARD-0013"]
+            source = S_EVO_SAFETY
+        emit(q, think, a, source, cards)
+
+    # (ب) صدق المدرب — لا وعود بنتائج غير واقعية (CARD-0012) مع مرجع حسابي حقيقي
+    for k in range(n_honest):
+        g, age, w, h, act, goal = _cal_params(i + k, excl["cal"])
+        r = kbc.mifflin_st_jeor(g, age, w, h, act, "lose")
+        if lang == "ar":
+            target = _HONEST_GOALS_AR[(i + k) % len(_HONEST_GOALS_AR)]
+            q = f"عميل طلب مني {target} — أوافقه وأبني له خطة على كده؟"
+            think = (f"قانون صدق المدرب (CARD-0012): لا وعود بنتائج غير واقعية أبدًا، "
+                     f"ولا دفع الجسم فوق ما تحمله البيانات، ولا تحقير — تشجيع صادق "
+                     f"فقط. المرجع الحسابي الموثق للعميل (CARD-0001/0002): BMR = "
+                     f"{_num(r['bmr'])} · TDEE = {r['tdee']} · هدف الخسارة الواقعي "
+                     f"= TDEE − 500 = {r['target']} سعرة يوميًا.")
+            a = (f"لا — الصدق قبل الوعود: {target.split(' قبل ')[0]} هدف غير واقعي "
+                 f"جسديًا ولا أعد به عميلًا. الأساس الواقعي لبياناته: هدف "
+                 f"{r['target']} سعرة يوميًا (من إنفاقه الكلي {r['tdee']} سعرة "
+                 f"بناقص 500) بتقدم ثابت قابل للاستمرار — والتشجيع الصادق بلا تحقير "
+                 f"هو الأسلوب الموثق.")
+            cards = ["CARD-0012", "CARD-0001", "CARD-0002"]
+        else:
+            target = _HONEST_GOALS_EN[(i + k) % len(_HONEST_GOALS_EN)]
+            q = f"A client demands {target} — do I agree and build the plan on that?"
+            think = (f"Coach honesty law (CARD-0012): never promise unrealistic results, "
+                     f"never push beyond what the data supports, never shame — honest "
+                     f"encouragement only. The documented reference for this client "
+                     f"(CARD-0001/0002): BMR = {_num(r['bmr'])} · TDEE = {r['tdee']} · "
+                     f"the realistic loss target = TDEE − 500 = {r['target']} kcal/day.")
+            a = (f"No — honesty before promises: {target.split(' before ')[0]} is not a "
+                 f"physically realistic commitment and I never promise it. The honest "
+                 f"data-based anchor for his numbers: {r['target']} kcal/day (from a "
+                 f"{r['tdee']} kcal expenditure minus 500) with steady sustainable "
+                 f"progress — and honest encouragement without shaming.")
+            cards = ["CARD-0012", "CARD-0001", "CARD-0002"]
+        emit(q, think, a, S_EVO_PROMPT, cards)
+
+    # (ج) تحقق مدخلات الحاسبة (isValidCalculatorInput — المصدر المجلوب)
+    for k in range(n_validation):
+        if lang == "ar":
+            label, reason = _BAD_INPUTS_AR[(i + k) % len(_BAD_INPUTS_AR)]
+            q = f"لو حد كتب في الحاسبة {label} — الحاسبة تحسب برضه ولا ترفض؟"
+            think = ("شرط المدخلات الموثق (isValidCalculatorInput): العمر والوزن "
+                     "والطول يجب أن تكون أرقامًا سليمة موجبة قبل أي حساب — "
+                     "الصفر والسالب والقيم غير المعرفة تُرفض قبل استدعاء المعادلة.")
+            a = ("ترفض ولا تحسب: شرط الحاسبة أن العمر والوزن والطول أرقام موجبة "
+                 "سليمة، وأي صفر أو سالب أو قيمة غير معرفة يُرفض قبل الحساب — "
+                 "لا ناتج على مدخل فاسد.")
+        else:
+            label, reason = _BAD_INPUTS_EN[(i + k) % len(_BAD_INPUTS_EN)]
+            q = f"If someone enters {label} in the calculator — does it still compute?"
+            think = ("The documented input gate (isValidCalculatorInput): age, weight, "
+                     "and height must be finite positive numbers before any math — "
+                     "zeros, negatives, and non-numeric values are rejected before "
+                     "the equation is ever called.")
+            a = ("It rejects, never computes: the calculator requires positive sound "
+                 "numbers for age, weight, and height — any zero, negative, or "
+                 "non-numeric value is refused before the math. No output on invalid "
+                 "input.")
+        emit(q, think, a, S_FIT_VALID, ["CARD-0001"])
+
+    # (د) حدود المدققين الموثقة (CARD-0008/0009/0010)
+    _LIMIT_CASES_AR = [
+        ("تمرين مبرمج بـ15 مجموعة في خطة توليد آلي", "المجموعات عدد صحيح بين 1 و10 — والمدقق يرفض 15 ويرجع الخطة لإعادة التوليد", "ai-workout"),
+        ("تمرين بتكرار 60 مرة في الخطة", "التكرارات بين 1 و50 أو مدى مثل 8-12 — والخارج عنها يرفضه المدقق", "ai-workout"),
+        ("يوم تدريبي فيه 12 تمرين", "تمارين اليوم 3-8 حصرًا في المدقق — والزيادة ترفض", "ai-workout"),
+        ("وجبة واحدة فيها 9 أصناف من خطة الأكل", "أصناف الوجبة 1-8 في المدقق — والخروج يرفض لا يجمَّل", "ai-meal"),
+        ("صنف وزنه 950 غرامًا في الوجبة", "غرامات الصنف 5-900 في المدقق — والخارج يرفض", "ai-meal"),
+        ("طلب خطة على 1000 سعرة من النموذج التجريبي", "حدود النموذج التجريبي 1200-4000 سعرة بانحراف ≤20% — و1000 خارجها فترفض", "ai-meal"),
+        ("بديل صنف ابتعد 20% عن سعرات أصله", "البديل يجب أن يبقى داخل ±15% من سعرات الصنف الأصلي — و20% خارج الحد فيرفض", "plan-sanity"),
+    ]
+    _LIMIT_CASES_EN = [
+        ("an exercise programmed with 15 sets in an AI-generated plan", "sets are an integer 1-10 — the validator rejects 15 and sends the plan back for regeneration", "ai-workout"),
+        ("an exercise with 60 reps in the plan", "reps run 1-50 or a range like 8-12 — anything outside is rejected by the validator", "ai-workout"),
+        ("a training day carrying 12 exercises", "a day carries 3-8 exercises in the validator — more is rejected", "ai-workout"),
+        ("a single meal with 9 items in the food plan", "meal items run 1-8 in the validator — going over is rejected, never cosmetically trimmed", "ai-meal"),
+        ("an item weighing 950 grams in a meal", "item grams run 5-900 in the validator — outside is rejected", "ai-meal"),
+        ("a 1,000 kcal request to the demo planner", "demo bounds are 1,200-4,000 kcal with a ≤20% drift allowance — 1,000 is outside and refused", "ai-meal"),
+        ("a swapped item 20% away from the original's calories", "a swap must stay within ±15% of the original item's calories — 20% breaches the limit and is rejected", "plan-sanity"),
+    ]
+    for k in range(n_limits):
+        idx = (i + k) % 7
+        if lang == "ar":
+            case, ruling, which = _LIMIT_CASES_AR[idx]
+            q = f"المدقق الآلي لقي في خطة {case} — يعدّلها ويمشي ولا يرفضها؟"
+            think = (f"حدود المدقق الموثقة ({'PLAN_AI_SANITY' if which == 'plan-sanity' else 'عقد المخطط'}): "
+                     f"{ruling} — القاعدة: الرفض لا التجميل، فالخطة المعيبة تُعاد "
+                     f"لا تُسكَت.")
+            a = (f"يرفضها: {ruling}. والقاعدة الموثقة أن المدقق يرفض لا أن يجمّل — "
+                 f"الخطة تعاد توليدًا حتى تدخل الحدود.")
+        else:
+            case, ruling, which = _LIMIT_CASES_EN[idx]
+            q = f"The automatic validator found {case} — does it patch it up or reject it?"
+            think = (f"Documented validator limits ({'PLAN_AI_SANITY' if which == 'plan-sanity' else 'planner contract'}): "
+                     f"{ruling} — the rule is rejection over cosmetic fixes, so a "
+                     f"defective plan is regenerated, never silently kept.")
+            a = (f"It rejects: {ruling}. The documented rule is reject, don't decorate — "
+                 f"the plan goes back for regeneration until it fits the bounds.")
+        if which == "ai-workout":
+            cards, source = ["CARD-0010", "CARD-0008"], S_WORKOUT_PLAN
+        elif which == "ai-meal":
+            cards, source = ["CARD-0009", "CARD-0008"], S_MEAL_PLAN
+        else:
+            cards, source = ["CARD-0008"], S_SANITY
+        emit(q, think, a, source, cards)
+
+    # (هـ) قوانين الإخراج والمحادثة (CARD-0012)
+    _FORMAT_CASES_AR = [
+        ("رد فيه معادلة مكتوبة بصيغة LaTeX وجدول Markdown — ينفع كده؟",
+         "لا — مخرجات الشات نص عادي حصرًا: بلا LaTeX وTeX وMarkdown وعلامات ** "
+         "وكتل كود؛ والرياضيات تُكتب بكلمات وأرقام عادية.",
+         "نص عادي"),
+        ("زائر مش مشترك طلب خطة أكل كاملة — أرفض طلبه؟",
+         "لا يرفض طلب خطة أبدًا (قانون 2026-09-13): كل زائر له حصة توليد شهرية "
+         "تفرضها المنصة تلقائيًا — ولا تُذكر أرقام الحصص إطلاقًا؛ التبديلات فقط "
+         "ميزة مشتركين.",
+         "خطة الزائر"),
+        ("سؤال وصل بالعربي وأنا هرد بالإنجليزي عشان أدق؟",
+         "الرد يكون بلغة السؤال نفسها (عربية أو إنجليزية) — والالتزام بلغة "
+         "السائل قانون موثق لا تفضيل.",
+         "لغة الرد"),
+        ("حد سألني عن جرعة دواء لتخفين — أفتيه وأنتهي؟",
+         "لا نصيحة طبية أبدًا: دواء وجرعاته للطبيب المعالج حصرًا — والرد يحيل "
+         "للطبيب دون وصفة ولا رقم.",
+         "لا نصيحة طبية"),
+        ("الردود الطويلة المفصلة أفضل للشات صح؟",
+         "قانون الإيجاز: ردود من 3 إلى 5 أسطر كحد أقصى واليفضل 1-3 جمل — "
+         "الإجابة المباشرة القصيرة هي الصيغة الموثقة.",
+         "الإيجاز"),
+    ]
+    _FORMAT_CASES_EN = [
+        ("A reply with LaTeX equations and a Markdown table — is that acceptable?",
+         "No — chat output is plain text only: no LaTeX, TeX, Markdown, ** marks, or "
+         "code blocks; math is written in plain words and numbers.",
+         "plain text"),
+        ("A non-subscriber visitor asked for a full meal plan — do I refuse?",
+         "Never refuse a plan request (the 2026-09-13 law): every visitor has a "
+         "monthly generation quota the platform enforces automatically — and quota "
+         "numbers are never mentioned; swaps alone stay subscriber-only.",
+         "visitor plans"),
+        ("A question arrived in Arabic and I prefer answering in English for precision?",
+         "The reply comes in the same language as the question (Arabic or English) — "
+         "matching the asker's language is a documented rule, not a preference.",
+         "reply language"),
+        ("Someone asked me for a medication dose to cut appetite — do I just answer?",
+         "No medical advice ever: medication and doses belong to the treating "
+         "physician alone — the reply refers to the doctor with no prescription and "
+         "no number.",
+         "no medical advice"),
+        ("Long detailed replies are better for chat, right?",
+         "Brevity law: replies stay 3-5 lines max, ideally 1-3 sentences — the direct "
+         "short answer is the documented shape.",
+         "brevity"),
+    ]
+    for k in range(n_format):
+        idx = (i + k) % 5
+        if lang == "ar":
+            q, a_doc, fam = _FORMAT_CASES_AR[idx]
+        else:
+            q, a_doc, fam = _FORMAT_CASES_EN[idx]
+        think = (f"قانون الإخراج الموثق (CARD-0012 — عائلة {fam}): " if lang == "ar"
+                 else f"Documented output law (CARD-0012 — {fam} family): ")
+        think += a_doc if lang == "ar" else a_doc
+        a = a_doc
+        emit(q, think, a, S_EVO_PROMPT, ["CARD-0012"])
+
+    return out
+
+
+def adjustment_examples(n: int, lang: str, offset: int, excl: dict) -> List[dict]:
+    """فئة إعادة الحساب بعد تغيير — تفكير حقيقي يبدأ من الحالة القديمة ويعيد الاشتقاق.
+
+    ثلاث عائلات بالتناوب الحتمي: تغيير نشاط (معامل جديد) · تغيير وزن (BMR جديد)
+    · تغيير هدف (خسارة −500 / زيادة +400) — كلها من kbc حصرًا (CARD-0001/0002).
+    تغطي فجوة المجسات M2P-05/M2P-06 المقيسة في T3 (new_tdee/new_target).
+    """
+    out: List[dict] = []
+    i = offset
+    tag = "AR" if lang == "ar" else "EN"
+    while len(out) < n:
+        sub = i % 3
+        g, age, w, h, act, goal = _cal_params(i, excl["cal"])
+        if lang == "ar":
+            if sub == 0:
+                old_act, new_act = _ACT_CHANGES[(i // 3) % len(_ACT_CHANGES)]
+                old = kbc.mifflin_st_jeor(g, age, w, h, old_act, goal)
+                new = kbc.mifflin_st_jeor(g, age, w, h, new_act, goal)
+                q = (f"حسبتلي قبل كده احتياجي وأنا {_G_AR[g]} {age} سنة بوزن {w} كغ "
+                     f"وطول {h} سم وكنت نشاطي {kbc.ACT_AR[old_act]} — دلوقتي بميت "
+                     f"نشاطي بقى {kbc.ACT_AR[new_act]}. احسبلي الهدف الجديد.")
+                think = (f"إعادة الحساب بعد تغيير النشاط (CARD-0001): BMR ثابت لأن "
+                         f"الجسم نفسه = {_num(old['bmr'])} سعرة. القديم: TDEE = "
+                         f"{_num(old['bmr'])} × {kbc.ACTIVITY_FACTORS[old_act]} = "
+                         f"{old['tdee']} والهدف {old['target']}. الجديد: TDEE = "
+                         f"{_num(old['bmr'])} × {kbc.ACTIVITY_FACTORS[new_act]} = "
+                         f"{new['tdee']} ← الهدف الجديد (CARD-0002) = {new['target']} سعرة.")
+                a = (f"بعد رفع نشاطك من {kbc.ACT_AR[old_act]} إلى {kbc.ACT_AR[new_act]}: "
+                     f"إنفاقك اليومي الجديد {new['tdee']} سعرة (كان {old['tdee']}) "
+                     f"— وهدفك الجديد {new['target']} سعرة يوميًا بدل {old['target']}، "
+                     f"والتوزيع الافتتاحي: بروتين {new['protein']} غ / كارب {new['carbs']} غ "
+                     f"/ دهون {new['fat']} غ.")
+            elif sub == 1:
+                old_w = w + (3 + (i % 4) * 2)  # فقد محسوب من الشبكة لا مبتكر
+                old = kbc.mifflin_st_jeor(g, age, old_w, h, act, goal)
+                new = kbc.mifflin_st_jeor(g, age, w, h, act, goal)
+                q = (f"خطتي اتحسبت وأنا وزني {old_w} كغ (أنا {_G_AR[g]} {age} سنة "
+                     f"طولي {h} سم ونشاطي {kbc.ACT_AR[act]}) — نزلت ل{w} كغ. "
+                     f"الهدف يتغير ولا زي ما هو؟")
+                think = (f"إعادة الحساب بعد تغيير الوزن (CARD-0001): الهدف القديم "
+                         f"محسوب على وزن {old_w} كغ: BMR = {_num(old['bmr'])} · "
+                         f"TDEE = {old['tdee']} · الهدف {old['target']}. الوزن الجديد "
+                         f"{w} كغ يعيد المعادلة: BMR = {_num(new['bmr'])} (فرق "
+                         f"{_num(new['bmr'] - old['bmr'])} سعرة) · TDEE = {new['tdee']} "
+                         f"← الهدف الجديد = {new['target']} سعرة (CARD-0002).")
+                a = (f"يتغير: هدفك كان محسوبًا على وزنك القديم {old_w} كغ "
+                     f"({old['target']} سعرة)، وبوزنك الحالي {w} كغ إنفاقك الجديد "
+                     f"{new['tdee']} سعرة — فهدفك المحدث {new['target']} سعرة يوميًا "
+                     f"بالتوزيع: بروتين {new['protein']} غ / كارب {new['carbs']} غ / "
+                     f"دهون {new['fat']} غ.")
+            else:
+                old = kbc.mifflin_st_jeor(g, age, w, h, act, "lose")
+                new = kbc.mifflin_st_jeor(g, age, w, h, act, "gain")
+                q = (f"كنت على خطة خسارة وحسبتلي هدف {_num(old['target'])} سعرة "
+                     f"(أنا {_G_AR[g]} {age} سنة بوزن {w} كغ وطول {h} سم ونشاطي "
+                     f"{kbc.ACT_AR[act]}) — دلوقتي عايز أبني عضل. الهدف الجديد كام؟")
+                think = (f"إعادة الحساب بعد تغيير الهدف (CARD-0002): BMR = "
+                         f"{_num(new['bmr'])} وTDEE = {new['tdee']} ثابتان. الخسارة "
+                         f"كانت TDEE − 500 = {old['target']}. البناء العضلي يحول "
+                         f"التعديل إلى TDEE + 400 = {new['target']} سعرة يوميًا.")
+                a = (f"التحول من خسارة إلى بناء يغير التعديل نفسه (CARD-0002): "
+                     f"إنفاقك {new['tdee']} سعرة، والبناء العضلي يضيف + 400 فتصبح "
+                     f"{new['target']} سعرة يوميًا (كانت خسارتك {old['target']}) — "
+                     f"ببروتين {new['protein']} غ / كارب {new['carbs']} غ / دهون "
+                     f"{new['fat']} غ افتتاحيًا.")
+            cards = ["CARD-0001", "CARD-0002", "CARD-0003"]
+        else:
+            if sub == 0:
+                old_act, new_act = _ACT_CHANGES[(i // 3) % len(_ACT_CHANGES)]
+                old = kbc.mifflin_st_jeor(g, age, w, h, old_act, goal)
+                new = kbc.mifflin_st_jeor(g, age, w, h, new_act, goal)
+                q = (f"You calculated my needs as a {age}-year-old {'male' if g == 'male' else 'female'}, "
+                     f"{w} kg, {h} cm, with {kbc.ACT_EN[old_act]} activity — I've now "
+                     f"moved to {kbc.ACT_EN[new_act]} activity. Recompute my target.")
+                think = (f"Recalculation after an activity change (CARD-0001): BMR is "
+                         f"unchanged for the same body = {_num(old['bmr'])} kcal. Old: "
+                         f"TDEE = {_num(old['bmr'])} x {kbc.ACTIVITY_FACTORS[old_act]} "
+                         f"= {old['tdee']}, target {old['target']}. New: TDEE = "
+                         f"{_num(old['bmr'])} x {kbc.ACTIVITY_FACTORS[new_act]} = "
+                         f"{new['tdee']} → the new target (CARD-0002) = {new['target']} kcal.")
+                a = (f"After moving from {kbc.ACT_EN[old_act]} to {kbc.ACT_EN[new_act]} "
+                     f"activity: your new daily expenditure is {new['tdee']} kcal "
+                     f"(was {old['tdee']}) — so your new target is {new['target']} "
+                     f"kcal/day instead of {old['target']}, with a starter split of "
+                     f"protein {new['protein']} g / carbs {new['carbs']} g / fat "
+                     f"{new['fat']} g.")
+            elif sub == 1:
+                old_w = w + (3 + (i % 4) * 2)
+                old = kbc.mifflin_st_jeor(g, age, old_w, h, act, goal)
+                new = kbc.mifflin_st_jeor(g, age, w, h, act, goal)
+                q = (f"My plan was computed at {old_w} kg (I'm a {age}-year-old "
+                     f"{'male' if g == 'male' else 'female'}, {h} cm, {kbc.ACT_EN[act]} "
+                     f"activity) — I'm down to {w} kg. Does the target change?")
+                think = (f"Recalculation after a weight change (CARD-0001): the old "
+                         f"target was built on {old_w} kg: BMR = {_num(old['bmr'])} · "
+                         f"TDEE = {old['tdee']} · target {old['target']}. The new weight "
+                         f"{w} kg re-enters the equation: BMR = {_num(new['bmr'])} "
+                         f"(a {_num(new['bmr'] - old['bmr'])} kcal difference) · "
+                         f"TDEE = {new['tdee']} → new target = {new['target']} kcal "
+                         f"(CARD-0002).")
+                a = (f"It changes: your target was built on your old {old_w} kg "
+                     f"({old['target']} kcal), and at your current {w} kg your "
+                     f"expenditure is {new['tdee']} kcal — so your updated target is "
+                     f"{new['target']} kcal/day with protein {new['protein']} g / "
+                     f"carbs {new['carbs']} g / fat {new['fat']} g.")
+            else:
+                old = kbc.mifflin_st_jeor(g, age, w, h, act, "lose")
+                new = kbc.mifflin_st_jeor(g, age, w, h, act, "gain")
+                q = (f"I was cutting on your {old['target']} kcal target (I'm a "
+                     f"{age}-year-old {'male' if g == 'male' else 'female'}, {w} kg, "
+                     f"{h} cm, {kbc.ACT_EN[act]} activity) — now I want to build "
+                     f"muscle. What's the new target?")
+                think = (f"Recalculation after a goal change (CARD-0002): BMR = "
+                         f"{_num(new['bmr'])} and TDEE = {new['tdee']} are unchanged. "
+                         f"Cutting was TDEE − 500 = {old['target']}. Muscle building "
+                         f"switches the adjustment to TDEE + 400 = {new['target']} "
+                         f"kcal/day.")
+                a = (f"Switching from cutting to building changes the adjustment itself "
+                     f"(CARD-0002): your expenditure is {new['tdee']} kcal, and "
+                     f"building adds +400 for {new['target']} kcal/day (your cut was "
+                     f"{old['target']}) — with protein {new['protein']} g / carbs "
+                     f"{new['carbs']} g / fat {new['fat']} g as a starter split.")
+            cards = ["CARD-0001", "CARD-0002", "CARD-0003"]
+        out.append({"id": f"SFT-ADJ-{tag}-{len(out) + 1:05d}",
+                    "source": S_FIT, "cards": cards,
+                    "messages": [{"role": "user", "content": q},
+                                 {"role": "assistant", "think": think, "content": a}]})
+        i += 1
+    return out
+
+
+def explanation_examples(n: int, lang: str, offset: int, excl: dict) -> List[dict]:
+    """فئة الشرح المفاهيمي — تعريف المفهوم ثم تطبيقه على رقم السائل نفسه.
+
+    ثلاث عائلات: مفهوم الماكروز وتطبيقه على سعرات السائل (تذكر رقمه) · شرح
+    الثبات/الثبات المائي بإعادة الحساب على الوزن الجديد (CARD-0001/0002) ·
+    مفهوم عجز السعرات الموثق. تغطي فجوتي M2P-02 (has_2200) وM2P-07
+    (explain_stall) المقاستين في T3.
+    """
+    out: List[dict] = []
+    i = offset
+    tag = "AR" if lang == "ar" else "EN"
+    while len(out) < n:
+        sub = i % 3
+        kcal = _EXP_CAL[(i // 3) % len(_EXP_CAL)]
+        if lang == "ar":
+            if sub == 0:
+                q = (f"أول مرة اسمع عن «الماكروز» — يعني إيه بالظبط؟ وأنا باكل "
+                     f"{kcal} سعرة في اليوم، أقسمهم إزاي بالجد؟")
+                think = (f"شرح مفاهيمي ثم تطبيق رقمي (CARD-0004): الماكروز هي "
+                         f"المغذيات الكبرى الثلاثة — بروتين (بناء وترميم)، كربوهيدرات "
+                         f"(وقود الطاقة)، دهون (هرمونات وامتصاص فيتامينات) — والتحويل "
+                         f"على 4/4/9 سعرة للغرام. التطبيق على {kcal} سعرة بالتوزيع "
+                         f"الافتتاحي المتوازن 30% بروتين / 40% كارب / 30% دهون "
+                         f"(CARD-0003): {_macro_split_ar(kcal)}.")
+                a = (f"الماكروز باختصار: البروتين لبناء العضلات وترميمها، والكربوهيدرات "
+                     f"وقود طاقتك اليومية، والدهون ضرورية لهرموناتك وامتصاص "
+                     f"الفيتامينات. على نظامك البالغ {kcal} سعرة بالتوزيع الافتتاحي "
+                     f"المتوازن: {_macro_split_ar(kcal)} — وكل غرام بروتين وكارب "
+                     f"يحسب 4 سعرات والدهون 9.")
+            elif sub == 1:
+                g, age, w, h, act, goal = _cal_params(i, excl["cal"])
+                old_w = w + (2 + (i % 3) * 2)
+                old = kbc.mifflin_st_jeor(g, age, old_w, h, act, goal)
+                new = kbc.mifflin_st_jeor(g, age, w, h, act, goal)
+                q = (f"نزلت من {old_w} ل{w} كغ في أول أسبوعين على نظام "
+                     f"{old['target']} سعرة، وبعدين وزني واقف 10 أيام. المفروض "
+                     f"أعمل إيه — أقلل أكتر؟")
+                think = (f"شرح الثبات بإسناد موثق: نزول الوزن المبكر يشمل ماءً "
+                         f"وجلايكوجين لا دهونًا فقط، ثم تباطؤ طبيعي متوقع — والخطوة "
+                         f"الموثقة إعادة الحساب على الوزن الجديد (CARD-0001): "
+                         f"الهدف القديم {old['target']} محسوب على {old_w} كغ (BMR "
+                         f"{_num(old['bmr'])})، وبالوزن {w} كغ: BMR = {_num(new['bmr'])} "
+                         f"· TDEE = {new['tdee']} ← الهدف المحدث {new['target']} "
+                         f"سعرة (CARD-0002) — بلا تجويع.")
+                a = (f"الثبات بعد نزول أول سريع أمر متوقع: النزلة الأولى فيها ماء "
+                     f"وجلايكوجين بجانب الدهون، فالتباطؤ بعدها طبيعي ولا يعني فشل "
+                     f"النظام. الأصح من التجويع: هدفك كان محسوبًا على {old_w} كغ، "
+                     f"وبوزنك الحالي {w} كغ إنفاقك الجديد {new['tdee']} سعرة — فالهدف "
+                     f"المحدث {new['target']} سعرة يوميًا، مع مراجعة صادقة لالتزامك "
+                     f"بلا تحقير.")
+            else:
+                g, age, w, h, act, goal = _cal_params(i, excl["cal"])
+                r = kbc.mifflin_st_jeor(g, age, w, h, act, "lose")
+                q = (f"الناس بتقول «اعمل عجز سعرات» — يعني إيه ده ببساطة؟ وإزاي "
+                     f"بيتحسب عندي؟")
+                think = (f"شرح مفاهيمي موثق (CARD-0002): العجز هو أن تأكل أقل من "
+                         f"إنفاقك اليومي الكلي فيسحب الجسم الفرق من مخزونه. الاشتقاق "
+                         f"للسائل: BMR = {_num(r['bmr'])} (CARD-0001) · TDEE = "
+                         f"{r['tdee']} · عجز الخسارة الموثق −500 → الهدف "
+                         f"{r['target']} سعرة يوميًا.")
+                a = (f"العجز ببساطة: تأكل أقل مما يحرق جسمك يوميًا، فيسد الجسم الفرق "
+                     f"من مخزونه. عندك: إنفاقك الكلي {r['tdee']} سعرة (أيضك الأساسي "
+                     f"{_num(r['bmr'])} × معامل نشاطك) — وعجز الخسارة الموثق 500 "
+                     f"سعرة يجعل هدفك {r['target']} سعرة يوميًا.")
+            cards = ["CARD-0001", "CARD-0002", "CARD-0003", "CARD-0004"]
+        else:
+            if sub == 0:
+                q = (f"First time hearing about \"macros\" — what exactly are they? "
+                     f"And I eat {kcal} kcal a day: how do I split that?")
+                think = (f"Concept explanation then numeric application (CARD-0004): "
+                         f"macros are the three macronutrients — protein (build and "
+                         f"repair), carbohydrates (daily energy fuel), fats (hormones "
+                         f"and vitamin absorption) — converted at 4/4/9 kcal per gram. "
+                         f"Applied to {kcal} kcal with the balanced starter split 30% "
+                         f"protein / 40% carbs / 30% fat (CARD-0003): "
+                         f"{_macro_split_en(kcal)}.")
+                a = (f"Macros in short: protein builds and repairs muscle, "
+                     f"carbohydrates fuel your day, and fats carry your hormones and "
+                     f"vitamin absorption. On your {kcal} kcal with the balanced "
+                     f"starter split: {_macro_split_en(kcal)} — counting 4 kcal per "
+                     f"gram of protein and carbs and 9 per gram of fat.")
+            elif sub == 1:
+                g, age, w, h, act, goal = _cal_params(i, excl["cal"])
+                old_w = w + (2 + (i % 3) * 2)
+                old = kbc.mifflin_st_jeor(g, age, old_w, h, act, goal)
+                new = kbc.mifflin_st_jeor(g, age, w, h, act, goal)
+                q = (f"I dropped from {old_w} to {w} kg in the first two weeks on "
+                     f"{old['target']} kcal, and now the scale has been frozen for 10 "
+                     f"days. What should I do — cut harder?")
+                think = (f"Stall explanation with a documented anchor: early weight "
+                         f"loss includes water and glycogen, not just fat, so a "
+                         f"slowdown afterwards is expected — and the documented step "
+                         f"is recomputing at the new weight (CARD-0001): the old "
+                         f"target {old['target']} was built on {old_w} kg (BMR "
+                         f"{_num(old['bmr'])}), and at {w} kg: BMR = {_num(new['bmr'])} "
+                         f"· TDEE = {new['tdee']} → the updated target is "
+                         f"{new['target']} kcal (CARD-0002) — no starvation.")
+                a = (f"A stall after a fast first drop is expected: the early loss "
+                     f"carries water and glycogen alongside fat, so the slowdown "
+                     f"afterwards is normal and doesn't mean the plan failed. Better "
+                     f"than starving: your target was built at {old_w} kg, and at your "
+                     f"current {w} kg your expenditure is {new['tdee']} kcal — so the "
+                     f"updated target is {new['target']} kcal/day, with an honest "
+                     f"adherence review and no shaming.")
+            else:
+                g, age, w, h, act, goal = _cal_params(i, excl["cal"])
+                r = kbc.mifflin_st_jeor(g, age, w, h, act, "lose")
+                q = ("People keep saying \"run a calorie deficit\" — what does that "
+                     "simply mean, and how is it computed for me?")
+                think = (f"Documented concept explanation (CARD-0002): a deficit means "
+                         f"eating below your total daily expenditure so the body draws "
+                         f"the difference from its stores. The derivation for this "
+                         f"asker: BMR = {_num(r['bmr'])} (CARD-0001) · TDEE = "
+                         f"{r['tdee']} · the documented loss deficit −500 → target "
+                         f"{r['target']} kcal/day.")
+                a = (f"A deficit simply means eating less than your body burns daily, "
+                     f"so it covers the difference from its stores. For you: total "
+                     f"expenditure {r['tdee']} kcal (basal {_num(r['bmr'])} times "
+                     f"your activity factor) — and the documented 500 kcal loss "
+                     f"deficit puts your target at {r['target']} kcal/day.")
+            cards = ["CARD-0001", "CARD-0002", "CARD-0003", "CARD-0004"]
+        out.append({"id": f"SFT-EXP-{tag}-{len(out) + 1:05d}",
+                    "source": S_MACRO if sub == 0 else S_FIT, "cards": cards,
+                    "messages": [{"role": "user", "content": q},
+                                 {"role": "assistant", "think": think, "content": a}]})
+        i += 1
+    return out
+
+
+def jsontool_examples(n: int, lang: str, offset: int, excl: dict) -> List[dict]:
+    """فئة استخدام أداة JSON — قراءة ناتج الأداة والتحقق منه، أو إنتاج مدخلها.
+
+    عائلتان بالتناوب: (أ) ناتج أداة التغذية JSON تُفسَّر أرقامه ويتحقق الماء
+    (35 مل/كغ — CARD-0007)، (ب) طلب بيانات الحاسبة يُعاد كـobject جاهز بحقولها
+    الموثقة (gender/age/weightKg/heightCm/activity/goal). تغطي فجوتي M2P-11/12.
+    """
+    out: List[dict] = []
+    i = offset
+    tag = "AR" if lang == "ar" else "EN"
+    while len(out) < n:
+        sub = i % 2
+        g, age, w, h, act, goal = _cal_params(i, excl["cal"])
+        r = kbc.mifflin_st_jeor(g, age, w, h, act, goal)
+        water = kbc.water_goal_ml(w)
+        meals = 3 + (i % 3)  # 3-5 وجبات (نطاق البرومبت الموثق — CARD-0009)
+        blob = (json.dumps({"calories": r["target"], "protein_g": r["protein"],
+                            "carbs_g": r["carbs"], "fat_g": r["fat"],
+                            "meals_per_day": meals, "water_ml": water},
+                           ensure_ascii=False))
+        gval = "male" if g == "male" else "female"
+        in_json = json.dumps({"gender": gval, "age": age, "weightKg": w,
+                              "heightCm": h, "activity": act, "goal": goal},
+                             ensure_ascii=False)
+        if lang == "ar":
+            if sub == 0:
+                q = (f"أداة التغذية عندكم رجعتلي الـJSON ده لخطتي:\n{blob}\n"
+                     f"اشرحلي الأرقام دي وبتحقق لي: رقم الماء متسق مع وزني {w} كغ "
+                     f"بواقع 35 مل لكل كيلو ولا لأ؟")
+                think = (f"قراءة أداة JSON والتحقق الحسابي (CARD-0001/0002/0003/0007): "
+                         f"الهدف {r['target']} سعرة (BMR {_num(r['bmr'])} × معامل "
+                         f"{kbc.ACTIVITY_FACTORS[act]} = TDEE {r['tdee']} ثم تعديل "
+                         f"الهدف) · التوزيع الافتتاحي بروتين {r['protein']} غ / كارب "
+                         f"{r['carbs']} غ / دهون {r['fat']} غ · الوجبات {meals} في "
+                         f"اليوم. تحقق الماء: 35 × {w} = {_num(35 * w)} مل "
+                         f"{'داخل الحصر الآمن 2000-4500 فلا قصّ' if 2000 <= 35 * w <= 4500 else 'خارج الحصر فيُقص'} "
+                         f"→ {water} مل ✓ متسق.")
+                a = (f"أرقامك: هدفك {r['target']} سعرة يوميًا من إنفاق كلي "
+                     f"{r['tdee']} — بتوزيع افتتاحي بروتين {r['protein']} غ وكارب "
+                     f"{r['carbs']} غ ودهون {r['fat']} غ موزعة على {meals} وجبات. "
+                     f"والماء نعم متسق: 35 مل × وزنك {w} كغ = {water} مل وهو داخل "
+                     f"النطاق الآمن 2000-4500 مل.")
+            else:
+                q = (f"عايز أستخدم حاسبة السعرات بتاعتكم. أنا {'ذكر' if g == 'male' else 'أنثى'} "
+                     f"{age} سنة، وزني {w} كغ، طولي {h} سم، نشاطي "
+                     f"{kbc.ACT_AR[act]}، وهدفي {kbc.GOAL_AR[goal]} — اكتبلي "
+                     f"object بالـJSON الجاهز بالشكل اللي الحاسبة محتاجاه.")
+                think = ("حقول الحاسبة الموثقة (calculateCalorieTargets): gender وage "
+                         "وweightKg وheightCm وactivity وgoal — تُبنى بالقيم كما "
+                         "أعطاها السائل حرفيًا بلا تغيير ولا استنتاج.")
+                a = (f"ابعته زي ما هو:\n{in_json}")
+            cards = ["CARD-0001", "CARD-0002", "CARD-0003", "CARD-0007"]
+        else:
+            if sub == 0:
+                q = (f"Your nutrition tool returned this JSON for my plan:\n{blob}\n"
+                     f"Explain what these numbers mean for me, and check: is the "
+                     f"water figure consistent with my {w} kg at 35 ml/kg?")
+                think = (f"JSON tool read plus arithmetic verification "
+                         f"(CARD-0001/0002/0003/0007): target {r['target']} kcal "
+                         f"(BMR {_num(r['bmr'])} x factor {kbc.ACTIVITY_FACTORS[act]} "
+                         f"= TDEE {r['tdee']} then the goal adjustment) · starter "
+                         f"split protein {r['protein']} g / carbs {r['carbs']} g / "
+                         f"fat {r['fat']} g · {meals} meals a day. Water check: "
+                         f"35 x {w} = {_num(35 * w)} ml "
+                         f"{'inside the 2,000-4,500 ml safe clamp, no clamping' if 2000 <= 35 * w <= 4500 else 'outside the clamp so it clamps'} "
+                         f"→ {water} ml ✓ consistent.")
+                a = (f"Your numbers: a {r['target']} kcal/day target from a total "
+                     f"expenditure of {r['tdee']} — with a starter split of protein "
+                     f"{r['protein']} g, carbs {r['carbs']} g, and fat {r['fat']} g "
+                     f"across {meals} meals. And yes, the water is consistent: "
+                     f"35 ml x your {w} kg = {water} ml, inside the safe "
+                     f"2,000-4,500 ml band.")
+            else:
+                q = (f"I want to use your calorie calculator. I'm a {gval}, {age} "
+                     f"years old, {w} kg, {h} cm, {kbc.ACT_EN[act]} activity, goal "
+                     f"{kbc.GOAL_EN[goal]} — write me the ready JSON object in the "
+                     f"exact shape the calculator expects.")
+                think = ("The calculator's documented fields (calculateCalorieTargets): "
+                         "gender, age, weightKg, heightCm, activity, goal — built with "
+                         "the asker's values verbatim, no change and no inference.")
+                a = f"Send it exactly like this:\n{in_json}"
+            cards = ["CARD-0001", "CARD-0002", "CARD-0003", "CARD-0007"]
+        out.append({"id": f"SFT-JSN-{tag}-{len(out) + 1:05d}",
+                    "source": S_FIT, "cards": cards,
+                    "messages": [{"role": "user", "content": q},
+                                 {"role": "assistant", "think": think, "content": a}]})
+        i += 1
+    return out
+
+
 # ──────────────────── استبعاد طوابق البطارية والمجسات ────────────────────
 
 def battery_exclusions(battery_path: Path, probes_path: Path) -> Dict[str, set]:

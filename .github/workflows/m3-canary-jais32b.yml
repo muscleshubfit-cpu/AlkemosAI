@@ -31,6 +31,11 @@
 #   الجلسات يتم بربط مخرجات النواة السابقة كمدخل (--resume-kernel في المنسّق)
 #   لا بتنزيل من مستودع الأوزان الخاص بلا توكن.)
 #
+# (دفعة 42 — جولة سد فجوات T3 المقيسة بعد المراجعة: مسار الأوزان
+#   train-jais-3-32b-qlora-r8-v3 والمحول adapter-r8-v3 — لا يمس أدلة الجولات
+#   السابقة (v1/v2-therapeutic) أبدًا؛ والنواة تدرب على مزيج v0.3 بحكم
+#   round_acceptance = training_pass + بوابة جودة القياس قبل/بعد.
+#
 # (دفعة 36 — الجلسة العلاجية بأمر المالك = حسم قرار المزيج، خطة الدفعة 34 §6:
 #   النواة صارت تدرب من أساس نظيف حصرًا (حارس THERAPEUTIC_CLEAN_BASE يرفض
 #   فاشل-مغلقًا أي مصدر استئناف قبل بدء التدريب — لا استئناف للمحول القديم
@@ -223,7 +228,7 @@ jobs:
         run: |
           echo "::add-mask::${HF_TOKEN}"
           set -euo pipefail
-          ADAPTER_DIR="/tmp/kernel-out/canary-out/adapter-r8"
+          ADAPTER_DIR="/tmp/kernel-out/canary-out/adapter-r8-v3"
           if [ ! -f "$ADAPTER_DIR/adapter_model.safetensors" ]; then
             echo "::warning::لا محول محفوظ في مخرجات النواة (انظر خطوة kernel) — لا رفع"
             exit 0
@@ -240,7 +245,7 @@ jobs:
           # قراءة القيمة من الملف بعد الكتابة — أي عدم تطابق = خروج 1 لا رفع)
           sys.path.insert(0, "scripts/kaggle")
           import m3_canary_lib as mlib
-          adapter_dir = "/tmp/kernel-out/canary-out/adapter-r8-therapeutic"
+          adapter_dir = "/tmp/kernel-out/canary-out/adapter-r8-v3"
           # (دفعة 32 — الحرس الموحّد mlib.sanitize_dir_model_card لكلا دليلي
           # الرفع: علّة التشغيل 47754398100 — بطاقة دليل نقطة التحقق من
           # model.save_pretrained الدورية حملت base_model قائمة بمسار محلي
@@ -259,13 +264,13 @@ jobs:
           guard_card(adapter_dir)
           token = os.environ["HF_TOKEN"]
           api = HfApi(token=token)
-          base_path = "train-jais-3-32b-qlora-r8-v2-therapeutic"
+          base_path = "train-jais-3-32b-qlora-r8-v3"
           api.upload_folder(
               repo_id="Alkemos/alkemosai-weights",
               repo_type="model",
               folder_path=adapter_dir,
               path_in_repo=f"{base_path}/adapter",
-              commit_message="train v2-therapeutic (دفعة 36): الجلسة العلاجية — أساس نظيف · مزيج v0.2 · أفق 250 خطوة كامل داخل الجلسة · LR 1e-4 — training evidence: evaluation/results/m3/train-jais-32b-qlora-r8-t4x2-v2-therapeutic.json",
+              commit_message="train v3 (دفعة 42): جولة سد فجوات T3 — أساس نظيف · مزيج v0.3 (سياسات/تعديل/شرح/JSON) · أفق 250 خطوة كامل داخل الجلسة · LR 1e-4 · حكم round_acceptance — training evidence: evaluation/results/m3/train-jais-32b-qlora-r8-t4x2-v3.json",
           )
           # (دفعة 32 — رفع نقطة التحقق الأحدث (محول + محسّن + مجدول + حالة) بعد
           # المؤشر ckpt-latest.json: يتيح استئناف التدريب عبر الجلسات اللاحقة —
@@ -288,7 +293,7 @@ jobs:
                       repo_type="model",
                       folder_path=ckpt_dir,
                       path_in_repo=f"{base_path}/ckpt-latest",
-                      commit_message="train v2-therapeutic (دفعة 36): latest resumable checkpoint (adapter+optimizer+scheduler+state) — step " + str(ptr.get("step")),
+                      commit_message="train v3 (دفعة 42): latest resumable checkpoint (adapter+optimizer+scheduler+state) — step " + str(ptr.get("step")),
                   )
                   ckpt_uploaded = {"dir": ptr.get("dir"), "step": ptr.get("step"),
                                    "path_in_repo": f"{base_path}/ckpt-latest"}
@@ -343,7 +348,7 @@ jobs:
           path: |
             /tmp/kernel-out
             !/tmp/kernel-out/_kernel
-            !/tmp/kernel-out/canary-out/adapter-r8
+            !/tmp/kernel-out/canary-out/adapter-r8-v3
             !/tmp/kernel-out/canary-out/ckpt-a
             !/tmp/kernel-out/canary-out/ckpt-b
           retention-days: 90

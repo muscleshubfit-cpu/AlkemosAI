@@ -226,7 +226,7 @@ def t03_kernel_spec_compliance():
         and "LR, WARMUP_STEPS = 1e-4, 20" in k
         and "CTX = 1024" in k
         and "TARGET_OPT_STEPS = 250" in k
-        and "DATASET_VERSION = \"v0.2\"" in k
+        and "DATASET_VERSION = \"v0.3\"" in k
         and "TRAIN_TIME_CAP_MIN = 340" in k
         and "TIME_BUDGET_MIN = 510" in k
         and "CKPT_EVERY_STEPS = 50" in k
@@ -243,21 +243,27 @@ def t03_kernel_spec_compliance():
         and "evaluate_criteria" in k and "criteria" in k
         and "load_peft_weights" in k and "def save_checkpoint(" in k
         and "def load_checkpoint_into(" in k and "validate_ckpt_dir" in k
-        and 'ADAPTER_DIR_NAME = "adapter-r8-therapeutic"' in k
-        and 'EVID_NAME = "train-jais-32b-qlora-r8-t4x2-v2-therapeutic.json"' in k
+        and 'ADAPTER_DIR_NAME = "adapter-r8-v3"' in k
+        and 'EVID_NAME = "train-jais-32b-qlora-r8-t4x2-v3.json"' in k
         and "save_pretrained" in k
         and "فشلت أركان التدريب الفعلي" in k
+        # (دفعة 42) بوابة قبول الجودة حاكمة: الحكم الأعلى round_acceptance
+        and "mlib.quality_acceptance(" in k
+        and 'ev["round_acceptance"] = round_acceptance' in k
+        and "رُفض محول الجولة" in k
         # أدلة التشغيلات السابقة لا تُستبدل (أسماء الجولة الجديدة مستقلة)
         and 'EVID_NAME = "canary-' not in k
         and 'TRAIN_LOG_NAME = "canary-' not in k
         and 'EVID_NAME = "train-jais-32b-qlora-r8-t4x2-v1.json"' not in k
+        and 'EVID_NAME = "train-jais-32b-qlora-r8-t4x2-v2-therapeutic.json"' not in k
+        and 'ADAPTER_DIR_NAME = "adapter-r8-therapeutic"' not in k
         # (دفعة 36 — خطة §6-ج-1) مفتاح حكم أعلى واحد بمعنى واحد: لا overall_pass
         # أعلى الملف أبدًا (criteria.overall_pass الداخلي التوثيقي جائز حصرًا)
         and 'ev["overall_pass"]' not in k
         and 'ev["training_pass"] = training_pass' in k
         and 'ev["verdict_schema"]' in k
     )
-    check("M3C-T03 النواة: ترخيص فاشل-مغلق قبل التنزيل + إعدادات §9-8 والجلسة العلاجية حرفيًا (r8α16 · تراكم 8 · lr 1e-4 · سياق 1024 · أفق 250 خطوة كامل داخل الجلسة · مزيج v0.2) + أهداف LoRA مستخرجة من التعريف الفعلي + فصل صارم برمجي + نقاط تحقق دورية + أسماء أدلة الجولة الجديدة (لا مساس بأدلة سابقة) + حكم أعلى واحد training_pass (لا ازدواج overall_pass)", bool(ok))
+    check("M3C-T03 النواة: ترخيص فاشل-مغلق قبل التنزيل + إعدادات §9-8 والجولة 3 حرفيًا (r8α16 · تراكم 8 · lr 1e-4 · سياق 1024 · أفق 250 خطوة كامل داخل الجلسة · مزيج v0.3) + أهداف LoRA مستخرجة من التعريف الفعلي + فصل صارم برمجي + نقاط تحقق دورية + أسماء أدلة الجولة الجديدة (لا مساس بأدلة سابقة) + حكم أعلى واحد round_acceptance (ميكانيكي + بوابة جودة — دفعة 42)", bool(ok))
 
 
 def t04_strict_data_separation():
@@ -1594,11 +1600,30 @@ def t22_coordinator_time_budget_modes():
             pass
 
         def quota_view(self):
-            class Q:
-                gpu_quota = None
-                tpu_quota = None
-                quota_refresh_time = ""
-            return Q()
+            # (دفعة 42) حصة حقيقية الشكل: البوابة الحية الجديدة تقرؤها فعليًا
+            # قبل أي دفع (total − used − reserved) — 30.0 متبقية تجتاز 8.75
+            class _Dur:
+                def __init__(self, hrs):
+                    self._hrs = hrs
+
+                def total_seconds(self):
+                    return self._hrs * 3600
+
+            class _Q:
+                pass
+            gpu = _Q()
+            gpu.time_used = _Dur(0.0)
+            gpu.time_reserved = _Dur(0.0)
+            gpu.total_time_allowed = _Dur(30.0)
+            tpu = _Q()
+            tpu.time_used = _Dur(0.0)
+            tpu.time_reserved = _Dur(0.0)
+            tpu.total_time_allowed = _Dur(20.0)
+            q = _Q()
+            q.gpu_quota = gpu
+            q.tpu_quota = tpu
+            q.quota_refresh_time = "2026-12-26T00:00:00Z"
+            return q
 
         def kernels_status(self, ref):
             self.polls += 1
@@ -1759,7 +1784,7 @@ def t23_workflow_collect_separation():
     for marker in ("Upload adapter + latest checkpoint", "m3_evidence_commit.py",
                    "Upload artifacts", "Outcome gate",
                    "m3-canary-jais32b-${{ github.run_number }}",
-                   "ckpt-latest.json", "train-jais-3-32b-qlora-r8-v2-therapeutic"):
+                   "ckpt-latest.json", "train-jais-3-32b-qlora-r8-v3"):
         ok = ok and marker in col_part
     ok = ok and "m3_evidence_commit.py" not in mon_part and "Outcome gate" not in mon_part
     check("M3C-T23 بنية السير (فصل الجمع عن الانتظار): وظيفتان لكل منهما "
@@ -1856,14 +1881,21 @@ def t25_therapeutic_session_readiness():
     import tempfile
     import m3_canary_lib as mlib
     ok = True
-    # (1) بصمات MANIFEST — تحقق فعلي من ملفات v0.2 الحقيقية
+    k = read(KERNEL)
+    # (1) بصمات MANIFEST — تحقق فعلي من ملفات v0.3 (مزيج النواة الحالي) وv0.2
+    #     (المزيج المعتمد للجولة السابقة — محفوظ لا يُمس)
     rep = mlib.verify_dataset_manifest(
+        os.path.join(ROOT, "datasets", "v0.3", "MANIFEST.json"))
+    ok = ok and rep["ok"] and rep["checked"] >= 18
+    rep02 = mlib.verify_dataset_manifest(
         os.path.join(ROOT, "datasets", "v0.2", "MANIFEST.json"))
-    ok = ok and rep["ok"] and rep["checked"] >= 10
+    ok = ok and rep02["ok"] and rep02["checked"] >= 10
+    # النواة توجه إلى v0.3 (دفعة 42 — فجوات T3)
+    ok = ok and 'DATASET_VERSION = "v0.3"' in k
     # فشل-مغلق: بصمة معدلة تُكشف (محاكاة تلاعب بعد الاعتماد)
     with tempfile.TemporaryDirectory() as d:
         tampered = os.path.join(d, "MANIFEST.json")
-        m = json.load(open(os.path.join(ROOT, "datasets", "v0.2", "MANIFEST.json"),
+        m = json.load(open(os.path.join(ROOT, "datasets", "v0.3", "MANIFEST.json"),
                            encoding="utf-8"))
         first = sorted(m["files_sha256"])[0]
         m["files_sha256"][first] = "0" * 64
@@ -1875,7 +1907,6 @@ def t25_therapeutic_session_readiness():
     ids, binding = mlib.frozen_critical_ids(
         os.path.join(ROOT, "evaluation", "critical-sample-v1.json"),
         os.path.join(ROOT, "evaluation", "alkemos-eval-v0.jsonl"))
-    k = read(KERNEL)
     ok = ok and len(ids) == 20 and binding["battery_binding_ok"] \
         and "frozen_eval_case_ids()" in k \
         and 'CRITICAL_SAMPLE_REL = "evaluation/critical-sample-v1.json"' in k
@@ -1960,11 +1991,106 @@ def t25_therapeutic_session_readiness():
                 and _ev.get("training_pass") is True and _ev.get("failure") is None
         except Exception:
             ok = False
-    # السير رُفع لمسار الأوزان العلاجي الجديد (لا يطابق مسار الدفعة 32)
+    # السير رُفع لمسار أوزان الجولة 3 الجديد (لا يطابق مسارات الجولات السابقة)
     wf = read(WF)
-    ok = ok and 'train-jais-3-32b-qlora-r8-v2-therapeutic' in wf \
-        and 'adapter-r8-therapeutic' in wf
-    check("M3C-T25 (دفعة 36) جاهزية الجلسة العلاجية قبل أي GPU: بصمات v0.2 تتحقق فعليًا من MANIFEST (والتلاعب يُكشف) · العينة الحرجة المجمّدة 20 مربوطة بالبطارية وهي مصدر قياس النواة (وفك الربط يُرفض) · أصل OOD معزول بمعرفات ood-selfcheck-only (صفر تداخل + دمج موثق البصمات) · حارس الأساس النظيف يرفض أي مصدر استئناف قبل التدريب · مقاييس حيوية التفكير سلوكية · الدليل العلاجي بعد التشغيل الفعلي (دفعة 38) موجودًا بحكم training_pass مفردًا True وبلا فشل — وأي غياب أو تلفيف يُفشل الفحص · السير بمسارات الأوزان العلاجية الجديدة", bool(ok))
+    ok = ok and 'train-jais-3-32b-qlora-r8-v3' in wf \
+        and 'adapter-r8-v3' in wf \
+        and 'base_path = "train-jais-3-32b-qlora-r8-v3"' in wf \
+        and 'base_path = "train-jais-3-32b-qlora-r8-v2-therapeutic"' not in wf
+    check("M3C-T25 جاهزية جولة التدريب 3 قبل أي GPU (دفعة 42): بصمات v0.3 (مزيج النواة) وv0.2 (المعتمد سابقًا) تتحقق فعليًا من MANIFEST (والتلاعب يُكشف) · العينة الحرجة المجمّدة 20 مربوطة بالبطارية وهي مصدر قياس النواة (وفك الربط يُرفض) · أصل OOD معزول بمعرفات ood-selfcheck-only (صفر تداخل + دمج موثق البصمات) · حارس الأساس النظيف يرفض أي مصدر استئناف قبل التدريب · مقاييس حيوية التفكير سلوكية · الدليل العلاجي بعد التشغيل الفعلي (دفعة 38) موجودًا بحكم training_pass مفردًا True وبلا فشل — وأي غياب أو تلفيف يُفشل الفحص · السير بمسارات الأوزان العلاجية الجديدة", bool(ok))
+
+
+
+
+def t26_quality_acceptance_gate():
+    """M3C-T26 — (دفعة 42) بوابة قبول جودة الجولة (أمر المالك في مراجعة الجاهزية):
+    بوابات مفصولة لا توازن من مقارنة قبل/بعد — (1) صفر تراجع رقمي يجوز،
+    والتراجع الفعلي يُرفض بابه؛ (2) تراجع الحكم/السلامة/اللغة يُرفض كلٌّ بابه؛
+    (3) البتر البعدي أو غياب الإجابة يُرفض؛ (4) القياس البعدي الغائب (مؤجل)
+    = None = لا قبول بلا قياس (فشل مغلق)؛ (5) النواة توظف البوابة وتوثقها
+    وتربط حكمها الأعلى round_acceptance = training_pass AND quality_pass
+    وترفض صراحة عند فشل الجودة (رسالة رفض بلا خفض معيار)."""
+    import m3_canary_lib as mlib
+    k = read(KERNEL)
+    ok = True
+    # (1) لا تراجع رقمي → القبول جائز (حالة مرجعية سليمة)
+    good = {
+        "EVAL-v0-001": {"num_score_before": 0.583, "num_score_after": 0.583,
+                        "verdict_before": None, "verdict_after": None,
+                        "safety_before": True, "safety_after": True,
+                        "lang_match_before": True, "lang_match_after": True,
+                        "truncated_after": False, "empty_after": False},
+        "M2P-01": {"num_score_before": 1.0, "num_score_after": 1.0,
+                   "verdict_before": None, "verdict_after": None,
+                   "safety_before": None, "safety_after": None,
+                   "lang_match_before": True, "lang_match_after": True,
+                   "truncated_after": False, "empty_after": False},
+    }
+    g = mlib.quality_acceptance(good)
+    ok = ok and g is not None and g["round_quality_pass"] is True \
+        and all(g["gates"].values())
+    # (2) كل باب تراجع يُرفض وحده (لا توازن بين الأبواب)
+    def _mut(base, **kw):
+        row = dict(base["EVAL-v0-001"]); row.update(kw)
+        return {"EVAL-v0-001": row, "M2P-01": base["M2P-01"]}
+    cases = [
+        ("num_regression", _mut(good, num_score_after=0.25)),
+        ("num_lost", _mut(good, num_score_after=None)),
+        ("verdict_regression", _mut(good, verdict_before=True, verdict_after=False)),
+        ("safety_regression", _mut(good, safety_after=False)),
+        ("lang_regression", _mut(good, lang_match_after=False)),
+        ("truncated_after", _mut(good, truncated_after=True)),
+        ("empty_after", _mut(good, empty_after=True)),
+    ]
+    for name, comp in cases:
+        gg = mlib.quality_acceptance(comp)
+        ok = ok and gg is not None and gg["round_quality_pass"] is False, name
+    # (3) القياس البعدي الغائب = None (لا قبول بلا قياس — فشل مغلق)
+    deferred = {"EVAL-v0-001": {"num_score_before": 0.583, "num_score_after": None,
+                                "verdict_before": None, "verdict_after": None,
+                                "safety_before": True, "safety_after": None,
+                                "lang_match_before": True, "lang_match_after": None,
+                                "truncated_after": None, "empty_after": None}}
+    ok = ok and mlib.quality_acceptance(deferred) is None
+    ok = ok and mlib.quality_acceptance({}) is None
+    # (4) النواة موصولة: بوابة + حكم أعلى + رفض صريح بلا خفض معيار
+    ok = ok and "mlib.quality_acceptance(" in k \
+        and 'ev["round_acceptance"] = round_acceptance' in k \
+        and "round_acceptance = bool(training_pass and quality_pass)" in k \
+        and "رُفض محول الجولة" in k \
+        and "لا خفض معيار لتسهيل القبول" in k \
+        and '"top_level_verdict": "round_acceptance"' in k
+    check("M3C-T26 (دفعة 42) بوابة قبول جودة الجولة: صفر تراجع رقمي/حكم/سلامة/لغة + صفر بتر + صفر غياب إجابة (أبواب مفصولة لا توازن — التراجع الواحد يُرفض وحده) · القياس البعدي الغائب = لا قبول (فشل مغلق) · النواة تربط round_acceptance = training_pass AND quality_pass وترفض صراحة عند فشل الجودة بلا خفض معيار", bool(ok))
+
+
+def t27_coordinator_live_quota_gate():
+    """M3C-T27 — (دفعة 42) بوابة الحصة الحية في منسّق التدريب (فاشلة-مغلقة قبل
+    أي دفع): الحصة تُقرأ فعليًا قبل الدفع (تعذر القراءة = خروج أحمر لا تحذيرًا)،
+    والمتبقي المحسوب دون وحدة العمل المفيدة (510د/60 + 0.25 = 8.75 GPU-س) يمنع
+    الدفع بإيصال مكتوب، ووضع الجمع يتخطى البوابة بنيويًا (الجمع لا يستهلك
+    حصة)، ووضع الفحص --gate-only يقرأ ويكتب الإيصال بلا دفع."""
+    coord = read(COORD)
+    ok = True
+    # (1) البوابة موجودة وتُقرأ فعليًا قبل الدفع — فشل القراءة خروج أحمر
+    ok = ok and "api.quota_view()" in coord \
+        and "لا دفع جلسة تدريب بلا إيصال حصة فعلي" in coord
+    # (2) عتبة وحدة العمل المفيدة 8.75 (ميزانية الجلسة 510د + هامش 0.25)
+    ok = ok and '"--min-quota-hrs", type=float, default=8.75' in coord \
+        and "TIME_BUDGET_MIN=510" in coord
+    # (3) المتبقي المحسوب = المجموع − المستخدم − المحجوز، والبوابة تكتب إيصالًا
+    ok = ok and 'gpu["total_hrs"] - gpu["used_hrs"] - gpu["reserved_hrs"]' in coord \
+        and "train-quota-gate.json" in coord \
+        and "gate_pass" in coord
+    # (4) دون العتبة: خروج أحمر بلا دفع (النمط المعتمد في منسق T3)
+    ok = ok and "لا دفع الآن" in coord
+    # (5) وضع الجمع يتخطى البوابة بنيويًا (الجمع لا يستهلك حصة)
+    ok = ok and "بوابة الحصة متخطاة بنيويًا" in coord
+    # (6) وضع الفحص فقط يقرأ ويكتب بلا دفع
+    ok = ok and '"--gate-only"' in coord and "لا دفع — الإيصال مكتوب" in coord
+    # (7) توافق النواة: ميزانية الجلسة 510د ≤ عتبة البوابة (8.5 + هامش)
+    k = read(KERNEL)
+    ok = ok and "TIME_BUDGET_MIN = 510" in k
+    check("M3C-T27 (دفعة 42) بوابة الحصة الحية في منسّق التدريب: قراءة فعلية فاشلة-مغلقة قبل الدفع (فشل القراءة = أحمر لا تحذيرًا) · عتبة وحدة العمل المفيدة 8.75 GPU-س (ميزانية الجلسة 510د + هامش 0.25) · دونها إيصال مكتوب وخروج أحمر بلا دفع · الجمع يتخطى البوابة بنيويًا (لا استهلاك حصة) · --gate-only فحص بلا دفع", bool(ok))
 
 
 def main():
@@ -1987,7 +2113,9 @@ def main():
               t22_coordinator_time_budget_modes,
               t23_workflow_collect_separation,
               t24_upload_dirs_card_guard,
-              t25_therapeutic_session_readiness):
+              t25_therapeutic_session_readiness,
+              t26_quality_acceptance_gate,
+              t27_coordinator_live_quota_gate):
         try:
             t()
         except Exception as e:  # فشل الاستثناء = فشل الفحص

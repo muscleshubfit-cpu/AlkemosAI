@@ -280,7 +280,7 @@ jobs:
           set -euo pipefail
           python3 scripts/kaggle/t3_evidence_commit.py \
             --repo "$PWD" \
-            --out-dir evaluation/results/m3/t3 \
+            --out-dir evaluation/results/m3/t3-v3 \
             --kernel-out /tmp/kernel-out \
             --arm "${ARM}" \
             --kernel-outcome "${KERNEL_OUTCOME}" \
