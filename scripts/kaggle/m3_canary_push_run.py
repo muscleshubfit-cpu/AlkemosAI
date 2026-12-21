@@ -38,6 +38,14 @@
 #   = خروج أحمر بإيصال مكتوب بلا دفع — والمسؤولية النمط نفسه المعتمد في
 #   منسق T3 (بوابة وحدة العمل المفيدة — دفعة 41).
 #
+# (دفعة 43 — إصلاح خلل المراجعة المستقلة قبل إطلاق الجولة 3) وضع الجمع
+#   (collect_only) يتجاوز قراءة الحصة وبوابتها بالكامل: كان استدعاء
+#   quota_view يحدث قبل تفرع collect_only فتعذر قراءة الحصة يوقف الجمع رغم
+#   أن الجمع لا يستهلك GPU — الآن صفر استدعاءات حصة في مسار الجمع قبل
+#   المراقبة فيجمع مخرجات نواة قائمة حتى عند تعذر واجهة الحصة، وقراءة
+#   الحصة بعد الجمع تبقى للسجل فقط (تعذرها تحذير لا فشلًا)، وبوابة الدفع
+#   التدريبي الحية الفاشلة-مغلقة باقية كما هي بلا خفض معيار (M3C-T28).
+#
 # الاستخدام (داخل السير):
 #   KAGGLE_API_TOKEN=... python3 scripts/kaggle/m3_canary_push_run.py \
 #     --kaggle-user alkemosai --download-dir /tmp/kernel-out \
@@ -180,27 +188,33 @@ def main():
     api = KaggleApi()
     api.authenticate()
 
-    try:
-        q = api.quota_view()
-        quota_before = {"gpu": _quota_hrs(q.gpu_quota), "tpu": _quota_hrs(q.tpu_quota),
-                        "refresh": str(q.quota_refresh_time)}
-        print("حصة GPU قبل التشغيل:", json.dumps(quota_before["gpu"], ensure_ascii=False),
-              "· التجديد:", quota_before["refresh"])
-    except Exception as e:  # noqa: BLE001
-        raise SystemExit(
-            f"بوابة الحصة الحية (دفعة 42 — فشل مغلق): تعذر قراءة حصة Kaggle قبل "
-            f"الدفع ({e}) — لا دفع جلسة تدريب بلا إيصال حصة فعلي. أعد المحاولة "
-            "أو شغّل فحص البنية (infra-connectivity-check) أولًا.")
-
     # (دفعة 42) بوابة وحدة العمل المفيدة لجلسة التدريب — فاشلة-مغلق قبل أي دفع.
-    # وضع الجمع (collect_only) يتخطى البوابة بنيويًا: جمع نتائج تشغيل قائم لا
-    # يستهلك حصة (فصل الجمع عن بوابة الاستهلاك — نفس قانون منسق T3 دفعة 41)،
-    # وتعذر قراءة الحصة في وضع الجمع تحذير لا فشلًا (يُجمع حتى لو لم تبق حصة).
+    # (دفعة 43 — إصلاح خلل المراجعة المستقلة قبل إطلاق الجولة 3) وضع الجمع
+    # (collect_only) يتجاوز قراءة الحصة وبوابتها بالكامل: كان استدعاء
+    # api.quota_view() يحدث قبل التفرع فتعذّر قراءة الحصة يوقف الجمع رغم أن
+    # جمع مخرجات نواة قائمة لا يستهلك GPU ولا يحتاج واجهة الحصة أصلًا (فصل
+    # الجمع عن بوابة الاستهلاك — نفس قانون منسق T3 دفعة 41). الآن: صفر
+    # استدعاءات حصة في مسار الجمع قبل المراقبة (قراءة الحصة بعد الجمع تبقى
+    # للسجل فقط وتعذّرها تحذير لا فشلًا)، وأي دفع تدريبي جديد يبقى خلف
+    # البوابة الحية الفاشلة-مغلقة كما هو: قراءة فعلية لحظة الإطلاق + عتبة
+    # وحدة العمل المفيدة + إيصال وخروج أحمر بلا دفع (لا خفض معيار).
+    quota_before = None
     if args.collect_only:
         print("وضع الجمع (collect_only): بوابة الحصة متخطاة بنيويًا — جمع نتائج "
-              "تشغيل قائم بلا استهلاك حصة")
+              "تشغيل قائم بلا استهلاك حصة وبلا قراءة حصة قبل الجمع")
         os.makedirs(args.download_dir, exist_ok=True)
     else:
+        try:
+            q = api.quota_view()
+            quota_before = {"gpu": _quota_hrs(q.gpu_quota), "tpu": _quota_hrs(q.tpu_quota),
+                            "refresh": str(q.quota_refresh_time)}
+            print("حصة GPU قبل التشغيل:", json.dumps(quota_before["gpu"], ensure_ascii=False),
+                  "· التجديد:", quota_before["refresh"])
+        except Exception as e:  # noqa: BLE001
+            raise SystemExit(
+                f"بوابة الحصة الحية (دفعة 42 — فشل مغلق): تعذر قراءة حصة Kaggle قبل "
+                f"الدفع ({e}) — لا دفع جلسة تدريب بلا إيصال حصة فعلي. أعد المحاولة "
+                "أو شغّل فحص البنية (infra-connectivity-check) أولًا.")
         gpu = quota_before["gpu"]
         remaining = round(gpu["total_hrs"] - gpu["used_hrs"] - gpu["reserved_hrs"], 2)
         gate = {

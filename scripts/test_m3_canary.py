@@ -2093,6 +2093,244 @@ def t27_coordinator_live_quota_gate():
     check("M3C-T27 (دفعة 42) بوابة الحصة الحية في منسّق التدريب: قراءة فعلية فاشلة-مغلقة قبل الدفع (فشل القراءة = أحمر لا تحذيرًا) · عتبة وحدة العمل المفيدة 8.75 GPU-س (ميزانية الجلسة 510د + هامش 0.25) · دونها إيصال مكتوب وخروج أحمر بلا دفع · الجمع يتخطى البوابة بنيويًا (لا استهلاك حصة) · --gate-only فحص بلا دفع", bool(ok))
 
 
+def t28_collect_only_bypasses_quota_read_and_gate():
+    """M3C-T28 — (دفعة 43 — إصلاح خلل المراجعة المستقلة قبل إطلاق الجولة 3):
+    كان استدعاء api.quota_view() يحدث قبل تفرع collect_only فتعذّر قراءة
+    الحصة يوقف الجمع رغم أن جمع مخرجات نواة قائمة لا يستهلك GPU ولا يحتاج
+    واجهة الحصة أصلًا — الإثبات السلوكي الدائم بعميل Kaggle وهمي بلا شبكة
+    ولا أسرار (نفس عدة T22): (أ) الجمع ينجح دون قراءة حصة قبله أبدًا:
+    collect_only مع عميل يرمي في quota_view = ترتيب الأحداث مثبت
+    (status ← output ← quota: أول قراءة حصة ممكنة هي قراءة ما بعد الجمع
+    للسجل فقط وتعذّرها تحذير لا فشلًا)، تنزيل مخرجات النواة القائمة، كتابة
+    الدليل، وخروج 0 — حتى عند تعذر واجهة الحصة كليًا؛
+    (ب) الدفع التدريبي يُمنع فاشلًا-مغلقًا عند تعذر قراءة الحصة: وضع الدفع
+    مع الرمي = خروج أحمر وصفر دفع نواة وصفر إيصال؛ (ج) البوابة الحية باقية
+    دون خفض معيار على الدفع التدريبي وحده: قراءة ناجحة بمتبقٍ 5.0 دون
+    العتبة 8.75 = خروج أحمر بإيصال gate_pass=false وصفر دفع، وقراءة ناجحة
+    بمتبقٍ 30.0 تجيز الدفع فعليًا (push_calls=1)؛ (د) --gate-only يقرأ
+    ويكتب الإيصال بلا دفع."""
+    import shutil
+    import tempfile
+    import time as _time_mod
+    import types
+    import urllib.request
+    import m3_canary_push_run as coord
+
+    base = tempfile.mkdtemp(prefix="m3c-t28-")
+    real_urlopen = urllib.request.urlopen
+    real_time_fn, real_sleep = _time_mod.time, _time_mod.sleep
+    argv_backup = sys.argv[:]
+    mods_backup = {k: sys.modules.get(k) for k in
+                   ("kaggle", "kaggle.api", "kaggle.api.kaggle_api_extended")}
+
+    class _Resp:
+        def __init__(self, payload):
+            self._p = payload
+
+        def read(self):
+            return json.dumps(self._p).encode()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    class _FakeApi:
+        """عميل وهمي: quota_mode = raise (واجهة الحصة متعذرة) / low / ok."""
+
+        def __init__(self, status_seq=(), quota_mode="ok"):
+            self.status_seq = list(status_seq)
+            self.quota_mode = quota_mode
+            self.quota_calls = 0
+            self.push_calls = 0
+            self.output_calls = 0
+            self.events = []
+
+        def authenticate(self):
+            pass
+
+        def quota_view(self):
+            self.quota_calls += 1
+            self.events.append("quota")
+            if self.quota_mode == "raise":
+                raise RuntimeError("واجهة الحصة متعذرة (محاكاة)")
+
+            class _Dur:
+                def __init__(self, hrs):
+                    self._hrs = hrs
+
+                def total_seconds(self):
+                    return self._hrs * 3600
+
+            used = 25.0 if self.quota_mode == "low" else 0.0
+
+            class _Q:
+                pass
+            gpu = _Q()
+            gpu.time_used = _Dur(used)
+            gpu.time_reserved = _Dur(0.0)
+            gpu.total_time_allowed = _Dur(30.0)
+            tpu = _Q()
+            tpu.time_used = _Dur(0.0)
+            tpu.time_reserved = _Dur(0.0)
+            tpu.total_time_allowed = _Dur(20.0)
+            q = _Q()
+            q.gpu_quota = gpu
+            q.tpu_quota = tpu
+            q.quota_refresh_time = "2026-12-26T00:00:00Z"
+            return q
+
+        def kernels_status(self, ref):
+            self.events.append("status")
+            name = self.status_seq.pop(0) if self.status_seq else "QUEUED"
+
+            class R:
+                pass
+            r = R()
+
+            class _St:
+                pass
+            st = _St()
+            st.name = name
+            r.status = st
+            r.failure_message = ""
+            return r
+
+        def kernels_output(self, ref, path=None, force=False):
+            self.output_calls += 1
+            self.events.append("output")
+            return ([os.path.join(path, "m3-canary-jais32b.log")], None)
+
+        def kernels_push(self, kdir):
+            class P:
+                version_number = 99
+                url = "https://www.kaggle.com/code/testuser/m3-canary-jais32b"
+                error = None
+            self.push_calls += 1
+            self.events.append("push")
+            return P()
+
+    def _run(argv, status_seq=(), quota_mode="ok", clock0=1_700_000_000):
+        fake = _FakeApi(status_seq, quota_mode)
+        kag = types.ModuleType("kaggle")
+        api_pkg = types.ModuleType("kaggle.api")
+        ext = types.ModuleType("kaggle.api.kaggle_api_extended")
+        ext.KaggleApi = lambda: fake
+        kag.api = api_pkg
+        api_pkg.kaggle_api_extended = ext
+        sys.modules["kaggle"] = kag
+        sys.modules["kaggle.api"] = api_pkg
+        sys.modules["kaggle.api.kaggle_api_extended"] = ext
+        clock = {"t": clock0}
+        _time_mod.time = lambda: clock["t"]
+        _time_mod.sleep = lambda s: clock.__setitem__("t", clock["t"] + s)
+        urllib.request.urlopen = lambda req, timeout=60: _Resp(
+            {"tags": ["license:apache-2.0"], "sha": "deadbeef", "gated": False})
+        sys.argv = ["m3_canary_push_run.py"] + argv
+        code = 0
+        try:
+            coord.main()
+        except SystemExit as e:
+            code = e.code if isinstance(e.code, int) else 1
+        finally:
+            sys.argv = argv_backup
+            for k, v in mods_backup.items():
+                if v is None:
+                    sys.modules.pop(k, None)
+                else:
+                    sys.modules[k] = v
+            urllib.request.urlopen = real_urlopen
+            _time_mod.time, _time_mod.sleep = real_time_fn, real_sleep
+        return code, fake
+
+    ok = True
+    try:
+        # (أ) الجمع ينجح دون أي قراءة حصة (واجهة الحصة متعذرة كليًا)
+        out_a = os.path.join(base, "a")
+        code_a, fake_a = _run(
+            ["--kaggle-user", "testuser", "--download-dir", out_a,
+             "--collect-only", "--max-wait-minutes", "10",
+             "--job-started-epoch", "1700000000"],
+            status_seq=["COMPLETE"], quota_mode="raise")
+        ev_a = os.path.join(out_a, "kaggle-run-evidence.json")
+        # لا قراءة حصة قبل الجمع أبدًا: الترتيب المثبت status ← output ← quota
+        # (القراءة الوحيدة إن حدثت هي قراءة ما بعد الجمع للسجل فقط — ترمي
+        # فتُعامل تحذيرًا) — وهذا هو جوهر إصلاح الخلل (كانت القراءة قبل التفرع)
+        ok = ok and code_a == 0 and fake_a.quota_calls <= 1 \
+            and fake_a.push_calls == 0 and fake_a.output_calls == 1 \
+            and fake_a.events == ["status", "output", "quota"] \
+            and os.path.isfile(ev_a)
+        if os.path.isfile(ev_a):
+            with open(ev_a, encoding="utf-8") as f:
+                ev = json.load(f)
+            ok = ok and ev.get("status") == "COMPLETE" \
+                and ev.get("collect_only") is True \
+                and ev.get("quota_before") is None
+        # (ب) الدفع التدريبي يُمنع عند تعذر قراءة الحصة (فشل مغلق بلا دفع)
+        out_b = os.path.join(base, "b")
+        code_b, fake_b = _run(
+            ["--kaggle-user", "testuser", "--download-dir", out_b,
+             "--monitor-only", "--max-wait-minutes", "10",
+             "--job-started-epoch", "1700000000"],
+            status_seq=["COMPLETE"], quota_mode="raise")
+        ok = ok and code_b != 0 and fake_b.quota_calls == 1 \
+            and fake_b.push_calls == 0 and fake_b.output_calls == 0 \
+            and not os.path.isfile(os.path.join(out_b, "train-quota-gate.json")) \
+            and not os.path.isfile(os.path.join(out_b, "kaggle-run-evidence.json"))
+        # (ج) قراءة ناجحة دون العتبة: إيصال مكتوب وخروج أحمر بلا دفع
+        out_c = os.path.join(base, "c")
+        code_c, fake_c = _run(
+            ["--kaggle-user", "testuser", "--download-dir", out_c,
+             "--monitor-only", "--max-wait-minutes", "10",
+             "--job-started-epoch", "1700000000"],
+            status_seq=["COMPLETE"], quota_mode="low")
+        gate_c = os.path.join(out_c, "train-quota-gate.json")
+        ok = ok and code_c != 0 and fake_c.push_calls == 0 and os.path.isfile(gate_c)
+        if os.path.isfile(gate_c):
+            with open(gate_c, encoding="utf-8") as f:
+                g = json.load(f)
+            ok = ok and g.get("gate_pass") is False \
+                and g.get("remaining_hrs") == 5.0 \
+                and g.get("min_useful_hrs") == 8.75
+        # (د) قراءة ناجحة متسعة: الدفع يجري (البوابة لا تمنع الدفع المشروع)
+        out_d = os.path.join(base, "d")
+        code_d, fake_d = _run(
+            ["--kaggle-user", "testuser", "--download-dir", out_d,
+             "--monitor-only", "--max-wait-minutes", "10",
+             "--job-started-epoch", "1700000000"],
+            status_seq=["COMPLETE"], quota_mode="ok")
+        gate_d = os.path.join(out_d, "train-quota-gate.json")
+        ok = ok and code_d == 0 and fake_d.push_calls == 1 \
+            and fake_d.quota_calls == 1 and fake_d.output_calls == 0 \
+            and os.path.isfile(gate_d)
+        if os.path.isfile(gate_d):
+            with open(gate_d, encoding="utf-8") as f:
+                g = json.load(f)
+            ok = ok and g.get("gate_pass") is True and g.get("remaining_hrs") == 30.0
+        # (هـ) --gate-only: قراءة وإيصال بلا دفع
+        out_e = os.path.join(base, "e")
+        code_e, fake_e = _run(
+            ["--kaggle-user", "testuser", "--download-dir", out_e,
+             "--gate-only", "--max-wait-minutes", "10",
+             "--job-started-epoch", "1700000000"],
+            status_seq=["COMPLETE"], quota_mode="ok")
+        ok = ok and code_e == 0 and fake_e.push_calls == 0 \
+            and os.path.isfile(os.path.join(out_e, "train-quota-gate.json"))
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+    check("M3C-T28 (دفعة 43) إصلاح خلل المراجعة المستقلة: الجمع (collect_only) "
+          "يتجاوز قراءة الحصة وبوابتها بالكامل (لا قراءة حصة قبل الجمع أبدًا — "
+          "ترتيب الأحداث المثبت status ← output ← quota: القراءة الوحيدة بعد "
+          "اكتمال التنزيل للسجل فقط وتعذّرها تحذير · تنزيل ودليل وخروج 0 حتى "
+          "عند تعذر واجهة الحصة كليًا — quota_before=null في الدليل) · "
+          "الدفع التدريبي يُمنع فاشلًا-مغلقًا عند "
+          "تعذر قراءة الحصة (خروج أحمر · صفر دفع · صفر إيصال) · البوابة الحية "
+          "باقية دون خفض معيار: متبقٍ 5.0 دون 8.75 = إيصال gate_pass=false "
+          "وخروج أحمر بلا دفع، ومتبقٍ 30.0 يجيز الدفع فعليًا (push_calls=1) · "
+          "--gate-only يقرأ ويكتب بلا دفع", bool(ok))
+
+
 def main():
     print("== دفعة 32/36: اختبارات التدريب الفعلي والجلسة العلاجية — العدة والدليل (قراءة-فقط) ==")
     for t in (t01_files_exist, t02_guard_profile, t03_kernel_spec_compliance,
@@ -2115,7 +2353,8 @@ def main():
               t24_upload_dirs_card_guard,
               t25_therapeutic_session_readiness,
               t26_quality_acceptance_gate,
-              t27_coordinator_live_quota_gate):
+              t27_coordinator_live_quota_gate,
+              t28_collect_only_bypasses_quota_read_and_gate):
         try:
             t()
         except Exception as e:  # فشل الاستثناء = فشل الفحص

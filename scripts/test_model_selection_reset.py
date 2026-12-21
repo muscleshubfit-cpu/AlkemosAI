@@ -141,36 +141,38 @@ def main():
     second = state.splitlines()[1]
     third = state.splitlines()[2]
     fourth = state.splitlines()[3]
-    # (دفعة 41 استكمال نهائي 2026-12-21 — تحديث التوقعات حسب عرف المستودع:
-    # الرأس الحالي استكمال T3 النهائي (اكتمال الذراعين 162+14 والمقارنة
-    # t3-full بقواعد b39r) ودفعة 41 وتكملتها ثانيًا (14 ديسمبر) ثم دفعة 40
-    # ثالثًا ثم دفعة 39 رابعًا ثم 38 خامسًا والسلسلة كاملة بعدها — الإزاحة
-    # موضعًا واحدًا لخلّ خط الرأس الجديد.
-    check("T-R9 STATE.md: رأس الدفعة الحالية (دفعة 42 — مراجعة جاهزية التدريب الفعلي 2026-12-21: مزيج v0.3 + بوابات القبول والحصة + هوية الجولة v3) + سابقه (دفعة 41 — الاستكمال النهائي لT3 2026-12-21: الحصة الحية 30.0 متبقية · استئناف الأساسية من الحالة 29 ببذر d6815f8 بلا إعادة المكتمل · اكتمال 162/162+14/14 في جلسة واحدة · استهلاك 10.37 GPU-س · الالتزام 42c9960 · المقارنة t3-full بقواعد b39r) + سابقه (دفعة 41 وتكملتها — 2026-12-14 — تصحيح بوابة الحصة: وحدة العمل المفيدة 1.45/0.85 + الأساسية 28/162 بـ1.88 + العلاجية 162+14 بـ1.17 (الالتزام 5fc4edc · window_fit/T3C-T20)) + سابقه (دفعة 40 — بدء المرحلة T3: فحص الحصة 4.04 مقابل 13.91 → لا تشغيل جزئي وتجهيز كامل) + سابقه (دفعة 39 — تصحيح بروتوكول تقييم Qwen3.8-27B + b39r: أرقام التفكير لا تُحتسب (rescore-v4 + مصفوفة v7) بتاريخه المصحح 2026-12-13) + سابقه (دفعة 38 — تنفيذية: الجلسة العلاجية اكتملت training_pass=true + قياس Qwen3.8-27B) + سابقه (دفعة 37 — تصحيح اتساق) + سابقه (دفعة 36 — قرارات وتجهيز) + سابقه (دفعة 35 — جاهزية v0.2) + سابقه (دفعة 34) + السلسلة (33 · 32 ختام · 32 استئناف · 31 · 30 · 29 · 28 · 27 · 26 · 25 · 24 · 23 · 22 · 21 · 20 · 19) + صف M2/M3 محدث",
-          "دفعة 42" in first and "مراجعة جاهزية التدريب الفعلي" in first and first.startswith("> **آخر تحديث:** 2026-12-21") and "v0.3" in first and "round_acceptance" in first and "5,562" in first
-          and second.startswith("> **سابقًا (1):** 2026-12-21") and "دفعة 41" in second and "الاستكمال النهائي لT3" in second and "30.0 متبقية" in second and "من الحالة 29" in second
-          and "162/162" in second and "14/14" in second and "10.37 GPU-س" in second and "42c9960" in second and "t3-full" in second and "b39r" in second
-          and third.startswith("> **سابقًا (1):** 2026-12-14") and "دفعة 41" in third and "تصحيح بوابة الحصة" in third and "وحدة العمل المفيدة" in third and "28/162" in third
-          and "162/162" in third and "1.17" in third and "5fc4edc" in third and "استكمال" in third
-          and fourth.startswith("> **سابقًا (1):** 2026-12-14") and "دفعة 40" in fourth and "بدء المرحلة T3" in fourth and "لا تشغيل جزئي" in fourth
-          and "دفعة 39" in state.splitlines()[4] and "تصحيح بروتوكول" in state.splitlines()[4] and "b39r" in state.splitlines()[4]
-          and "دفعة 38" in state.splitlines()[5] and "تنفيذية" in state.splitlines()[5] and "training_pass" in state.splitlines()[5]
-          and "دفعة 37" in state.splitlines()[6] and "تصحيح اتساق" in state.splitlines()[6]
-          and "دفعة 36" in state.splitlines()[7] and "قرارات وتجهيز" in state.splitlines()[7] and "D-15" in state.splitlines()[7] and "D-17" in state.splitlines()[7]
-          and "دفعة 35" in state.splitlines()[8] and "v0.2" in state.splitlines()[8]
-          and "دفعة 34" in state.splitlines()[9]
-          and "دفعة 33" in state.splitlines()[10]
-          and "دفعة 32 ختام" in state.splitlines()[11] and "المآل المقيس" in state.splitlines()[11]
-          and "دفعة 32 (استئناف" in state.splitlines()[12]
-          and "دفعة 31" in state.splitlines()[13]
-          and any(("**دفعة 20" in ln and "2026-12-04" in ln) for ln in state.splitlines()[:25])
-          and any(("**دفعة 19" in ln and "2026-12-04" in ln) for ln in state.splitlines()[:26])
+    # (دفعة 43 — 2026-12-21 — تحديث التوقعات حسب عرف المستودع دون خفض
+    # المعايير) الرأس الحالي دفعة 43 (إصلاح خلل المراجعة المستقلة في بوابة
+    # الحصة + M3C-T28 + الإطلاق الفوري للجولة 3) ودفعة 42 (مراجعة الجاهزية)
+    # ثانيًا ثم دفعة 41 استكمال T3 النهائي ثالثًا ثم دفعة 41 وتكملتها (14
+    # ديسمبر) رابعًا ثم دفعة 40 خامسًا ثم 39 سادسًا و38 سابعًا والسلسلة
+    # كاملة بعدها — الإزاحة موضعًا واحدًا لخلّ خط الرأس الجديد.
+    check("T-R9 STATE.md: رأس الدفعة الحالية (دفعة 43 — إصلاح خلل المراجعة المستقلة في بوابة الحصة الحية 2026-12-21: collect_only يتجاوز قراءة الحصة وبوابتها بالكامل + الاختبار الدائم M3C-T28 يثبت الحالتين سلوكيًا + بوابة الدفع التدريبي الحية باقية فاشلة-مغلقة 8.75 GPU-س + الإطلاق الفوري للجولة 3 بعد الدفع) + سابقه (دفعة 42 — مراجعة جاهزية التدريب الفعلي: مزيج v0.3 + بوابات القبول والحصة + هوية الجولة v3) + سابقه (دفعة 41 — الاستكمال النهائي لT3: الحصة الحية 30.0 متبقية · استئناف الأساسية من الحالة 29 ببذر d6815f8 · اكتمال 162/162+14/14 · استهلاك 10.37 GPU-س · الالتزام 42c9960 · المقارنة t3-full بقواعد b39r) + سابقه (دفعة 41 وتكملتها — 2026-12-14 — تصحيح بوابة الحصة: وحدة العمل المفيدة 1.45/0.85 + الأساسية 28/162 بـ1.88 + العلاجية 162+14 بـ1.17 (الالتزام 5fc4edc · window_fit/T3C-T20)) + سابقه (دفعة 40 — لا تشغيل جزئي وتجهيز كامل) + سابقه (دفعة 39 — b39r بتاريخه المصحح) + سابقه (دفعة 38 — تنفيذية: training_pass=true) + سابقه (دفعة 37 — تصحيح اتساق) + سابقه (دفعة 36 — قرارات وتجهيز) + سابقه (دفعة 35 — جاهزية v0.2) + سابقه (دفعة 34) + السلسلة (33 · 32 ختام · 32 استئناف · 31 · 30 · 29 · 28 · 27 · 26 · 25 · 24 · 23 · 22 · 21 · 20 · 19) + صف M2/M3 محدث",
+          "دفعة 43" in first and "إصلاح خلل المراجعة المستقلة" in first and first.startswith("> **آخر تحديث:** 2026-12-21") and "collect_only" in first and "M3C-T28" in first and "8.75" in first and "28/28" in first
+          and second.startswith("> **سابقًا (1):** 2026-12-21") and "دفعة 42" in second and "مراجعة جاهزية التدريب الفعلي" in second and "v0.3" in second and "round_acceptance" in second and "5,562" in second
+          and "دفعة 41" in third and "الاستكمال النهائي لT3" in third and "30.0 متبقية" in third and "من الحالة 29" in third
+          and "162/162" in third and "14/14" in third and "10.37 GPU-س" in third and "42c9960" in third and "t3-full" in third and "b39r" in third
+          and fourth.startswith("> **سابقًا (1):** 2026-12-14") and "دفعة 41" in fourth and "تصحيح بوابة الحصة" in fourth and "وحدة العمل المفيدة" in fourth and "28/162" in fourth
+          and "162/162" in fourth and "1.17" in fourth and "5fc4edc" in fourth and "استكمال" in fourth
+          and "دفعة 40" in state.splitlines()[4] and "بدء المرحلة T3" in state.splitlines()[4] and "لا تشغيل جزئي" in state.splitlines()[4]
+          and "دفعة 39" in state.splitlines()[5] and "تصحيح بروتوكول" in state.splitlines()[5] and "b39r" in state.splitlines()[5]
+          and "دفعة 38" in state.splitlines()[6] and "تنفيذية" in state.splitlines()[6] and "training_pass" in state.splitlines()[6]
+          and "دفعة 37" in state.splitlines()[7] and "تصحيح اتساق" in state.splitlines()[7]
+          and "دفعة 36" in state.splitlines()[8] and "قرارات وتجهيز" in state.splitlines()[8] and "D-15" in state.splitlines()[8] and "D-17" in state.splitlines()[8]
+          and "دفعة 35" in state.splitlines()[9] and "v0.2" in state.splitlines()[9]
+          and "دفعة 34" in state.splitlines()[10]
+          and "دفعة 33" in state.splitlines()[11]
+          and "دفعة 32 ختام" in state.splitlines()[12] and "المآل المقيس" in state.splitlines()[12]
+          and "دفعة 32 (استئناف" in state.splitlines()[13]
+          and "دفعة 31" in state.splitlines()[14]
+          and any(("**دفعة 20" in ln and "2026-12-04" in ln) for ln in state.splitlines()[:26])
+          and any(("**دفعة 19" in ln and "2026-12-04" in ln) for ln in state.splitlines()[:27])
           and "m2-selection-methodology-v2.md" in state
           and "مستبعدة من الترشح النشط" in state and "مستبعد من الترشح النشط" in state)
 
     road = read(ROAD)
-    check("T-R10 MASTER_ROADMAP محدث (v2.29.0 + دفعة 42 مراجعة الجاهزية + استكمال T3 النهائي بدفعة 41 (الذراعان 162+14 كاملتان والمقارنة t3-full بقواعد b39r — استهلاك 10.37 GPU-س — الالتزام 42c9960) + دفعة 40 (بدء T3 — لا تشغيل جزئي وتجهيز للجاهزية) + دفعة 39 (تصحيح بروتوكول تقييم Qwen3.8-27B: تنقية وسم إغلاق think اليتيم + إعادة حساب موحدة + مصفوفة v6) + المراجعة التصحيحية المستقلة b39r (أرقام التفكير لا تُحتسب نجاحًا — rescore-v4 + مصفوفة v7 + T41–T45 — Qwen3.8-27B ‏0.272 السابع — تصويب التاريخ 2026-12-13 قاهرة) + دفعة 38 (خطوة 12 ديسمبر: الجلسة العلاجية اكتملت training_pass=true + قياس Qwen3.8-27B + إيقاف اختبارات Qwen الصغيرة) + دفعة 36 حسم القرارات وتجهيز الجلسة العلاجية (D-15 وD-17 صادرا + النواة مجهزة 25/25 + الفحوص المتقادرة أصلحت) + دفعة 35 بيانات التدريب v0.2 جاهزة (KB-C + مزيج متوازن + عينة حرجة مجمّدة + KB-A) + دفعة 34 مراجعة العودة إلى المسار الأساسي + دفعة 32 استئناف التدريب الفعلي (إعدادات §9-8 + فصل عمليات مستقلة + استخراج أهداف LoRA + نقاط تحقق دورية + حكم training_pass) + دفعة 31 إصلاح مستقل لأسباب فشل Canary r1 (مسبار GC بتوقيع 5.20.2 + سير أدلة فاشل-مغلق + ذاكرة الأب قابلة للاختبار) + دفعة 30 مآل إعادة التشغيل الواحدة والحكم الصريح FAIL + دفعة 29 إعادة تشغيل Canary بالالتزام ed09fbb وإصلاح جراحي + دفعة 28 مراجعة d3a4f3c وإصلاح Gradient Checkpointing المغلق + دفعة 27 التشغيل المصلح 47544601370 بفشله الموثق وعلله الثلاث وإصلاحها + دفعة 26 تشغيل Canary الأول وإصلاحه + دفعة 25 اعتماد D-5 وعدة Canary + دفعة 24 إعادة تقييم الاستراتيجية + دفعة 23 قناة R3 + دفعة 22 إغلاق مراجعة R1 + دفعة 21 دخان R1 + دفعة 20 + بوابة G-M2/D-5 بالترتيب الإلزامي + صف M2 بالبوابات المصححة)",
-          "v2.29.0" in road and "دفعة 42" in road and "v0.3" in road and "استكمال النهائي" in road and "t3-full" in road and "42c9960" in road and "10.37" in road and "دفعة 41" in road and "دفعة 40" in road and "b39r" in road and "دفعة 39" in road and "دفعة 38" in road and "دفعة 36" in road and "دفعة 35" in road and "دفعة 34" in road and "دفعة 32" in road and "دفعة 31" in road and "دفعة 30" in road and "دفعة 29" in road and "دفعة 28" in road and "دفعة 27" in road and "دفعة 26" in road and "دفعة 25" in road and "دفعة 24" in road and "دفعة 23" in road and "دفعة 22" in road and "دفعة 21" in road and "دفعة 20" in road and "دفعة 19" in road
+    check("T-R10 MASTER_ROADMAP محدث (v2.29.1 + دفعة 43 إصلاح خلل المراجعة المستقلة في بوابة الحصة (collect_only يتجاوز القراءة والبوابة بالكامل + M3C-T28) + سابقه v2.29.0 + دفعة 42 مراجعة الجاهزية + استكمال T3 النهائي بدفعة 41 (الذراعان 162+14 كاملتان والمقارنة t3-full بقواعد b39r — استهلاك 10.37 GPU-س — الالتزام 42c9960) + دفعة 40 (بدء T3 — لا تشغيل جزئي وتجهيز للجاهزية) + دفعة 39 (تصحيح بروتوكول تقييم Qwen3.8-27B: تنقية وسم إغلاق think اليتيم + إعادة حساب موحدة + مصفوفة v6) + المراجعة التصحيحية المستقلة b39r (أرقام التفكير لا تُحتسب نجاحًا — rescore-v4 + مصفوفة v7 + T41–T45 — Qwen3.8-27B ‏0.272 السابع — تصويب التاريخ 2026-12-13 قاهرة) + دفعة 38 (خطوة 12 ديسمبر: الجلسة العلاجية اكتملت training_pass=true + قياس Qwen3.8-27B + إيقاف اختبارات Qwen الصغيرة) + دفعة 36 حسم القرارات وتجهيز الجلسة العلاجية (D-15 وD-17 صادرا + النواة مجهزة 25/25 + الفحوص المتقادرة أصلحت) + دفعة 35 بيانات التدريب v0.2 جاهزة (KB-C + مزيج متوازن + عينة حرجة مجمّدة + KB-A) + دفعة 34 مراجعة العودة إلى المسار الأساسي + دفعة 32 استئناف التدريب الفعلي (إعدادات §9-8 + فصل عمليات مستقلة + استخراج أهداف LoRA + نقاط تحقق دورية + حكم training_pass) + دفعة 31 إصلاح مستقل لأسباب فشل Canary r1 (مسبار GC بتوقيع 5.20.2 + سير أدلة فاشل-مغلق + ذاكرة الأب قابلة للاختبار) + دفعة 30 مآل إعادة التشغيل الواحدة والحكم الصريح FAIL + دفعة 29 إعادة تشغيل Canary بالالتزام ed09fbb وإصلاح جراحي + دفعة 28 مراجعة d3a4f3c وإصلاح Gradient Checkpointing المغلق + دفعة 27 التشغيل المصلح 47544601370 بفشله الموثق وعلله الثلاث وإصلاحها + دفعة 26 تشغيل Canary الأول وإصلاحه + دفعة 25 اعتماد D-5 وعدة Canary + دفعة 24 إعادة تقييم الاستراتيجية + دفعة 23 قناة R3 + دفعة 22 إغلاق مراجعة R1 + دفعة 21 دخان R1 + دفعة 20 + بوابة G-M2/D-5 بالترتيب الإلزامي + صف M2 بالبوابات المصححة)",
+          "v2.29.1" in road and "دفعة 43" in road and "M3C-T28" in road and "collect_only" in road and "v2.29.0" in road and "دفعة 42" in road and "v0.3" in road and "استكمال النهائي" in road and "t3-full" in road and "42c9960" in road and "10.37" in road and "دفعة 41" in road and "دفعة 40" in road and "b39r" in road and "دفعة 39" in road and "دفعة 38" in road and "دفعة 36" in road and "دفعة 35" in road and "دفعة 34" in road and "دفعة 32" in road and "دفعة 31" in road and "دفعة 30" in road and "دفعة 29" in road and "دفعة 28" in road and "دفعة 27" in road and "دفعة 26" in road and "دفعة 25" in road and "دفعة 24" in road and "دفعة 23" in road and "دفعة 22" in road and "دفعة 21" in road and "دفعة 20" in road and "دفعة 19" in road
           and "162/162" in road and "5fc4edc" in road
           and road.find("سرعة ← تكلفة ← دقة ← سلامة ← قابلية تحسين") != -1
           and "m2-selection-methodology-v2.md" in road)
