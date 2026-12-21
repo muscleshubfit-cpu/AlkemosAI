@@ -337,6 +337,8 @@ jobs:
             --out-dir evaluation/results/m3 \
             --kernel-out /tmp/kernel-out \
             --kernel-outcome "${KERNEL_OUTCOME}" \
+            --evidence-json train-jais-32b-qlora-r8-t4x2-v3.json \
+            --training-log train-jais-32b-r8-v3-training-log.jsonl \
             --remote origin --branch main \
             --max-retries 5 --retry-sleep 20
 

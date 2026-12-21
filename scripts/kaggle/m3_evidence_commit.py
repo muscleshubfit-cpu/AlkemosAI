@@ -37,6 +37,15 @@ import time
 
 EVIDENCE_JSON = "train-jais-32b-qlora-r8-t4x2-v2-therapeutic.json"
 TRAINING_LOG = "train-jais-32b-r8-v2-therapeutic-training-log.jsonl"
+# (دفعة 44 — تشخيص الجولة 3، التشغيل 50812373188): الثوابت أعلاه أسماء الجلسة
+# العلاجية (ج2) المضمّنة تاريخيًا — والجولة 3 (v3) تنتج أسماء مختلفة
+# (train-jais-32b-qlora-r8-t4x2-v3.json وtrain-jais-32b-r8-v3-training-log.jsonl)
+# فلم يتعرف عليها fresh_evidence أصلًا: تشغيل الجولة 3 جمع 12 ملفًا لكنه لم
+# يلتزم (نواة فاشلة = لا التزام بالتصميم)، ولو نجحت النواة لكانت أدلتها
+# فُقدت من git بالاسم الأعمى (فشل مغلق كاذب: «النواة نجحت ولم يُنزّل دليل
+# canary» مع وجود الدليل نازلًا فعلًا). الإصلاح الأدنى: وسيطا --evidence-json
+# و--training-log يمررهما السير بأسماء جولته (الافتراضي = الثوابت التاريخية
+# بلا كسر توافق)، وسجل التدريب يجمع بمعامل لا باسم ثابت.
 CKPT_POINTER = "ckpt-latest.json"
 COMMIT_MESSAGE = (
     "train(M3 آلي — قناة Kaggle، دفعة 36 — الجلسة العلاجية): أدلة التدريب من أساس نظيف لJais-3-32B — "
@@ -56,18 +65,22 @@ def sh(cmd, cwd=None, check=True, capture=False):
     return r
 
 
-def collect_evidence(out_dir, kernel_out):
+def collect_evidence(out_dir, kernel_out, training_log=None):
     """جمع الأدلة النصية من مخرجات النواة (نفس منطق السير القائم حرفيًا).
 
     يعيد قائمة «أسماء الملفات المجموعة حديثًا» — البوابة تحتاج تمييز الجمع
     الفعلي هذا التشغيل عن ملف قديم باقٍ في شجرة العمل من تشغيل سابق
     (المستودع يوثق أدلة كل تشغيل باسم ثابت — وجود الملف لا يعني نزول دليل
-    هذا التشغيل)."""
+    هذا التشغيل).
+
+    training_log: اسم ملف سجل التدريب لهذه الجولة (دفعة 44 — كان ثابتًا
+    باسم الجلسة العلاجية ج2 فتجاهل سجل أي جولة أخرى)."""
     before_dir = os.path.join(out_dir, "before")
     after_dir = os.path.join(out_dir, "after")
     os.makedirs(before_dir, exist_ok=True)
     os.makedirs(after_dir, exist_ok=True)
     canary_out = os.path.join(kernel_out, "canary-out") if kernel_out else ""
+    training_log = training_log or TRAINING_LOG
     copied = []
     if not os.path.isdir(kernel_out or ""):
         return copied
@@ -78,7 +91,7 @@ def collect_evidence(out_dir, kernel_out):
         for name in sorted(os.listdir(canary_out)):
             if (os.path.isfile(os.path.join(canary_out, name))
                     and ((name.startswith("train-") and name.endswith(".json"))
-                         or name == TRAINING_LOG or name == CKPT_POINTER)):
+                         or name == training_log or name == CKPT_POINTER)):
                 shutil.copyfile(os.path.join(canary_out, name),
                                 os.path.join(out_dir, name))
                 copied.append(name)
@@ -174,15 +187,24 @@ def main():
                     help="ثوانٍ النوم بين المحاولات (تُصغَّر في الاختبار المحلي)")
     ap.add_argument("--repo", default=".", help="مجلد عمل git (جذر المستودع)")
     ap.add_argument("--commit-message", default=COMMIT_MESSAGE)
+    # (دفعة 44 — تشخيص الجولة 3، التشغيل 50812373188): أسماء أدلة الجولة
+    # قابلة للتمرير بدل الثوابت التاريخية (ج2) — السير يمرر أسماء جولته فلا
+    # تُفقد أدلة أي جولة ناجحة بالاسم الأعمى (فشل الجولة 3 كشف الثابت).
+    # الافتراضي = الثوابت التاريخية (توافق خلفي كامل).
+    ap.add_argument("--evidence-json", default=EVIDENCE_JSON,
+                    help="اسم ملف دليل النواة لهذه الجولة (train-*.json)")
+    ap.add_argument("--training-log", default=TRAINING_LOG,
+                    help="اسم ملف سجل التدريب لهذه الجولة")
     args = ap.parse_args()
 
     # 1) جمع الأدلة (منطق السير القائم حرفيًا) — الفارق الجوهري: البوابة تحكم
     # على «الجمع الفعلي هذا التشغيل» لا على وجود ملف قديم باقٍ في شجرة العمل
     # من تشغيل سابق (المستودع يوثق الأدلة باسم ثابت — وجود الملف لا يعني
     # نزول دليل هذا التشغيل)
-    collected = collect_evidence(args.out_dir, args.kernel_out)
-    evidence_file = os.path.join(args.out_dir, EVIDENCE_JSON)
-    fresh_evidence = EVIDENCE_JSON in collected
+    collected = collect_evidence(args.out_dir, args.kernel_out,
+                                 training_log=args.training_log)
+    evidence_file = os.path.join(args.out_dir, args.evidence_json)
+    fresh_evidence = args.evidence_json in collected
     print(f"جُمع {len(collected)} ملف أدلة — دليل هذا التشغيل: "
           f"{'نُزّل حديثًا' if fresh_evidence else 'لم يُنزّل (الباقي في الشجرة قديم إن وُجد)'}",
           flush=True)

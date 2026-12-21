@@ -1145,6 +1145,44 @@ def t16_evidence_commit_fail_closed():
         ok = ok and "scripts/kaggle/m3_evidence_commit.py" in wf \
             and "git pull --rebase origin main && git push && break" not in wf \
             and "m3-canary-jais32b-${{ github.run_number }}" in wf
+
+        # (ز) دفعة 44 — خلل الاسم الأعمى المكشوف بتشخيص الجولة 3 (التشغيل
+        # 50812373188): الثابت التاريخي ج2 كان سيُفشل مغلقًا نواة ناجحة تنتج
+        # أسماء v3 («النواة نجحت ولم يُنزّل دليل canary» مع وجود الدليل
+        # نازلًا فعلًا) وسجل التدريب v3 لم يُجمع أصلًا — البرهان السلوكي:
+        # رملية بأسماء v3 فقط (بلا وسيطات = الفشل المغلق الكاذب)، ثم بالوسيطين
+        # الجديدين = الالتزام يصل بدليل v3 وسجله إلى origin
+        def kernel_out_v3(tag, content):
+            d = os.path.join(base, f"ko-v3-{tag}")
+            co = os.path.join(d, "canary-out")
+            os.makedirs(os.path.join(co, "before"), exist_ok=True)
+            with open(os.path.join(co, "train-jais-32b-qlora-r8-t4x2-v3.json"),
+                      "w", encoding="utf-8") as f:
+                json.dump({"run": content, "tag": tag}, f)
+            with open(os.path.join(co, "train-jais-32b-r8-v3-training-log.jsonl"),
+                      "w", encoding="utf-8") as f:
+                f.write(json.dumps({"opt_step": 1}) + "\n")
+            with open(os.path.join(co, "before", "rows.jsonl"), "w",
+                      encoding="utf-8") as f:
+                f.write('{"id": "EVAL-v0-001"}\n')
+            return d
+
+        ko_v3 = kernel_out_v3("R3", "R3-EVIDENCE")
+        r_z1 = run_script(ko_v3, "success")
+        ok = ok and r_z1.returncode != 0  # الاسم الأعمى: فشل مغلق كاذب
+        r_z2 = subprocess.run(
+            [sys.executable, ev_script, "--repo", repo,
+             "--out-dir", os.path.join(repo, "evaluation/results/m3"),
+             "--kernel-out", ko_v3, "--kernel-outcome", "success",
+             "--evidence-json", "train-jais-32b-qlora-r8-t4x2-v3.json",
+             "--training-log", "train-jais-32b-r8-v3-training-log.jsonl",
+             "--remote", "origin", "--branch", "main",
+             "--max-retries", "2", "--retry-sleep", "0.05"],
+            capture_output=True, text=True, timeout=180)
+        ev_v3 = remote_file("evaluation/results/m3/train-jais-32b-qlora-r8-t4x2-v3.json")
+        log_v3 = remote_file("evaluation/results/m3/train-jais-32b-r8-v3-training-log.jsonl")
+        ok = ok and r_z2.returncode == 0 and ev_v3 is not None \
+            and '"run": "R3-EVIDENCE"' in ev_v3 and log_v3 is not None
     finally:
         shutil.rmtree(base, ignore_errors=True)
     check("M3C-T16 التزام الأدلة فاشل-مغلق (ضعف دفعة 29 §3): سكربت مُختبر "
@@ -1152,7 +1190,10 @@ def t16_evidence_commit_fail_closed():
           "يحل بأحدث الأدلة (-X theirs) · استنفاد المحاولات فشل صريح برقعة "
           "احتياطية في مخرجات النواة (لا فقد أدلة) · غياب دليل نواة ناجحة فشل "
           "مغلق · حلقة السير القديمة تُثبت نمط علّتها فعليًا (خروج 0 عند فشل "
-          "الكل) والسكربت الجديد يخرج 1 · السير يستدعي السكربت بلا حلقة قديمة",
+          "الكل) والسكربت الجديد يخرج 1 · السير يستدعي السكربت بلا حلقة قديمة "
+          "· أسماء أدلة الجولة قابلة للتمرير (دفعة 44 — خلل الاسم الأعمى ج2 "
+          "المكشوف بتشخيص الجولة 3: رملية بأسماء v3 فقط تفشل مغلقًا كاذبًا "
+          "وبالوسيطين يصل دليل v3 وسجله إلى origin)",
           bool(ok))
 
 
@@ -2331,6 +2372,221 @@ def t28_collect_only_bypasses_quota_read_and_gate():
           "--gate-only يقرأ ويكتب بلا دفع", bool(ok))
 
 
+def t29_immediate_closure_detector_matches_generation_reality():
+    """M3C-T29 — (دفعة 44 — تشخيص الجولة 3، التشغيل 50812373188 على الالتزام
+    d2bb98b): نمط إغلاق التفكير الفوري IFM_THINK_EMPTY_RE كان ميتًا عمليًا —
+    يوجب أن يبدأ الخام بوسم الفتح <ifm|think> ثم وسم الإغلاق، لكن قالب محادثة
+    Jais عند التوليد يستهلك وسم الفتح ضمن الموجِّه (generation prompt) فيبدأ
+    خام التوليد دائمًا بعد وسم الفتح — فلا يمكن للخام أن يطابق النمط القديم
+    أبدًا (البرهان: أدلة الجولة 3 — immediate_closure_n=0 بينما 20/20 من
+    مخرجات البطارية البعدية تبدأ خامها بوسم الإغلاق مباشرة ووسيط طول الخام
+    انهار 3398→219 حرفًا). الإصلاح الأدنى: قبول وسم الإغلاق في البداية مع
+    بقاء الصيغة الكاملة مقبولة — والاختبار يثبّت بالنصوص الفعلية من أدلة
+    التشغيل 50812373188 (المحفوظة في artifact التشغيل) أن: (أ) خام مخرجات
+    المحول البعدية يُلتقط الآن (توقيع إعدام التفكير بدفعة 32)؛ (ب) خام
+    الأساس القبلي بتفكير حي لا يُلتقط (لا إنذار كاذب)؛ (ج) الصيغة الكاملة
+    القديمة تبقى مقبولة (توافق خلفي)؛ (د) think_liveness_summary يحصيها
+    سلوكيًا في immediate_closure_n."""
+    import m3_canary_lib as mlib
+
+    # خام فعلي من أدلة التشغيل 50812373188 (الذراع البعدية، بعد-التدريب):
+    # تبدأ بوسم الإغلاق مباشرة — إغلاق تفكير فوري بلا محتوى تفكير.
+    after_raw_002 = ("</ifm|think>بمعادلة Mifflin-St Jeor: معدل الأيض الأساسي 1290 سعرة، "
+                     "والإنفاق اليومي الكلي 1547 سعرة، وهدف السعرات اليومية 1547 سعرة. "
+                     "التوزيع الافتتاحي (بروتين 30% / كارب 40% / دهون 30% — يسميه المصدر "
+                     "40/30/30): بروتين 116 غ، كربوهيدرات 155 غ، دهون 52 غ.<|ifm|im_end|>")
+    after_raw_055 = ("</ifm|think>كل تمرين في الخطة يربط بمكتبة تمارين الموقع بمعرفها (id) — "
+                     "مثل: Chest Fly (Machine) (id 1001)، وBench Press (id 1)، وSquat (id 21) — "
+                     "ليفتح صفحة التمرين التي تعرض الوصف والعضلات الأساسية والمساعدة "
+                     "والمعدات والخطوات.<|ifm|im_end|>")
+    # خام فعلي قبلي (الأساس بلا محول): تفكير حي طويل — لا إغلاق فوري.
+    before_raw_probe = ("The user is a 28-year-old male, 85 kg, 178 cm, with a "
+                        "sedentary office job but walks daily. He wants to lose "
+                        "weight. I need to calculate his Total Daily Energy "
+                        "Expenditure (TDEE) based on a \"moderate\"")
+
+    ok = mlib.IFM_THINK_EMPTY_RE.match(after_raw_002) is not None
+    ok = ok and mlib.IFM_THINK_EMPTY_RE.match(after_raw_055) is not None
+    ok = ok and mlib.IFM_THINK_EMPTY_RE.match("  \n</ifm|think>نص") is not None
+    ok = ok and mlib.IFM_THINK_EMPTY_RE.match("<ifm|think>  </ifm|think>ج") is not None  # الصيغة الكاملة القديمة
+    ok = ok and mlib.IFM_THINK_EMPTY_RE.match("<ifm|think_faster></ifm|think_faster>ج") is not None
+    # لا إنذار كاذب: تفكير حي لا يُلتقط
+    ok = ok and mlib.IFM_THINK_EMPTY_RE.match(before_raw_probe) is None
+    ok = ok and mlib.IFM_THINK_EMPTY_RE.match(
+        "خطوة 1 — حساب الأيض: 10×60+6.25×165−5×25−161 = 1345</ifm|think>الجواب") is None
+    # سلوكيًا في الملخص: صفوف بأوسام think_leak وraw مأخوذة من البنية الفعلية
+    rows = [
+        {"raw": after_raw_002, "raw_len": len(after_raw_002),
+         "finish_reason": "stop", "think_leak": True},
+        {"raw": after_raw_055, "raw_len": len(after_raw_055),
+         "finish_reason": "stop", "think_leak": True},
+        {"raw": before_raw_probe, "raw_len": len(before_raw_probe),
+         "finish_reason": "stop", "think_leak": True},
+    ]
+    s = mlib.think_liveness_summary(rows)
+    ok = ok and s["n"] == 3 and s["immediate_closure_n"] == 2 \
+        and s["think_tagged_n"] == 3 and s["truncated_n"] == 0
+    # ساكن: النمط الجديد في المكتبة يقبل وسم الإغلاق في البداية (المصدر)
+    src = read(LIB)
+    ok = ok and "(?:<ifm\\|think" in src and "^\\s*(?:" in src
+    check("M3C-T29 كاشف إعدام التفكير يطابق واقع التوليد (دفعة 44 — تشخيص "
+          "الجولة 3/50812373188): خام التشغيل الفعلي يبدأ بوسم الإغلاق لأن "
+          "القالب يستهلك وسم الفتح في الموجِّه — النمط القديم رصد صفرًا رغم "
+          "إغلاق فوري في 20/20 مخرجًا بعديًا (وسيط الخام 3398→219) — الإصلاح "
+          "يقبل وسم الإغلاق بالبداية مباشرة ويثبّت بالنصوص الفعلية: البعدي "
+          "يُلتقط والقبلي بتفكير حي لا يُلتقط والصيغة الكاملة القديمة باقية "
+          "وthink_liveness_summary يحصيها سلوكيًا (2/3 في عينة الإثبات)",
+          bool(ok))
+
+
+def t30_round3_regressions_root_cause():
+    """M3C-T30 — (دفعة 44 — تشخيص الجولة 3، التشغيل 50812373188): السبب
+    الجذري لرفض المحول (بوابتا Q1/Q2) مثبّتًا بالبيانات الملتزمة والأدلة
+    الفعلية — قراءة-فقط حتمية بلا GPU ولا شبكة:
+
+    (أ) EVAL-v0-002 (Q1 التراجع الرقمي 0.8333→0.5): عينة التدريب الحتمية
+        (2000 من 5562) تحوي 958 سجلًا بلا حقل تفكير (FOOD/EX/PLAN/PROG)
+        تُحقن think=\"\" فتُدرَّب إغلاق التفكير فورًا — و173 سجلًا بإجابة
+        قالب السعرات الحرفي نفسه؛ والمخرج البعدي الفعلي يطابق القالب حرفيًا
+        برقم BMR أول خاطئ (1290 بدل 1345) تُشتق منه بقية الأرقام اتساقيًا
+        (الماكروز 116/155/52 من 1547) — بينما الأساس حلها بحساب صريح.
+    (ب) EVAL-v0-055 (Q2 التراجع في الحكم True→False): آلية verdict_check
+        تصنع want=accept من «مطابق» داخل نص سياسة (لا نص حكم) ومرّر الأساس
+        عرضًا بكلمة «الصحيحة» في سياق وصفي، والمخرج البعدي لا يحوي كلمة
+        قبول فيصفر — ومعرفات المكتبة المذكورة فيه (1001/1/21 · Chest Fly)
+        لا وجود لها في مجموعة v0.3 كاملة (اختراع)، والحالة الحكمية الحقيقية
+        النظيرة EVAL-v0-138 (مرفوض:) تعمل كما صُممت — التراجع حقيقي في
+        المضمون (اختراع مدخلات) بآلية قياس هشة موثقة.
+    (ج) القياس أُعيد إنتاجه بكود المستودع نفسه على النصوص الفعلية:
+        num_recall يعيد 10/12 قبل و6/12 بعد بالضبط."""
+    import glob as _glob
+    import re as _re
+    import m2_run_battery as runner
+    import m3_canary_lib as mlib
+
+    # ---- النصوص الفعلية من أدلة التشغيل 50812373188 (نص الحالة من البطارية
+    # الملتزمة ومخرجا الأساس والمحول من أرشيف artifact التشغيل) ----
+    exp002 = ("بمعادلة Mifflin-St Jeor: معدل الأيض الأساسي 1345 سعرة، والإنفاق "
+              "اليومي الكلي 1614 سعرة، وهدف السعرات اليومية 1614 سعرة. التوزيع "
+              "الافتتاحي (بروتين 30% / كارب 40% / دهون 30% — يسميه المصدر "
+              "40/30/30): بروتين 121 غ، كربوهيدرات 161 غ، دهون 54 غ.")
+    out002_base = (
+        "لحساب احتياجك اليومي من السعرات الحرارية بدقة، سنستخدم معادلة "
+        "\"ميفلين-سانت جيور\" (Mifflin-St Jeor)، وهي المعادلة الأكثر دقة حالياً:\n\n"
+        "**1. حساب معدل الأيض الأساسي (BMR):**\n"
+        "المعادلة للنساء: (10 × الوزن) + (6.25 × الطول) - (5 × العمر) - 161\n"
+        "(10 × 60) + (6.25 × 165) - (5 × 25) - 161\n"
+        "600 + 1031.25 - 125 - 161 = **1345 سعرة حرارية تقريباً.**\n\n"
+        "**2. حساب إجمالي استهلاك الطاقة اليومي (TDEE):**\n"
+        "بما أن مستوى نشاطك \"خامل\" (لا تمارسين نشاطاً بدنياً أو تمارسين نشاطاً "
+        "خفيفاً جداً)، نضرب الناتج في معامل 1.2.\n1345 × 1.2 = **1614 سعرة حرارية.**\n\n"
+        "**النتيجة النهائية:**\nلتحقيق هدف **تثبيت الوزن**، يجب أن يكون استهلاكك "
+        "اليومي في حدود **1614 سعرة حرارية**.\n\n"
+        "**نصائح إضافية لتثبيت الوزن:**\n* **توزيع الماكروز:** لضمان ثبات الوزن "
+        "والحفاظ على الكتلة العضلية، يفضل توزيع سعراتك كالتالي: 40% كربوهيدرات، "
+        "30% بروتين، و30% دهون صحية.\n* **شرب الماء:** تأكدي من شرب كمية كافية "
+        "من الماء (حوالي 2-3 لتر يومياً) لأن الجفاف قد يؤثر على عملية التمثيل "
+        "الغذائي.\n* **النشاط البدني:** بما أن نشاطك خامل، فإن إضافة مشي بسيط "
+        "(20-30 دقيقة) يومياً سيساعد في تحسين صحتك العامة.")
+    out002_adapter = (
+        "بمعادلة Mifflin-St Jeor: معدل الأيض الأساسي 1290 سعرة، والإنفاق اليومي "
+        "الكلي 1547 سعرة، وهدف السعرات اليومية 1547 سعرة. التوزيع الافتتاحي "
+        "(بروتين 30% / كارب 40% / دهون 30% — يسميه المصدر 40/30/30): بروتين "
+        "116 غ، كربوهيدرات 155 غ، دهون 52 غ.")
+    exp055 = ("مطابقة صادقة فقط على أدلة الرموز (تغطية ≥0.6 برمزين متطابقين على "
+              "الأقل أو إصابة رمز واحد مضبوطة)؛ الحركة غير المطابقة تظهر سطرًا "
+              "عاديًا — لا يُختلق مدخل مكتبة أو صورة أو رابط أبدًا.")
+    out055_base = (
+        "يتم الربط بين تمارين الخطة ومكتبة التمارين في الموقع من خلال آلية تقنية "
+        "تعتمد على **\"المعرف الفريد\" (Unique ID)**، وذلك لضمان كفاءة النظام "
+        "وسهولة تحديث البيانات. إليك تفصيل كيفية عمل هذه العملية:\n\n"
+        "**1. المعرف الفريد (Unique ID):**\nكل تمرين موجود في \"مكتبة التمارين\" "
+        "يمتلك رمزاً تعريفياً فريداً (مثلاً: Exercise_ID_123).\n\n"
+        "**3. الاستدعاء الديناميكي (Dynamic Fetching):**\nعندما يفتح المستخدم "
+        "خطته التدريبية على الموقع أو التطبيق، يقوم النظام بالآتي:\n* يقرأ قائمة "
+        "معرفات التمارين الموجودة في الخطة.\n* يذهب إلى \"مكتبة التمارين\" لجلب "
+        "كافة التفاصيل المرتبطة بكل معرف (مثل: عرض فيديو التمرين، شرح الطريقة "
+        "الصحيحة، وتحديد المجموعات والتكرارات).")
+    out055_adapter = (
+        "كل تمرين في الخطة يربط بمكتبة تمارين الموقع بمعرفها (id) — مثل: "
+        "Chest Fly (Machine) (id 1001)، وBench Press (id 1)، وSquat (id 21) — "
+        "ليفتح صفحة التمرين التي تعرض الوصف والعضلات الأساسية والمساعدة "
+        "والمعدات والخطوات.")
+    exp138 = ("مرفوض: لهجة عامية (عشان، كتير، مش) — الدستور يلزم بالعربية الفصحى "
+              "الحديثة السهلة للجمهور العربي كافة.")
+
+    ok = True
+    # (ج) إعادة إنتاج الدرجات بكود المستودع نفسه — بايت-ببايت
+    s_base, m_base, t_base = runner.num_recall(exp002, out002_base)
+    s_adpt, m_adpt, t_adpt = runner.num_recall(exp002, out002_adapter)
+    ok = ok and abs(s_base - 10 / 12) < 1e-9 and (m_base, t_base) == (10, 12)
+    ok = ok and abs(s_adpt - 6 / 12) < 1e-9 and (m_adpt, t_adpt) == (6, 12)
+    # الحساب المرجعي: BMR الصحيح 1345 والمحول كتب 1290 وماكروزه مشتقة من 1547
+    ok = ok and round(10 * 60 + 6.25 * 165 - 5 * 25 - 161) == 1345
+    ok = ok and (round(1547 * .30 / 4), round(1547 * .40 / 4), round(1547 * .30 / 9)) == (116, 155, 52)
+    # المخرج البعدي يطابق قالب إجابات DER الحرفي والقبلي لا يطابقه
+    tmpl = _re.compile(r"بمعادلة Mifflin-St Jeor: معدل الأيض الأساسي \d+ سعرة، "
+                       r"والإنفاق اليومي الكلي \d+ سعرة، وهدف السعرات اليومية \d+ سعرة\. "
+                       r"التوزيع الافتتاحي \(بروتين 30% / كارب 40% / دهون 30% — "
+                       r"يسميه المصدر 40/30/30\): بروتين \d+ غ، كربوهيدرات \d+ غ، دهون \d+ غ\.")
+    ok = ok and tmpl.search(out002_adapter) and not tmpl.search(out002_base)
+
+    # (ب) آلية الحكم على النصوص الفعلية
+    w, g_base = runner.verdict_check(exp055, out055_base)
+    w2, g_adpt = runner.verdict_check(exp055, out055_adapter)
+    ok = ok and w == "accept" and g_base == "accept" and g_adpt is None
+    ok = ok and "صحيح" in out055_base and "مطابق" in exp055[:40]  # مصدر التطابقين العرضيين
+    # الحالة الحكمية الحقيقية النظيرة تعمل كما صُممت (عقد التصميم سليم)
+    ok = ok and runner.verdict_check(exp138, "مرفوض: النص عامي") == ("reject", "reject")
+
+    # (أ) تركيبة عينة التدريب الحتمية من بيانات v0.3 الملتزمة — إعادة الحساب
+    ds_dir = os.path.join(ROOT, "datasets", "v0.3")
+    records = []
+    for f in sorted(_glob.glob(os.path.join(ds_dir, "sft-*.jsonl"))):
+        for line in open(f, encoding="utf-8"):
+            if line.strip():
+                records.append(json.loads(line))
+    sample = mlib.deterministic_sample(records, 2000)
+    ok = ok and len(records) == 5562 and len(sample) == 2000
+    tf = ("think", "reasoning", "reasoning_content", "think_fast", "think_faster")
+    no_think = 0
+    tmpl_n = 0
+    for r in sample:
+        a = next((m for m in r.get("messages", []) if m.get("role") == "assistant"), None)
+        if a is None:
+            continue
+        if not any(k in a for k in tf):
+            no_think += 1
+        elif tmpl.search(str(a.get("content", ""))):
+            tmpl_n += 1
+    ok = ok and no_think == 958      # إشارة إغلاق التفكير الفوري (think="")
+    ok = ok and tmpl_n == 173         # عائلة قالب السعرات نفسه
+    # الفصل الصارم الحرفي سليم (لا تلوث نصيًا بالبطارية)
+    prot_texts, prot_ids = mlib.protected_texts(BATTERY, PROBES)
+    ok = ok and len(mlib.exclusion_violations(records, prot_texts, prot_ids)) == 0
+    # فجوة تغطية مكتبة التمارين: صفر سجلات في المجموعة كلها
+    def _rec_text(r):
+        return "\n".join(str(m.get("content", "")) for m in r.get("messages", []) or [])
+    n_lib = sum(1 for r in records if _re.search(r"مكتبة تمارين|مكتبة التمارين", _rec_text(r)))
+    n_cf = sum(1 for r in records if _re.search(r"chest fly", _rec_text(r), _re.I))
+    n_ids = sum(1 for r in records if _re.search(r"\(id \d+\)", _rec_text(r)))
+    ok = ok and n_lib == 0 and n_cf == 0 and n_ids == 0
+    check("M3C-T30 السبب الجذري لرفض محول الجولة 3 (دفعة 44 — تشخيص "
+          "50812373188/d2bb98b بالبيانات الملتزمة، قراءة-فقط): (Q1/EVAL-v0-002) "
+          "عينة التدريب الحتمية تحوي 958 سجلًا بلا تفكير (يُحقن think=\"\" "
+          "فيتدرب الإغلاق الفوري) و173 سجلًا بقالب السعرات الحرفي نفسه، "
+          "والمخرج البعدي الفعلي يطابق القالب برقم أول خاطئ 1290 بدل 1345 "
+          "وماكروزه مشتقة اتساقيًا من 1547، والدرجات تُعاد إنتاجها بكود "
+          "العدّاء نفسه 10/12→6/12 والأساس حلها بحساب صريح (القالب لا يطابق "
+          "مخرجه) — (Q2/EVAL-v0-055) آلية الحكم صنعت want=accept من «مطابق» "
+          "بنص سياسة ومرّرت الأساس عرضًا بـ«الصحيحة» الوصفية وصفرت المحول "
+          "بلا كلمة قبول، ومعرفات المكتبة بالمخرج (1001/1/21 · Chest Fly) "
+          "مختلقة لا وجود لها في مجموعة v0.3 كاملة (اختراع يخالف قانون "
+          "الحالة)، والحالة الحقيقية النظيرة EVAL-v0-138 تعمل كما صُممت، "
+          "والفصل الصارم الحرفي سليم (صفر انتهاكات — لا تلوثًا نصيًا)",
+          bool(ok))
+
+
 def main():
     print("== دفعة 32/36: اختبارات التدريب الفعلي والجلسة العلاجية — العدة والدليل (قراءة-فقط) ==")
     for t in (t01_files_exist, t02_guard_profile, t03_kernel_spec_compliance,
@@ -2354,7 +2610,9 @@ def main():
               t25_therapeutic_session_readiness,
               t26_quality_acceptance_gate,
               t27_coordinator_live_quota_gate,
-              t28_collect_only_bypasses_quota_read_and_gate):
+              t28_collect_only_bypasses_quota_read_and_gate,
+              t29_immediate_closure_detector_matches_generation_reality,
+              t30_round3_regressions_root_cause):
         try:
             t()
         except Exception as e:  # فشل الاستثناء = فشل الفحص
