@@ -334,7 +334,7 @@ def build_all():
         total += len(recs)
     manifest["total"] = total
     manifest["source"] = ("alkemos-aws@" + ag.extraction_manifest()["source_commit"]
-                          + " → references/alkemos lقطة حرفية (foods/exercises/"
+                          + " → references/alkemos لقطة حرفية (foods/exercises/"
                             "diet-plan-matrix/fitness-math)")
     manifest["law"] = ("دفعة 47 — تفكير حقيقي للفئات التي كانت بلا تفكير كليًا في "
                        "v0.3 (الأغذية/التمارين/الأنظمة) + اشتقاق مؤرَّض: كل رقم "

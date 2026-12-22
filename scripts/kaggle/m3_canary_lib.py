@@ -23,7 +23,11 @@ def protected_texts(battery_path, probes_path):
     """نصوص البطارية والمجسات المحمية (أي نص رسالة) + معرفاتها — أساس الفصل الصارم.
 
     كل نص مستخدم/مساعد في حالات البطارية والمجسات محمي: إن ظهر حرفيًا في بيانات
-    التدريب فهذا تسريب يفسد القياس البعدي (تلوث الاختبار بالتدريب)."""
+    التدريب فهذا تسريب يفسد القياس البعدي (تلوث الاختبار بالتدريب).
+    (دفعة 48 — مراجعة تصحيحية مستقلة: الجانب المساعد من حالات البطارية يعيش في
+    حقل expected لا في turns — كان الحقل لا يُجمع فلو تسرب جواب مرجعي حرفيًا
+    إلى بيانات التدريب لما كشفته البوابة خلافًا لعقدها الموثق أعلاه — الإصلاح
+    جمعه هنا داخل المصدر الواحد للحقيقة، وM3C-T34 الدائم يثبت الكشف)"""
     texts, ids = set(), set()
     for path in (battery_path, probes_path):
         if not path or not os.path.exists(path):
@@ -38,6 +42,9 @@ def protected_texts(battery_path, probes_path):
                 task = row.get("task")
                 if task:
                     texts.add(task.strip())
+                expected = row.get("expected")
+                if isinstance(expected, str) and expected.strip():
+                    texts.add(expected.strip())
                 for t in row.get("turns", []) or []:
                     if isinstance(t, dict) and t.get("content"):
                         texts.add(str(t["content"]).strip())

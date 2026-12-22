@@ -2816,6 +2816,65 @@ def t33_training_pass_vram_pillar_fix():
           "أيضًا لا جودةً فقط) — بلا أي خفض لمعيار ولا مساس للأدلة المجمدة", bool(ok))
 
 
+def t34_protected_texts_cover_expected_answers():
+    """M3C-T34 — (دفعة 48 — المراجعة التصحيحية المستقلة لدفعة 47: أعد اختبار
+    الفصل الصارم عن جميع البطاريات والمجسات) ثغرة enforcement مكتشفة ومُصلحة:
+    الجانب المساعد من حالات البطارية يعيش في حقل expected (لا في turns)،
+    وprotected_texts كانت تجمع task/turns/messages حصرًا — فلو دخل جواب مرجعي
+    متوقع حرفيًا في بيانات التدريب لما كشفته بوابة الفصل الصارم خلافًا لعقدها
+    الموثق («كل نص مستخدم/مساعد في حالات البطارية والمجسات محمي»). الإصلاح
+    جمع expected داخل protected_texts نفسها (رفع الحماية — لا خفض أي بوابة)
+    وهذا الفحص الدائم يمنع عودة الثغرة: التسريب الاصطناعي يُكشف، وبيانات
+    المستودع الفعلية كلها (v0.1 حتى v0.4-grounded) صفر انتهاكات بالفحص
+    الفعلي — لا يُقبل الفصل بالادعاء."""
+    import m3_canary_lib as mlib
+    texts, ids = mlib.protected_texts(BATTERY, PROBES)
+    # (أ) نصوص expected موجودة بالمجموعة المحمية فعليًا (ليست مهمة فقط)
+    import json as _json
+    n_expected = 0
+    sample_expected = None
+    for line in open(BATTERY, encoding="utf-8"):
+        if not line.strip():
+            continue
+        row = _json.loads(line)
+        e = row.get("expected")
+        if isinstance(e, str) and e.strip():
+            n_expected += 1
+            if sample_expected is None and row.get("id") == "EVAL-v0-075":
+                sample_expected = e.strip()
+    ok = n_expected == 162 and sample_expected in texts
+    # (ب) إثبات إغلاق الثغرة سلوكيًا: سجل تدريبي محتواه جواب مرجعي متوقع
+    # حرفيًا (النمط القديم كان يمرره) — يجب أن يُكشف الآن
+    leak = {"id": "SFT-LEAK-EXPECTED-01",
+            "messages": [{"role": "assistant", "content": sample_expected}]}
+    viol = mlib.exclusion_violations([leak], texts, ids)
+    ok = ok and len(viol) == 1
+    # (ج) بيانات المستودع الفعلية كلها: صفر انتهاكات بالحماية الموسعة
+    for ver in ("v0.1", "v0.2", "v0.3", "v0.4-grounded"):
+        real = []
+        d = os.path.join(ROOT, "datasets", ver)
+        if not os.path.isdir(d):
+            continue
+        for f in sorted(os.listdir(d)):
+            if f.endswith(".jsonl"):
+                for line in open(os.path.join(d, f), encoding="utf-8"):
+                    if line.strip():
+                        real.append(_json.loads(line))
+        v = mlib.exclusion_violations(real, texts, ids)
+        if v:
+            ok = False
+            print(f"  انتهاك فصل في {ver}: {v[:3]}")
+    # (د) الكود يجمع expected فعليًا (المصدر الواحد للحقيقة — لا مصدرين)
+    lib_src = open(os.path.join(SCRIPTS, "kaggle", "m3_canary_lib.py"),
+                   encoding="utf-8").read()
+    ok = ok and 'expected = row.get("expected")' in lib_src
+    check("M3C-T34 (دفعة 48) الفصل الصارم يغطي أجوبة البطارية المتوقعة: حقل "
+          "expected (162 جوابًا مرجعيًا) داخل protected_texts — والتسريب "
+          "الاصطناعي لجواب متوقع حرفيًا يُكشف (النمط القديم كان يمرره) — "
+          "وبيانات المستودع الفعلية كلها (v0.1/v0.2/v0.3/v0.4-grounded) صفر "
+          "انتهاكات بالحماية الموسعة — رفع الحماية لا خفض أي معيار", bool(ok))
+
+
 def main():
     print("== دفعة 32/36: اختبارات التدريب الفعلي والجلسة العلاجية — العدة والدليل (قراءة-فقط) ==")
     for t in (t01_files_exist, t02_guard_profile, t03_kernel_spec_compliance,
@@ -2844,7 +2903,8 @@ def main():
               t30_round3_regressions_root_cause,
               t31_think_capped_sample_fix,
               t32_think_fields_reach_template_fix,
-              t33_training_pass_vram_pillar_fix):
+              t33_training_pass_vram_pillar_fix,
+              t34_protected_texts_cover_expected_answers):
         try:
             t()
         except Exception as e:  # فشل الاستثناء = فشل الفحص
