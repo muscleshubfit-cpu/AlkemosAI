@@ -17,7 +17,7 @@
  "quota_before": null,
  "quota_after": {
   "gpu": {
-   "used_hrs": 20.0,
+   "used_hrs": 27.07,
    "reserved_hrs": 0.0,
    "total_hrs": 30.0
   },
@@ -29,5 +29,5 @@
   "refresh": "2026-12-26 00:00:00"
  },
  "collect_only": true,
- "utc": "2026-12-22T01:35:16Z"
+ "utc": "2026-12-22T21:16:16Z"
 }

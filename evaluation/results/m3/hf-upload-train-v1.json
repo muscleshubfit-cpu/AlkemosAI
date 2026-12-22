@@ -1,10 +1,10 @@
 {
  "hf_repo": "Alkemos/alkemosai-weights",
- "adapter_path_in_repo": "train-jais-3-32b-qlora-r8-v4/adapter",
+ "adapter_path_in_repo": "train-jais-3-32b-qlora-r8-v5/adapter",
  "checkpoint": {
   "dir": "ckpt-b",
   "step": 250,
-  "path_in_repo": "train-jais-3-32b-qlora-r8-v4/ckpt-latest"
+  "path_in_repo": "train-jais-3-32b-qlora-r8-v5/ckpt-latest"
  },
  "adapter_files": [
   "README.md",
@@ -14,5 +14,5 @@
   "tokenizer.json",
   "tokenizer_config.json"
  ],
- "utc_utc": "2026-12-22T01:35:25Z"
+ "utc_utc": "2026-12-22T21:16:24Z"
 }
