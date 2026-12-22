@@ -550,19 +550,32 @@ def sha256_file(path):
 
 
 def verify_dataset_manifest(manifest_path):
-    """التحقق من بصمات مزيج v0.2 قبل أي تدريب (فشل مغلق — خطة §6-هـ-3).
+    """التحقق من بصمات مزيج التدريب قبل أي تدريب (فشل مغلق — خطة §6-هـ-3).
 
-    يعيد تقريرًا: كل ملف بيانات في MANIFEST يجب أن يطابق بصمة sha256 المسجلة
+    يعاد تقرير: كل ملف بيانات في MANIFEST يجب أن يطابق بصمة sha256 المسجلة
     له وقت التجميد (دفعة 35) — أي عدم تطابق يعني أن المزيج عُدّل بعد الاعتماد
-    فتُرفض الجلسة قبل استهلاك أي GPU. لا يعدل شيئًا — قراءة وتحقق حصرًا."""
+    فتُرفض الجلسة قبل استهلاك أي GPU. لا يعدل شيئًا — قراءة وتحقق حصرًا.
+    (دفعة 49 — تفعيل v0.4-grounded بأمر المالك) تدعم الدالة شكلَي MANIFEST
+    الموثقين في المستودع بلا أي خفض للمعيار: «files_sha256» المسطّح
+    (v0.2/v0.3: {الاسم: بصمة}) و«files» المتداخل (v0.4-grounded:
+    {الاسم: {"n": العدد, "sha256": البصمة}}) — البصمة الحرفية وحدها مصدر
+    الحقيقة في الشكلين، وغياب البصمات كليًا أو تلف أي إدخال متداخل فشل مغلق
+    كما كان (malformed تُرفض الجولة ولا تُتجاهل أبدًا)."""
     with open(manifest_path, encoding="utf-8") as f:
         manifest = json.load(f)
-    files_sha = manifest.get("files_sha256") or {}
+    files_sha = dict(manifest.get("files_sha256") or {})
+    malformed = []
+    for name, meta in sorted((manifest.get("files") or {}).items()):
+        if (isinstance(meta, dict) and isinstance(meta.get("sha256"), str)
+                and meta["sha256"].strip()):
+            files_sha.setdefault(str(name), meta["sha256"].strip())
+        else:
+            malformed.append(str(name))
     if not files_sha:
-        return {"ok": False, "reason": "MANIFEST بلا بصمات files_sha256 (فشل مغلق)"}
+        return {"ok": False, "reason": "MANIFEST بلا بصمات (files_sha256/files — فشل مغلق)"}
     base = os.path.dirname(os.path.abspath(manifest_path))
-    report = {"version": manifest.get("version"), "checked": 0,
-              "mismatched": [], "missing": []}
+    report = {"version": manifest.get("version"), "dataset": manifest.get("dataset"),
+              "checked": 0, "mismatched": [], "missing": [], "malformed": malformed}
     for name, expected in sorted(files_sha.items()):
         p = os.path.join(base, name)
         if not os.path.isfile(p):
@@ -571,7 +584,8 @@ def verify_dataset_manifest(manifest_path):
         report["checked"] += 1
         if sha256_file(p) != expected:
             report["mismatched"].append(name)
-    report["ok"] = bool(report["checked"]) and not report["mismatched"] and not report["missing"]
+    report["ok"] = bool(report["checked"]) and not report["mismatched"] \
+        and not report["missing"] and not report["malformed"]
     return report
 
 

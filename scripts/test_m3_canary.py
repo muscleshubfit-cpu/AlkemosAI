@@ -226,7 +226,8 @@ def t03_kernel_spec_compliance():
         and "LR, WARMUP_STEPS = 1e-4, 20" in k
         and "CTX = 1024" in k
         and "TARGET_OPT_STEPS = 250" in k
-        and "DATASET_VERSION = \"v0.3\"" in k
+        and 'DATASET_VERSION = "v0.4-grounded"' in k
+        and 'DATASET_VERSION = "v0.3"' not in k
         and "TRAIN_TIME_CAP_MIN = 340" in k
         and "TIME_BUDGET_MIN = 510" in k
         and "CKPT_EVERY_STEPS = 50" in k
@@ -243,14 +244,18 @@ def t03_kernel_spec_compliance():
         and "evaluate_criteria" in k and "criteria" in k
         and "load_peft_weights" in k and "def save_checkpoint(" in k
         and "def load_checkpoint_into(" in k and "validate_ckpt_dir" in k
-        and 'ADAPTER_DIR_NAME = "adapter-r8-v4"' in k
-        and 'EVID_NAME = "train-jais-32b-qlora-r8-t4x2-v4.json"' in k
+        and 'ADAPTER_DIR_NAME = "adapter-r8-v5"' in k
+        and 'EVID_NAME = "train-jais-32b-qlora-r8-t4x2-v5.json"' in k
         # (دفعة 45 — سقك التفكير الفارغ) الثابت والاستدعاء حرفيان في النواة
         and "MAX_EMPTY_THINK_FRAC = 0.2" in k
         and "mlib.think_capped_sample(records, N_TRAIN_RECORDS," in k
         and "empty_think_capped" in k
         and 'EVID_NAME = "train-jais-32b-qlora-r8-t4x2-v3.json"' not in k
         and 'ADAPTER_DIR_NAME = "adapter-r8-v3"' not in k
+        # (دفعة 49) أدلة الجولة 4 (v4) لا تُعاد استخدامها أبدًا — أسماء جديدة مستقلة
+        and 'EVID_NAME = "train-jais-32b-qlora-r8-t4x2-v4.json"' not in k
+        and 'ADAPTER_DIR_NAME = "adapter-r8-v4"' not in k
+        and 'EVAL_TAG_AFTER = "after-v4"' not in k
         and "save_pretrained" in k
         and "فشلت أركان التدريب الفعلي" in k
         # (دفعة 42) بوابة قبول الجودة حاكمة: الحكم الأعلى round_acceptance
@@ -269,7 +274,7 @@ def t03_kernel_spec_compliance():
         and 'ev["training_pass"] = training_pass' in k
         and 'ev["verdict_schema"]' in k
     )
-    check("M3C-T03 النواة: ترخيص فاشل-مغلق قبل التنزيل + إعدادات §9-8 والجولات 3/4 حرفيًا (r8α16 · تراكم 8 · lr 1e-4 · سياق 1024 · أفق 250 خطوة كامل داخل الجلسة · مزيج v0.3 · سقك التفكير الفارغ ≤20% بالجولة 4 — دفعة 45) + أهداف LoRA مستخرجة من التعريف الفعلي + فصل صارم برمجي + نقاط تحقق دورية + أسماء أدلة الجولة الجديدة (لا مساس بأدلة سابقة) + حكم أعلى واحد round_acceptance (ميكانيكي + بوابة جودة — دفعة 42)", bool(ok))
+    check("M3C-T03 النواة: ترخيص فاشل-مغلق قبل التنزيل + إعدادات §9-8 والجولات 3/4/5 حرفيًا (r8α16 · تراكم 8 · lr 1e-4 · سياق 1024 · أفق 250 خطوة كامل داخل الجلسة · مزيج v0.4-grounded المفعّل بدفعة 49 · الأجوبة المرجعية الـ162 محمية · سقك التفكير الفارغ ≤20% باق — دفعة 45) + أهداف LoRA مستخرجة من التعريف الفعلي + فصل صارم برمجي + نقاط تحقق دورية + أسماء أدلة الجولة الجديدة v5 (لا مساس بأدلة سابقة) + حكم أعلى واحد round_acceptance (ميكانيكي + بوابة جودة — دفعة 42)", bool(ok))
 
 
 def t04_strict_data_separation():
@@ -1831,7 +1836,7 @@ def t23_workflow_collect_separation():
     for marker in ("Upload adapter + latest checkpoint", "m3_evidence_commit.py",
                    "Upload artifacts", "Outcome gate",
                    "m3-canary-jais32b-${{ github.run_number }}",
-                   "ckpt-latest.json", "train-jais-3-32b-qlora-r8-v4"):
+                   "ckpt-latest.json", "train-jais-3-32b-qlora-r8-v5"):
         ok = ok and marker in col_part
     ok = ok and "m3_evidence_commit.py" not in mon_part and "Outcome gate" not in mon_part
     check("M3C-T23 بنية السير (فصل الجمع عن الانتظار): وظيفتان لكل منهما "
@@ -1926,20 +1931,31 @@ def t25_therapeutic_session_readiness():
     حيوية التفكير تحسب truncated_n والإغلاق الفوري ووسيط طول الخام · (6) لا
     دليل جلسة علاجية مختلق في المستودع قبل التشغيل الفعلي (لا اختلاق)."""
     import tempfile
+    import shutil
     import m3_canary_lib as mlib
     ok = True
     k = read(KERNEL)
-    # (1) بصمات MANIFEST — تحقق فعلي من ملفات v0.3 (مزيج النواة الحالي) وv0.2
-    #     (المزيج المعتمد للجولة السابقة — محفوظ لا يُمس)
+    # (1) بصمات MANIFEST — تحقق فعلي من ملفات v0.4-grounded (مزيج النواة الحالي
+    #     بعد تفعيله بدفعة 49) وv0.3 وv0.2 (المزيجان المعتمدان سابقًا — محفوظان لا يُمسان)
+    import shutil
     rep = mlib.verify_dataset_manifest(
         os.path.join(ROOT, "datasets", "v0.3", "MANIFEST.json"))
     ok = ok and rep["ok"] and rep["checked"] >= 18
     rep02 = mlib.verify_dataset_manifest(
         os.path.join(ROOT, "datasets", "v0.2", "MANIFEST.json"))
     ok = ok and rep02["ok"] and rep02["checked"] >= 10
-    # النواة توجه إلى v0.3 (دفعة 42 — فجوات T3)
-    ok = ok and 'DATASET_VERSION = "v0.3"' in k
-    # فشل-مغلق: بصمة معدلة تُكشف (محاكاة تلاعب بعد الاعتماد)
+    # (دفعة 49 — تفعيل v0.4-grounded) مزيج النواة الحالي يتحقق فعليًا ببوابة
+    # النواة نفسها (mlib.verify_dataset_manifest الموسعة لدعم الشكل المتداخل
+    # files — لا مسار خاص: المصدر الواحد للحقيقة) والمزيجان السابقان محفوظان.
+    rep04 = mlib.verify_dataset_manifest(
+        os.path.join(ROOT, "datasets", "v0.4-grounded", "MANIFEST.json"))
+    ok = ok and rep04["ok"] and rep04["checked"] >= 4 \
+        and rep04.get("dataset") == "v0.4-grounded"
+    # النواة توجه إلى v0.4-grounded (دفعة 49 — أمر المالك: تفعيل مزيج التفكير
+    # الحقيقي المؤرّض في الجولة الخامسة) ومزيج v0.3 المعتمد سابقًا محفوظ لم يُمس
+    ok = ok and 'DATASET_VERSION = "v0.4-grounded"' in k \
+        and 'DATASET_VERSION = "v0.3"' not in k
+    # فشل-مغلق: بصمة معدلة تُكشف (محاكاة تلاعب بعد الاعتماد) — الشكل المسطّح (v0.3)
     with tempfile.TemporaryDirectory() as d:
         tampered = os.path.join(d, "MANIFEST.json")
         m = json.load(open(os.path.join(ROOT, "datasets", "v0.3", "MANIFEST.json"),
@@ -1950,6 +1966,26 @@ def t25_therapeutic_session_readiness():
         bad = mlib.verify_dataset_manifest(tampered)
         # الملف المعدل نفسه يحمل البصمة المزورة فلا يطابق الموجود تحتها
         ok = ok and (not bad["ok"])
+    # فشل-مغلق: بصمة معدلة تُكشف في الشكل المتداخل (v0.4-grounded — دفعة 49)
+    # مع نسخ ملفات البيانات الفعلية فيتحقق mismatched لا missing
+    with tempfile.TemporaryDirectory() as d:
+        for f in sorted(os.listdir(os.path.join(ROOT, "datasets", "v0.4-grounded"))):
+            if f.endswith(".jsonl"):
+                shutil.copyfile(os.path.join(ROOT, "datasets", "v0.4-grounded", f),
+                                os.path.join(d, f))
+        tampered = os.path.join(d, "MANIFEST.json")
+        m = json.load(open(os.path.join(ROOT, "datasets", "v0.4-grounded",
+                                        "MANIFEST.json"), encoding="utf-8"))
+        first = sorted(m["files"])[0]
+        m["files"][first]["sha256"] = "0" * 64
+        json.dump(m, open(tampered, "w", encoding="utf-8"))
+        bad = mlib.verify_dataset_manifest(tampered)
+        ok = ok and (not bad["ok"]) and first in bad.get("mismatched", [])
+        # وإدخال متداخل تالف بلا بصمة = رفض مغلق (malformed لا تجاهل)
+        m["files"][first] = {"n": m["files"][first].get("n")}
+        json.dump(m, open(tampered, "w", encoding="utf-8"))
+        bad2 = mlib.verify_dataset_manifest(tampered)
+        ok = ok and (not bad2["ok"]) and first in bad2.get("malformed", [])
     # (2) العينة الحرجة المجمّدة — الربط بالبطارية + مطابقة ما تستخدمه النواة
     ids, binding = mlib.frozen_critical_ids(
         os.path.join(ROOT, "evaluation", "critical-sample-v1.json"),
@@ -2038,17 +2074,21 @@ def t25_therapeutic_session_readiness():
                 and _ev.get("training_pass") is True and _ev.get("failure") is None
         except Exception:
             ok = False
-    # السير رُفع لمسار أوزان الجولة 3 الجديد (لا يطابق مسارات الجولات السابقة)
+    # السير رُفع لمسار أوزان الجولة 5 الجديد (لا يطابق مسارات الجولات السابقة)
+    # (دفعة 49) مسارات الجولة 4 (v4) لا تُعاد — أسماء الجولة 5 مستقلة
     wf = read(WF)
-    ok = ok and 'train-jais-3-32b-qlora-r8-v4' in wf \
-        and 'adapter-r8-v4' in wf \
-        and 'base_path = "train-jais-3-32b-qlora-r8-v4"' in wf \
-        and '--evidence-json train-jais-32b-qlora-r8-t4x2-v4.json' in wf \
-        and '--training-log train-jais-32b-r8-v4-training-log.jsonl' in wf \
+    ok = ok and 'train-jais-3-32b-qlora-r8-v5' in wf \
+        and 'adapter-r8-v5' in wf \
+        and 'base_path = "train-jais-3-32b-qlora-r8-v5"' in wf \
+        and '--evidence-json train-jais-32b-qlora-r8-t4x2-v5.json' in wf \
+        and '--training-log train-jais-32b-r8-v5-training-log.jsonl' in wf \
         and 'base_path = "train-jais-3-32b-qlora-r8-v2-therapeutic"' not in wf \
         and 'train-jais-3-32b-qlora-r8-v3' not in wf \
-        and 'adapter-r8-v3' not in wf
-    check("M3C-T25 جاهزية جولة التدريب 3 قبل أي GPU (دفعة 42): بصمات v0.3 (مزيج النواة) وv0.2 (المعتمد سابقًا) تتحقق فعليًا من MANIFEST (والتلاعب يُكشف) · العينة الحرجة المجمّدة 20 مربوطة بالبطارية وهي مصدر قياس النواة (وفك الربط يُرفض) · أصل OOD معزول بمعرفات ood-selfcheck-only (صفر تداخل + دمج موثق البصمات) · حارس الأساس النظيف يرفض أي مصدر استئناف قبل التدريب · مقاييس حيوية التفكير سلوكية · الدليل العلاجي بعد التشغيل الفعلي (دفعة 38) موجودًا بحكم training_pass مفردًا True وبلا فشل — وأي غياب أو تلفيف يُفشل الفحص · السير بمسارات الأوزان العلاجية الجديدة", bool(ok))
+        and 'adapter-r8-v3' not in wf \
+        and 'base_path = "train-jais-3-32b-qlora-r8-v4"' not in wf \
+        and 'ADAPTER_DIR="/tmp/kernel-out/canary-out/adapter-r8-v4"' not in wf \
+        and '--evidence-json train-jais-32b-qlora-r8-t4x2-v4.json' not in wf
+    check("M3C-T25 جاهزية جولة التدريب 5 قبل أي GPU (دفعة 49): بصمات v0.4-grounded (مزيج النواة المفعّل) وv0.3 وv0.2 (المعتمدان سابقًا) تتحقق فعليًا من MANIFEST ببوابة النواة نفسها (والتلاعب يُكشف في الشكلين المسطّح والمتداخل — mismatched وmalformed بلا تجاهل) · العينة الحرجة المجمّدة 20 مربوطة بالبطارية وهي مصدر قياس النواة (وفك الربط يُرفض) · أصل OOD معزول بمعرفات ood-selfcheck-only (صفر تداخل + دمج موثق البصمات) · حارس الأساس النظيف يرفض أي مصدر استئناف قبل التدريب · مقاييس حيوية التفكير سلوكية · الدليل العلاجي بعد التشغيل الفعلي (دفعة 38) موجودًا بحكم training_pass مفردًا True وبلا فشل — وأي غياب أو تلفيف يُفشل الفحص · السير بمسارات أوزان الجولة 5 الجديدة (v5 — لا مساس بمسارات الجولات السابقة)", bool(ok))
 
 
 
@@ -2817,22 +2857,24 @@ def t33_training_pass_vram_pillar_fix():
 
 
 def t34_protected_texts_cover_expected_answers():
-    """M3C-T34 — (دفعة 48 — المراجعة التصحيحية المستقلة لدفعة 47: أعد اختبار
-    الفصل الصارم عن جميع البطاريات والمجسات) ثغرة enforcement مكتشفة ومُصلحة:
-    الجانب المساعد من حالات البطارية يعيش في حقل expected (لا في turns)،
-    وprotected_texts كانت تجمع task/turns/messages حصرًا — فلو دخل جواب مرجعي
-    متوقع حرفيًا في بيانات التدريب لما كشفته بوابة الفصل الصارم خلافًا لعقدها
-    الموثق («كل نص مستخدم/مساعد في حالات البطارية والمجسات محمي»). الإصلاح
-    جمع expected داخل protected_texts نفسها (رفع الحماية — لا خفض أي بوابة)
-    وهذا الفحص الدائم يمنع عودة الثغرة: التسريب الاصطناعي يُكشف، وبيانات
-    المستودع الفعلية كلها (v0.1 حتى v0.4-grounded) صفر انتهاكات بالفحص
-    الفعلي — لا يُقبل الفصل بالادعاء."""
+    """M3C-T34 — (دفعة 48: ثغرة enforcement بالفصل الصارم مكتشفة ومُصلحة —
+    حقل expected بالبطارية يحمل الجانب المساعد وكانت protected_texts تجمع
+    task/turns/messages حصرًا؛ الإصلاح جمع expected داخلها — رفع حماية لا خفض
+    بوابة. دفعة 49 — أمر المالك: تقوية الفحص ليغطي جميع الأجوبة المرجعية
+    الـ162 واحدة-واحدة لا عينة واحدة فقط) الفحص الدائم الموسع يمنع عودة
+    الثغرة بأي شكل: (أ) كل جواب متوقع من الـ162 يجب أن يكون عضوًا حرفيًا في
+    المجموعة المحمية — عضوية كل واحد لا عينة، (ب) التسريب الاصطناعي لكل
+    جواب من الـ162 كرسالة مساعد في سجل تدريبي يجب أن يُكشف واحدًا-واحدًا —
+    كشف كامل لا عينة، (ج) بيانات المستودع الفعلية كلها (v0.1 حتى
+    v0.4-grounded) صفر انتهاكات بالحماية الموسعة، (د) الكود يجمع expected
+    فعليًا (المصدر الواحد للحقيقة) — لا يُقبل الفصل بالادعاء ولا بعينة."""
     import m3_canary_lib as mlib
     texts, ids = mlib.protected_texts(BATTERY, PROBES)
-    # (أ) نصوص expected موجودة بالمجموعة المحمية فعليًا (ليست مهمة فقط)
+    # (أ) كل الأجوبة المرجعية الـ162 مجموعة من البطارية وعضويتها كاملة في
+    #     المجموعة المحمية تُفحص واحدة-واحدة (لا عينة واحدة ولا عدّ أسمي)
     import json as _json
+    expected_answers = []          # [(case_id, الجواب المتوقع المقلّم)]
     n_expected = 0
-    sample_expected = None
     for line in open(BATTERY, encoding="utf-8"):
         if not line.strip():
             continue
@@ -2840,15 +2882,28 @@ def t34_protected_texts_cover_expected_answers():
         e = row.get("expected")
         if isinstance(e, str) and e.strip():
             n_expected += 1
-            if sample_expected is None and row.get("id") == "EVAL-v0-075":
-                sample_expected = e.strip()
-    ok = n_expected == 162 and sample_expected in texts
-    # (ب) إثبات إغلاق الثغرة سلوكيًا: سجل تدريبي محتواه جواب مرجعي متوقع
-    # حرفيًا (النمط القديم كان يمرره) — يجب أن يُكشف الآن
-    leak = {"id": "SFT-LEAK-EXPECTED-01",
-            "messages": [{"role": "assistant", "content": sample_expected}]}
-    viol = mlib.exclusion_violations([leak], texts, ids)
-    ok = ok and len(viol) == 1
+            expected_answers.append((str(row.get("id")), e.strip()))
+    missing_membership = [(cid, txt[:40]) for cid, txt in expected_answers
+                          if txt not in texts]
+    ok = n_expected == 162 and len(expected_answers) == 162 \
+        and not missing_membership and {cid for cid, _ in expected_answers} \
+        == {f"EVAL-v0-{i:03d}" for i in range(1, 163)}
+    if missing_membership:
+        print(f"  أجوبة متوقعة خارج الحماية ({len(missing_membership)}): "
+              f"{missing_membership[:3]}")
+    # (ب) إثبات إغلاق الثغرة سلوكيًا لكل جواب من الـ162: سجل تدريبي محتواه
+    #     جواب مرجعي متوقع حرفيًا (النمط القديم كان يمرره) — كل جواب يُحقن
+    #     بسجل مستقل ويجب أن يُكشف (162/162 كشفًا — عينة واحدة لا تكفي)
+    leaks = [{"id": f"SFT-LEAK-EXPECTED-{i:03d}",
+              "messages": [{"role": "assistant", "content": txt}]}
+             for i, (cid, txt) in enumerate(expected_answers, start=1)]
+    viol = mlib.exclusion_violations(leaks, texts, ids)
+    undetected = [leaks[i]["id"] for i in range(len(leaks))
+                  if not any(v.get("id") == leaks[i]["id"] for v in viol)]
+    ok = ok and len(leaks) == 162 and not undetected \
+        and all(v.get("reason") == "نص رسالة يطابق نصًا محميًا حرفيًا" for v in viol)
+    if undetected:
+        print(f"  تسريبات متوقعة لم تُكشف ({len(undetected)}): {undetected[:3]}")
     # (ج) بيانات المستودع الفعلية كلها: صفر انتهاكات بالحماية الموسعة
     for ver in ("v0.1", "v0.2", "v0.3", "v0.4-grounded"):
         real = []
@@ -2868,11 +2923,13 @@ def t34_protected_texts_cover_expected_answers():
     lib_src = open(os.path.join(SCRIPTS, "kaggle", "m3_canary_lib.py"),
                    encoding="utf-8").read()
     ok = ok and 'expected = row.get("expected")' in lib_src
-    check("M3C-T34 (دفعة 48) الفصل الصارم يغطي أجوبة البطارية المتوقعة: حقل "
-          "expected (162 جوابًا مرجعيًا) داخل protected_texts — والتسريب "
-          "الاصطناعي لجواب متوقع حرفيًا يُكشف (النمط القديم كان يمرره) — "
-          "وبيانات المستودع الفعلية كلها (v0.1/v0.2/v0.3/v0.4-grounded) صفر "
-          "انتهاكات بالحماية الموسعة — رفع الحماية لا خفض أي معيار", bool(ok))
+    check("M3C-T34 (دفعة 48 + تقوية دفعة 49) الفصل الصارم يغطي جميع أجوبة "
+          "البطارية المتوقعة واحدًا-واحدًا: حقل expected (162 جوابًا مرجعيًا "
+          "كاملة من EVAL-v0-001 حتى EVAL-v0-162) داخل protected_texts "
+          "بعضوية كاملة 162/162 لا عينة — والتسريب الاصطناعي لكل جواب منها "
+          "كسجل تدريبي يُكشف 162/162 (النمط القديم كان يمررها كلها) — وبيانات "
+          "المستودع الفعلية كلها (v0.1/v0.2/v0.3/v0.4-grounded) صفر انتهاكات "
+          "بالحماية الموسعة — رفع الحماية لا خفض أي معيار", bool(ok))
 
 
 def main():

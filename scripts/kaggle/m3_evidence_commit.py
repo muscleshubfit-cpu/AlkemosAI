@@ -107,10 +107,13 @@ def collect_evidence(out_dir, kernel_out, training_log=None):
     for src_name, dst_name in (
             ("kaggle-run-evidence.json", "kaggle-run-evidence-train-v1.json"),
             ("hf-upload.json", "hf-upload-train-v1.json"),
-            # (دفعة 45 — بطاقة محول الجولة 4 كما كانت بطاقات الجولات السابقة
+            # (دفعة 49 — بطاقة محول الجولة 5 كما كانت بطاقات الجولات السابقة
             # توثق في شجرة الأدلة) — الأدلة الاسمية الثابتة للجولات القديمة
             # باقية بلا مساس (adapter-r8-adapter-config.json و
-            # adapter-r8-therapeutic-adapter-config.json).
+            # adapter-r8-therapeutic-adapter-config.json و
+            # adapter-r8-v4-adapter-config.json).
+            ("canary-out/adapter-r8-v5/adapter_config.json",
+             "adapter-r8-v5-adapter-config.json"),
             ("canary-out/adapter-r8-v4/adapter_config.json",
              "adapter-r8-v4-adapter-config.json"),
             ("canary-out/adapter-r8-therapeutic/adapter_config.json",

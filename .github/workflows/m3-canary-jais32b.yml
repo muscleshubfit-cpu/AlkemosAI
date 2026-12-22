@@ -31,6 +31,15 @@
 #   الجلسات يتم بربط مخرجات النواة السابقة كمدخل (--resume-kernel في المنسّق)
 #   لا بتنزيل من مستودع الأوزان الخاص بلا توكن.)
 #
+# (دفعة 49 — الجولة 5: تفعيل v0.4-grounded بأمر المالك): هوية الجولة الجديدة v5 في
+#  كل المواضع (مسار الأوزان train-jais-3-32b-qlora-r8-v5 · المحول adapter-r8-v5 ·
+#  أدلة train-jais-32b-qlora-r8-t4x2-v5.json وسجل التدريب v5) — أدلة الجولات
+#  السابقة (v1/v2-therapeutic/v3/v4) محفوظة لم تُمس — والنواة تدرب على مزيج
+#  v0.4-grounded (973 سجلًا كلها بتفكير حقيقي مؤرّض — دفعة 47) المفعّل بأمر
+#  المالك بعد التحقق من بصماته وفصله الصارم، وبوسوم قياس before-base-v6/
+#  after-v5 الجديدة — وكل البوابات باقية بلا خفض أي معيار (الأركان السبعة
+#  بسقف VRAM ‏14GB عمودًا ملزمًا + بوابة الجودة Q1-Q6 + الحصة الحية).
+#
 # (دفعة 45 — الجولة 4 بعد تشخيص الدفعة 44): هوية الجولة الجديدة v4 في كل المواضع
 #  (مسار الأوزان train-jais-3-32b-qlora-r8-v4 · المحول adapter-r8-v4 · أدلة
 #  train-jais-32b-qlora-r8-t4x2-v4.json وسجل التدريب v4) — أدلة الجولات
@@ -236,7 +245,7 @@ jobs:
         run: |
           echo "::add-mask::${HF_TOKEN}"
           set -euo pipefail
-          ADAPTER_DIR="/tmp/kernel-out/canary-out/adapter-r8-v4"
+          ADAPTER_DIR="/tmp/kernel-out/canary-out/adapter-r8-v5"
           if [ ! -f "$ADAPTER_DIR/adapter_model.safetensors" ]; then
             echo "::warning::لا محول محفوظ في مخرجات النواة (انظر خطوة kernel) — لا رفع"
             exit 0
@@ -253,7 +262,7 @@ jobs:
           # قراءة القيمة من الملف بعد الكتابة — أي عدم تطابق = خروج 1 لا رفع)
           sys.path.insert(0, "scripts/kaggle")
           import m3_canary_lib as mlib
-          adapter_dir = "/tmp/kernel-out/canary-out/adapter-r8-v4"
+          adapter_dir = "/tmp/kernel-out/canary-out/adapter-r8-v5"
           # (دفعة 32 — الحرس الموحّد mlib.sanitize_dir_model_card لكلا دليلي
           # الرفع: علّة التشغيل 47754398100 — بطاقة دليل نقطة التحقق من
           # model.save_pretrained الدورية حملت base_model قائمة بمسار محلي
@@ -272,13 +281,13 @@ jobs:
           guard_card(adapter_dir)
           token = os.environ["HF_TOKEN"]
           api = HfApi(token=token)
-          base_path = "train-jais-3-32b-qlora-r8-v4"
+          base_path = "train-jais-3-32b-qlora-r8-v5"
           api.upload_folder(
               repo_id="Alkemos/alkemosai-weights",
               repo_type="model",
               folder_path=adapter_dir,
               path_in_repo=f"{base_path}/adapter",
-              commit_message="train v4 (دفعة 45): جولة سقف التفكير الفارغ ≤20% — أساس نظيف · مزيج v0.3 بعينة حتمية بسقف 20% (كان 47.9%) · إعدادات الجولة المجربة نفسها (250 خطوة · LR 1e-4) · حكم round_acceptance — training evidence: evaluation/results/m3/train-jais-32b-qlora-r8-t4x2-v4.json",
+              commit_message="train v5 (دفعة 49): جولة تفعيل v0.4-grounded — أساس نظيف · مزيج v0.4-grounded كامله (973 سجلًا كلها بتفكير حقيقي مؤرّض — صفر سجلات فارغة) · إعدادات الجولات المجربة نفسها (250 خطوة · LR 1e-4 · QLoRA r8) · حكم round_acceptance — training evidence: evaluation/results/m3/train-jais-32b-qlora-r8-t4x2-v5.json",
           )
           # (دفعة 32 — رفع نقطة التحقق الأحدث (محول + محسّن + مجدول + حالة) بعد
           # المؤشر ckpt-latest.json: يتيح استئناف التدريب عبر الجلسات اللاحقة —
@@ -301,7 +310,7 @@ jobs:
                       repo_type="model",
                       folder_path=ckpt_dir,
                       path_in_repo=f"{base_path}/ckpt-latest",
-                      commit_message="train v4 (دفعة 45): latest resumable checkpoint (adapter+optimizer+scheduler+state) — step " + str(ptr.get("step")),
+                      commit_message="train v5 (دفعة 49): latest resumable checkpoint (adapter+optimizer+scheduler+state) — step " + str(ptr.get("step")),
                   )
                   ckpt_uploaded = {"dir": ptr.get("dir"), "step": ptr.get("step"),
                                    "path_in_repo": f"{base_path}/ckpt-latest"}
@@ -345,8 +354,8 @@ jobs:
             --out-dir evaluation/results/m3 \
             --kernel-out /tmp/kernel-out \
             --kernel-outcome "${KERNEL_OUTCOME}" \
-            --evidence-json train-jais-32b-qlora-r8-t4x2-v4.json \
-            --training-log train-jais-32b-r8-v4-training-log.jsonl \
+            --evidence-json train-jais-32b-qlora-r8-t4x2-v5.json \
+            --training-log train-jais-32b-r8-v5-training-log.jsonl \
             --remote origin --branch main \
             --max-retries 5 --retry-sleep 20
 
@@ -358,7 +367,7 @@ jobs:
           path: |
             /tmp/kernel-out
             !/tmp/kernel-out/_kernel
-            !/tmp/kernel-out/canary-out/adapter-r8-v4
+            !/tmp/kernel-out/canary-out/adapter-r8-v5
             !/tmp/kernel-out/canary-out/ckpt-a
             !/tmp/kernel-out/canary-out/ckpt-b
           retention-days: 90
