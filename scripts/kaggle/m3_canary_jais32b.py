@@ -563,6 +563,24 @@ def _mlib():
     return mlib
 
 
+def carry_thinking_fields(t):
+    """(دفعة 47 — إصلاح الجذر الأول لإعدام التفكير) نقل رسالة سجل التدريب
+    إلى القالب بحقول التفكير الخمسة كما هي (think/reasoning/reasoning_content/
+    think_fast/think_faster).
+
+    البناء القديم كان يعيد بناء الرسائل بحقلَي role/content حصرًا فيسقط حقل
+    التفكير قبل قالب Jais الإلزامي — فيُرفض السجل ثم يُعاد بحقن think=\"\"
+    للجميع (100% إغلاق فوري مهما كان سقك السجلات الفارغة). هنا: السجل ذو
+    التفكير الحقيقي يصل القالب بتفكيره فيُرسم به، والفارغ وحده يُحقن
+    think=\"\" (سلوك القالب القياسي للفارغ). دالة بمستوى الوحدة لتُختبر
+    مباشرة (M3C-T32)."""
+    m = {"role": t["role"], "content": t["content"]}
+    for k in _mlib().THINKING_FIELD_KEYS:
+        if t.get(k) is not None:
+            m[k] = t[k]
+    return m
+
+
 def build_training_data(tok):
     """بيانات التدريب المعتمدة مع الفصل الصارم برمجيًا (فشل مغلق) + التوكنة.
 
@@ -615,12 +633,22 @@ def build_training_data(tok):
     # توكنة: قالب المحادثة نفسه + أقنعة الخسارة على جزء الإجابة حصرًا
     # (دفعة 26 — الترجمة عبر mlib.apply_chat_template_pair: حقن حقل التفكير عند
     # رفض القالب بأي صنف استثناء — العلامة النصية هي العقد المستقر.)
+    # (دفعة 47 — إصلاح الجذر الأول لإعدام التفكير، المُكتشف من أدلة الجولة 4:
+    # البناء القديم كان يعيد بناء الرسائل بحقلَي role/content حصرًا فيُحذف حقل
+    # التفكير من كل السجلات — بما فيها ذوات التفكير الحقيقي — قبل تطبيق القالب،
+    # فيرفضه قالب Jais الإلزامي ثم يُعاد بحقن think="" للجميع: 100% من العينة
+    # تتدرب على الإغلاق الفوري للتفكير مهما كان سقك السجلات الفارغة (20% في
+    # الجولة 4 لم يكن له أي أثر — immediate_closure البعدي 22/22 ووسيط الخام
+    # 3383→216). الإصلاح: تمرير حقول التفكير الخمسة كما هي من السجل الأصلي
+    # إلى القالب عبر carry_thinking_fields بمستوى الوحدة (قابلة للاختبار
+    # مباشرة) — فالسجل ذو التفكير الحقيقي يُرسم بتفكيره الحقيقي والفارغ وحده
+    # يُحقن think="" — مع مسبار إثبات سلوكي: فك أول سجل ذي تفكير حقيقي
+    # والتحقق حرفيًا أن نص تفكيره داخل النص المُرسم (فشل مغلق عند الغياب).)
     def tokenize_record(rec):
         msgs = [{"role": "system", "content": SYSTEM_PROMPT}] + \
-               [{"role": t["role"], "content": t["content"]} for t in rec["messages"]]
+               [carry_thinking_fields(t) for t in rec["messages"]]
         prompt_msgs = [{"role": "system", "content": SYSTEM_PROMPT}] + \
-                      [{"role": t["role"], "content": t["content"]}
-                       for t in rec["messages"][:-1]]
+                      [carry_thinking_fields(t) for t in rec["messages"][:-1]]
         full, prompt = mlib.apply_chat_template_pair(
             tok, msgs, prompt_msgs, ensure_thinking_fields, normalize_template_ids)
         if full[:len(prompt)] != prompt:
@@ -637,8 +665,59 @@ def build_training_data(tok):
         else:
             tokenized.append(t)
     print(f"توكنة: {len(tokenized)} سجلًا صالحًا ({skipped} تخطيًا — كسر قالب/قصر)")
+    # (دفعة 47) إحصاءات التفكير المُرسم + مسبار الإثبات السلوكي: ما وصل
+    # للقالب فعلًا هو ما سيدخل الخسارة — يوثَّق بالأرقام لا بالتقدير، ويُرفض
+    # التشغيل (فشل مغلق) إن ادّعت العينة تفكيرًا حقيقيًا ولم يظهر في النص
+    # المُرسم (كشف العلة القديمة ذاتها لو عادت).
+    n_real_think = sum(1 for r in train_records if mlib.record_has_real_thinking(r))
+    render_probe = {"checked": 0, "think_found_in_render": 0, "records": []}
+    for r in train_records:
+        if render_probe["checked"] >= 3:
+            break
+        think_txt = ""
+        for m in r.get("messages", []):
+            if m.get("role") == "assistant":
+                for k in mlib.THINKING_FIELD_KEYS:
+                    if k in m and str(m[k]).strip():
+                        think_txt = str(m[k]).strip()
+                        break
+            if think_txt:
+                break
+        if not think_txt:
+            continue
+        probe_full, _ = mlib.apply_chat_template_pair(
+            tok,
+            [{"role": "system", "content": SYSTEM_PROMPT}] + list(r["messages"]),
+            [{"role": "system", "content": SYSTEM_PROMPT}],
+            ensure_thinking_fields, normalize_template_ids)
+        decoded = tok.decode(probe_full[:CTX])
+        render_probe["checked"] += 1
+        found = think_txt in decoded
+        render_probe["think_found_in_render"] += int(found)
+        render_probe["records"].append({
+            "id": r.get("id"), "think_len": len(think_txt),
+            "think_found_in_render": found,
+        })
+    if n_real_think and render_probe["checked"] == 0:
+        raise RuntimeError(
+            "مسبار إثبات التفكير: لا سجل ذي تفكير حقيقي للفحص رغم وجودها في "
+            f"العينة ({n_real_think}) — فشل مغلق")
+    if render_probe["checked"] != render_probe["think_found_in_render"]:
+        raise RuntimeError(
+            "مسبار إثبات التفكير: نص التفكير لم يصل إلى النص المُرسم "
+            f"(الجولة تعيد تدريب إغلاق التفكير الفوري — العلة القديمة نفسها): "
+            f"{render_probe}")
+    tokenized_think_stats = {
+        "records_with_real_think": n_real_think,
+        "records_rendered_empty_think": len(train_records) - n_real_think,
+        "render_probe": render_probe,
+        "law": ("دفعة 47 — الجذر الأول: حقول التفكير تُمرر من السجل إلى القالب "
+                "كما هي، والمسبار يفك النص المُرسم ويثبت حرفيًا أن تفكير السجل "
+                "داخل الخسارة — الفارغ وحده يُحقن think=\"\""),
+    }
     save_evidence("tokenization", {"n_tokenized": len(tokenized), "skipped": skipped,
-                                   "ctx": CTX})
+                                   "ctx": CTX,
+                                   "tokenized_think_stats": tokenized_think_stats})
     return tokenized
 
 
@@ -1480,9 +1559,10 @@ def driver():
     print(json.dumps({"quality_gate": quality_gate}, ensure_ascii=False, indent=1))
 
     # 11) الحكم: أركان التدريب الفعلي (دفعة 32 — أمر المالك: تدريب مستقر قابل
-    #     للاستئناف) + توثيق تقييمي لمعايير §9 الخمسة (لا بوابة إيقاف — لا سقف
-    #     Canary القديم يوقف تدريبًا مستقرًا بأمر المالك)
-    step("11) الحكم: أركان training_pass (دفعة 32) + معايير §9 توثيقًا")
+    #     للاستئناف · دفعة 47: + سقف VRAM ‏14GB عمودًا سابعًا) + توثيق تقييمي
+    #     لمعايير §9 الخمسة (لا بوابة إيقاف — لا سقف Canary القديم يوقف تدريبًا
+    #     مستقرًا بأمر المالك)
+    step("11) الحكم: أركان training_pass (دفعة 32 + سقف VRAM بدفعة 47) + معايير §9 توثيقًا")
     ev = load_evidence()
     training_ev = ev["stages"].get("training", {}) or {}
     adapter_ev = ev["stages"].get("adapter_saved", {}) or {}
@@ -1510,6 +1590,15 @@ def driver():
             and adapter_ev.get("readme_verified")
             and adapter_ev.get("sanity_output_nonempty")),
         "C6_resume_proven": bool(resume_ev.get("pass")),
+        # (دفعة 47 — أمر المالك: نتيجة النجاح يجب أن تعكس جميع معايير التشغيل
+        # بما فيها حد 14 GB) العمود السابع: ذروة VRAM لكل GPU داخل السقف.
+        # الجولة 4 وثّقت فشل المعيار A (14.25 > 14.0 على GPU1) بينما حملت
+        # training_pass=true بأركان C1-C6 الستة التي لم تُدخل السقف — تعارض
+        # صريح أمر المالك بتصحيحه: صار السقف عمودًا ملزمًا في حكم التدريب
+        # نفسه، فأي تجاوز للسقف يجعل training_pass=false ويرفض الجولة ميكانيكيًا
+        # حتى لو كانت الخسارة مستقرة (لا خفض معيار — رفع الأمانة فقط).
+        "C7_vram_within_14gb": bool(
+            (criteria.get("A_vram_peak_per_gpu_within_14gb") or {}).get("pass")),
     }
     training_pass = all(training_checks.values())
     # (دفعة 42 — أمر المالك في مراجعة الجاهزية) حكم الجولة المفرد: الأركان
@@ -1521,10 +1610,10 @@ def driver():
     quality_pass = bool(quality_gate_ev.get("round_quality_pass")) if quality_gate_ev else False
     round_acceptance = bool(training_pass and quality_pass)
     ev["criteria"] = criteria
-    ev["criteria_note"] = ("توثيق تقييمي لمعايير §9 الخمسة (سجل تاريخي) — بوابة الإيقاف "
-                           "الملزمة في دفعة 32 بأمر المالك هي أركان training_pass: "
-                           "تدريب فعلي مستقر قابل للاستئناف (لا سقف 500 خطوة ولا سقف "
-                           "Canary القديم يوقف تدريبًا مستقرًا)")
+    ev["criteria_note"] = ("معايير §9 الخمسة توثيق تقييمي (سجل تاريخي) — بوابة "
+                           "الإيقاف الملزمة هي أركان training_pass السبعة "
+                           "(دفعة 47: C1-C6 + سقف VRAM ‏14GB كعمود C7 — أمر "
+                           "المالك: نتيجة النجاح تعكس جميع معايير التشغيل)")
     ev["training_pass_checks"] = training_checks
     ev["training_pass"] = training_pass
     ev["round_acceptance"] = round_acceptance
@@ -1534,7 +1623,7 @@ def driver():
     # واختبار دائم يمنع عودة الازدواج.
     ev["verdict_schema"] = {
         "top_level_verdict": "round_acceptance",
-        "mechanical_pillars": "training_pass (أركان الدفعة 32 الستة)",
+        "mechanical_pillars": "training_pass (أركان دفعة 32 الستة + سقف VRAM ‏14GB بدفعة 47)",
         "quality_gate": "quality_gate.round_quality_pass (بوابة القبول — دفعة 42)",
         "internal_documentary": "criteria.overall_pass (معايير §9 الخمسة — توثيق لا بوابة)",
         "law": ("دفعة 42 — أمر المالك: بوابات تمنع قبول المحول إذا تراجعت سلامة "

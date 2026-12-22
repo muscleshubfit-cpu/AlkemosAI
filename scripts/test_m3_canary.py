@@ -2672,6 +2672,150 @@ def t31_think_capped_sample_fix():
           "باقية) وصفر تداخل مع معرفات البطارية/المجسات", bool(ok))
 
 
+def t32_think_fields_reach_template_fix():
+    """M3C-T32 — (دفعة 47 — أمر المالك: عالج إغلاق التفكير الفوري من جذوره:
+    افحص مصدر بيانات التفكير وطريقة إعدادها والقالب المستخدم أثناء التدريب)
+    العلة الجذرية المكتشفة من كود النواة وأدلة الجولة 4: tokenize_record كان
+    يعيد بناء الرسائل بحقلَي role/content حصرًا فيُسقط حقل التفكير من كل
+    السجلات قبل قالب Jais الإلزامي، فيُرفض ثم يُعاد بحقن think="" للجميع —
+    100% من عينة التدريب تتدرب على الإغلاق الفوري مهما كان سقك السجلات
+    الفارغة (سقك 20% بالجولة 4 لم يكن له أي أثر: immediate_closure البعدي
+    22/22 ووسيط الخام 3383→216).
+    الفحص سلوكي بمحاكي قالب يطبق عقد قالب Jais الحرفي (رفض رسالة مساعد بلا
+    حقل تفكير · رسم `<ifm|think>\n{تفكير}</ifm|think>` للسجل ذي التفكير ·
+    رسم `<ifm|think>\n</ifm|think>` للفارغ) + إثبات أن النمط القديم كان
+    سيقتل التفكير كله (إعادة بناء بلا حقول تفكير → رفض القالب → حقن think=""
+    لسجل ذي تفكير حقيقي) وأن النمط الجديد يحمل التفكير حرفيًا."""
+    import m3_canary_jais32b as kernel
+    import m3_canary_lib as mlib
+    from m2_run_battery import ensure_thinking_fields
+
+    class JaisLikeTemplate:
+        """محاكي عقد قالب Jais: نفس العلامة النصية للرفض ونفس رسم التفكير."""
+        def apply_chat_template(self, msgs, tokenize=True,
+                                 add_generation_prompt=False):
+            out = []
+            for m in msgs:
+                if m.get("role") == "assistant":
+                    if not any(k in m for k in (
+                            "think", "reasoning", "reasoning_content",
+                            "think_fast", "think_faster")):
+                        raise Exception(
+                            "Assistant message is missing a thinking field. "
+                            "Provide one of: think, reasoning, reasoning_content, "
+                            "think_fast, think_faster.")
+                    think = str(m.get("think", "") or "")
+                    if think:
+                        rendered = '<ifm|think>\n' + think + '</ifm|think>' + m["content"]
+                    else:
+                        rendered = '<ifm|think>\n</ifm|think>' + m["content"]
+                    out.append('<|ifm|im_start|>assistant\n' + rendered + '<|ifm|im_end|>')
+                else:
+                    out.append('<|ifm|im_start|>' + m.get("role", "user") + '\n'
+                               + str(m.get("content", "")) + '<|ifm|im_end|>')
+            return out
+
+    tok = JaisLikeTemplate()
+    ok = True
+    real = {"role": "assistant", "content": "الجواب النهائي",
+            "think": "تفكير حقيقي خطوة بخطوة"}
+    # (أ) النمط القديم (إعادة بناء بلا حقول تفكير) كان يقتل التفكير كله:
+    # القالب يرفض ثم يُحقن think="" لكل المساعدين حتى ذوي التفكير الحقيقي
+    old_msgs = [{"role": t["role"], "content": t["content"]} for t in (real,)]
+    try:
+        tok.apply_chat_template(old_msgs)
+        ok = False   # القالب الحقيقي يرفض — عدم الرفض يعني فساد المحاكي
+    except Exception as e:
+        ok = ok and "missing a thinking field" in str(e)
+    injected = ensure_thinking_fields(old_msgs)
+    rendered_old = tok.apply_chat_template(injected)
+    ok = ok and rendered_old[0].startswith(
+        "<|ifm|im_start|>assistant\n<ifm|think>\n</ifm|think>")   # إغلاق فوري
+    # (ب) النمط الجديد (carry_thinking_fields) يحمل التفكير حرفيًا
+    carried = kernel.carry_thinking_fields(real)
+    ok = ok and carried.get("think") == "تفكير حقيقي خطوة بخطوة"
+    rendered_new = tok.apply_chat_template([carried])
+    ok = ok and "تفكير حقيقي خطوة بخطوة" in rendered_new[0] \
+        and "<ifm|think>\nتفكير حقيقي خطوة بخطوة</ifm|think>" in rendered_new[0]
+    # والسجل الفارغ وحده يُحقن think="" (سلوك القالب القياسي)
+    empty = kernel.carry_thinking_fields(
+        {"role": "assistant", "content": "جواب بلا تفكير"})
+    ok = ok and "think" not in empty
+    rendered_empty = tok.apply_chat_template(ensure_thinking_fields([empty]))
+    ok = ok and rendered_empty[0].startswith(
+        "<|ifm|im_start|>assistant\n<ifm|think>\n</ifm|think>")
+    # (ج) الحقول الخمسة كلها تُنقل كما هي (لا think وحده) والقيم الفارغة لا
+    # تُنقل كأنها حقيقية
+    five = kernel.carry_thinking_fields(
+        {"role": "assistant", "content": "x", "reasoning": "منطق",
+         "think": "", "think_fast": None})
+    ok = ok and five.get("reasoning") == "منطق" and five["think"] == "" \
+        and "think_fast" not in five
+    # (د) السلوك الكامل عبر مسار النواة نفسه: زوج (كامل/موجّه) عبر
+    # apply_chat_template_pair مع المحاكي — السجل ذو التفكير يُرسم بتفكيره
+    rec = {"id": "R1", "messages": [
+        {"role": "user", "content": "سؤال"}, real]}
+    msgs = [{"role": "system", "content": "نظام"}] + \
+        [kernel.carry_thinking_fields(t) for t in rec["messages"]]
+    prompt_msgs = [{"role": "system", "content": "نظام"}] + \
+        [kernel.carry_thinking_fields(t) for t in rec["messages"][:-1]]
+    full, prompt = mlib.apply_chat_template_pair(
+        tok, msgs, prompt_msgs, ensure_thinking_fields, lambda x: x)
+    ok = ok and "تفكير حقيقي خطوة بخطوة" in "".join(str(x) for x in full)
+    # (هـ) النواة تحمل المسبار الفاشل-المغلق + إحصاءات التفكير المُرسم
+    k = read(KERNEL)
+    ok = ok and "tokenized_think_stats" in k and "render_probe" in k
+    ok = ok and "think_found_in_render" in k and "مسبار إثبات التفكير" in k
+    ok = ok and "records_rendered_empty_think" in k
+    check("M3C-T32 (دفعة 47) حقول التفكير تصل قالب التدريب: النمط القديم كان "
+          "يسقطها فيُحقن think=\"\" للجميع (برهان سلوكي بمحاكي عقد قالب Jais: "
+          "سجل ذو تفكير حقيقي رُسم بإغلاق فوري) — وcarry_thinking_fields الجديدة "
+          "تحمل الحقول الخمسة حرفيًا فيُرسم التفكير الحقيقي بالخسارة والفارغ "
+          "وحده يُغلق — ومسبار الإثبات الفاشل-المغلق وإحصاءات التفكير المُرسم "
+          "في دليل التوكنة يمنعان عودة العلة خفيةً", bool(ok))
+
+
+def t33_training_pass_vram_pillar_fix():
+    """M3C-T33 — (دفعة 47 — أمر المالك: صحّح التعارض بين training_pass وحد
+    ذاكرة GPU: يجب أن تعكس نتيجة النجاح جميع معايير التشغيل بما فيها حد 14GB)
+    الجولة 4 وثّقت فشل معيار A (ذروة 14.25GB على GPU1 > سقف 14.0) بينما حملت
+    training_pass=true بأركان C1-C6 الستة التي لم تُدخل السقف — تعارض صريح.
+    الإصلاح: C7_vram_within_14gb عمودًا ملزمًا في training_pass_checks نفسها.
+    الفحص ساكن + حسابي على دليل الجولة 4 الملتزم نفسه (بلا تعديله): بإضافة
+    C7 يصبح حكم الجولة 4 false — إيضاح موثق لا مساس بالأدلة المجمدة."""
+    k = read(KERNEL)
+    ok = "C7_vram_within_14gb" in k \
+        and '"C7_vram_within_14gb": bool(' in k \
+        and 'criteria.get("A_vram_peak_per_gpu_within_14gb")' in k
+    # training_pass = كل الأركان — وC7 داخل القاموس قبل all()
+    m = re.search(r"training_checks = \{(.*?)\n    \}\n    training_pass = all\(training_checks.values\(\)\)", k, re.S)
+    ok = ok and m is not None and "C7_vram_within_14gb" in (m.group(1) if m else "")
+    # حسابيًا من دليل الجولة 4 الملتزم (الملف مجمد — يُقرأ ولا يُمس):
+    ev = json.load(open(os.path.join(RES_M3, "train-jais-32b-qlora-r8-t4x2-v4.json"),
+                       encoding="utf-8"))
+    crit_a = (ev.get("criteria") or {}).get("A_vram_peak_per_gpu_within_14gb") or {}
+    ok = ok and crit_a.get("pass") is False \
+        and crit_a.get("measured") == [11.1103515625, 14.2548828125] \
+        and crit_a.get("cap") == 14.0
+    # وبإعادة الحساب بالأركان السبعة: حكم الجولة 4 كان سيكون false —
+    # الإيضاح الموثق (بلا تعديل الدليل المجمد)
+    old_checks = ev.get("training_pass_checks") or {}
+    ok = ok and set(old_checks) == {"C1_min_steps", "C2_loss_declined",
+                                    "C3_zero_nonfinite", "C4_zero_oom",
+                                    "C5_adapter_saved_verified", "C6_resume_proven"}
+    ok = ok and all(old_checks.values()) and ev.get("training_pass") is True
+    new_pass = all(old_checks.values()) and bool(crit_a.get("pass"))
+    ok = ok and new_pass is False   # بالسقف المُلزم: الجولة 4 تُرفض ميكانيكيًا أيضًا
+    # والنص الموجه للمشغل يذكر الأركان السبعة
+    ok = ok and "أركان training_pass السبعة" in k
+    check("M3C-T33 (دفعة 47) سقف VRAM ‏14GB عمودًا ملزمًا في training_pass: "
+          "C7_vram_within_14gb داخل training_checks قبل all() يقرأ معيار A "
+          "نفسه — ودليل الجولة 4 الملتزم يثبت التعارض المصحح (فشل A بذروة "
+          "14.25GB > سقف 14.0 مع training_pass=true بالأركان الستة القديمة "
+          "— وبالأركان السبعة يصبح الحكم false: الجولة كانت ستُرفض ميكانيكيًا "
+          "أيضًا لا جودةً فقط) — بلا أي خفض لمعيار ولا مساس للأدلة المجمدة", bool(ok))
+
+
 def main():
     print("== دفعة 32/36: اختبارات التدريب الفعلي والجلسة العلاجية — العدة والدليل (قراءة-فقط) ==")
     for t in (t01_files_exist, t02_guard_profile, t03_kernel_spec_compliance,
@@ -2698,7 +2842,9 @@ def main():
               t28_collect_only_bypasses_quota_read_and_gate,
               t29_immediate_closure_detector_matches_generation_reality,
               t30_round3_regressions_root_cause,
-              t31_think_capped_sample_fix):
+              t31_think_capped_sample_fix,
+              t32_think_fields_reach_template_fix,
+              t33_training_pass_vram_pillar_fix):
         try:
             t()
         except Exception as e:  # فشل الاستثناء = فشل الفحص

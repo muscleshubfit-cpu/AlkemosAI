@@ -1,0 +1,33 @@
+{
+ "activity_factors": {
+  "active": 1.725,
+  "light": 1.375,
+  "moderate": 1.55,
+  "sedentary": 1.2,
+  "very_active": 1.9
+ },
+ "bmr_equation": {
+  "female_offset": 161,
+  "formula": "10*weightKg + 6.25*heightCm - 5*age + offset (offset=+5 male / -161 female)",
+  "male_offset": 5
+ },
+ "goal_adjustment": {
+  "gain": 400,
+  "lose": 500
+ },
+ "macro_split": {
+  "carbs": {
+   "frac": 0.4,
+   "kcal_per_g": 4
+  },
+  "fat": {
+   "frac": 0.3,
+   "kcal_per_g": 9
+  },
+  "protein": {
+   "frac": 0.3,
+   "kcal_per_g": 4
+  }
+ },
+ "rounding": "Math.round (JS: half-away-from-zero على الموجب) — طبقة الأرض تطبقها حرفيًا"
+}

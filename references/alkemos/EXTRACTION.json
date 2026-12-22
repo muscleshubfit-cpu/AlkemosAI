@@ -1,0 +1,31 @@
+{
+ "counts": {
+  "diet_levels": 6,
+  "diet_systems": 4,
+  "exercises": 868,
+  "foods": 8162,
+  "matrix_foods": 33
+ },
+ "files": {
+  "diet_plan_matrix": {
+   "path": "src/lib/diet-plan-matrix.ts",
+   "sha256": "456fe1dfb3dc218f57cbe45b540833df5da4bf5bf6fc988fe6ded808cc84e41b"
+  },
+  "exercises": {
+   "path": "src/lib/exercises.ts",
+   "sha256": "61e56446c7fb74f097886688b5d049931474c983bce13c4498e3bc4c255bc3e2"
+  },
+  "fitness_math": {
+   "path": "src/lib/fitness-math.ts",
+   "sha256": "6634466d56873b1ea8df70b55d1f911d5ab00ac2a188d9051ae04a84b2bd1787"
+  },
+  "foods": {
+   "path": "src/lib/foods.ts",
+   "sha256": "b7aef823588ad2a4354e2b7c6553979c4b7850bc8d042bf4c7be41396cce4712"
+  }
+ },
+ "law": "دفعة 47 — لقطة مرجعية قابلة للاسترجاع والتحقق: القيم حرفية من الملفات الأربعة بلا تعديل، وبيانات التدريب ليست مرجعًا للحقيقة أبدًا — المصدر الحاكم هو هذا المستودع المرجعي وحده",
+ "source_commit": "64e991cbb09c635077ca363e14ed361196da4cb2",
+ "source_repo": "muscleshubfit-cpu/alkemos-aws",
+ "utc": "2026-12-22T12:04:43Z"
+}
