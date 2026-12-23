@@ -124,7 +124,10 @@ jobs:
 
   collect:
     needs: [monitor]
-    if: ${{ always() && !cancelled() }}
+    # (دفعة 51) وضع فحص الحصة فقط (gate_only) لا يدفع نواة فلا ما يُجمع —
+    # وظيفة الجمع تتخطى بنيويًا (وإلا فتجر بوابة الختام حمراء بلا معنى
+    # على فحص قراءة-فقط لم يستهلك شيئًا).
+    if: ${{ always() && !cancelled() && !inputs.gate_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
