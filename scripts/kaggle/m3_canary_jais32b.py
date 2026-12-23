@@ -78,9 +78,10 @@
 # =============================================================================
 
 # ------------- الإعدادات (دفعة 51 — تجهيز الجولة 6: إصلاح C7 + v0.5-grounded) -------------
-# (دفعة 51 — أمر المالك): (1) إصلاح C7 المُسّبب لرفض الجولة 5 (ذروة GPU1
-#  14.4834 > 14.0): ميزانية أوزان صريحة متوازنة TRAIN_MAX_MEMORY_GIB +
-#  expandable_segments — القياس الحدّي بنواة تجارب الدفعة 51 المستقلة؛
+# (دفعة 51 — أمر المالك): (1) إصلاح C7 المُسبب لرفض الجولة 5 (ذروة GPU1
+#  14.4834 > 14.0): expandable_segments قبل استيراد torch + توازن auto
+#  (المُقاس فعليًا على Kaggle: 11.07/13.19GB ذروة — الميزانية الصريحة
+#  رُفضت بعد القياس لأن تحميلها فشل) — وأسوأ الحالة يقيسه مسبار B51؛
 #  (2) مزيج v0.5-grounded (1184 سجلًا: مجموعات جزئية متسلسلة علاج انزلاق
 #  M2P-01 · صيغ استدلال مدورة علاج التلوث الأسلوبي · 200 سجل إنجليزي علاج
 #  انحدار Q4 · BMI بفئات WHO · توزيع بنسب وغرامات · 50 سجلًا طبيًا لإطار
@@ -139,14 +140,16 @@ MICRO_BS, GRAD_ACCUM = 1, 8                   # باتش 1 مع تراكم 8 (ف
 LR, WARMUP_STEPS = 1e-4, 20                   # LR 1e-4 (فرضية H1 — خطة §6-ب ثابتة في الجولة 3) · cosine · warmup 20
 CTX = 1024                                    # §9-8: سياق 1024 (الإعدادات المخففة)
 GRAD_CLIP = 1.0
-# (دفعة 51 — إصلاح C7 رقم 2): ميزانية الأوزان الصريحة لكل GPU بالجيبي‌بايت
-# تُمرر إلى from_pretrained (device_map=auto مع max_memory) فتُوزَّع الأوزان
-# توزيعًا مقصودًا: GPU0 كتلة أوزان أكبر (10.25GiB) وGPU1 أقل (8.75GiB) لأن
-# GPU1 يحمل فوق أوزانه ذيل logits والخسارة وlm_head — القياس بالجولة 5
-# (torch 10.58/12.55 · السير 11.34/14.48 > سقف 14.0) والفجوة 1.93GB على
-# GPU1 (سياق CUDA + تجزئة المخصص) — القيم تُوثق في الدليل (vram_plan)
-# وتتحقق حدّيًا بنواة تجارب الدفعة 51 المستقلة قبل أي جولة سادسة.
-TRAIN_MAX_MEMORY_GIB = {0: 10.25, 1: 8.75}
+# (دفعة 51 — مراجعة بعد القياس الفعلي بنواة B51 على Kaggle): إصلاح C7
+# المُثبت بالقياس هو expandable_segments + توازن auto (بدل ميزانية أوزان
+# صريحة): ذراع الميزانية الصريحة {0:10.25, 1:8.75} (=19GiB) فشل تحميله
+# أصلًا (bnb: modules dispatched on CPU) لأن المجموع دون احتياج النموذج،
+# بينما auto + expandable_segments قاس فعليًا على Kaggle T4×2 ببيانات
+# v0.5-grounded (8 خطوات · صفر OOM): ذروة السير 11.07/13.19GB تحت سقف
+# 14.0 بهامش 0.81 (الجولة 5 بلا expandable_segments: 11.34/14.48 = رفض)
+# — الفجوة 1.29GB هي أثر تجزئة المخصص الكاش التي يقلصها expandable_segments.
+# أسوأ الحالة (أطول السجلات) يقيسها مسبار auto-longmax في نواة B51 قبل
+# أي جولة سادسة (لا تُقبل الجولة بلا قياس أسوأ الحالة).
 # (دفعة 36 — خطة §6-ج-2) حالات القياس قبل/بعد صارت العينة الحرجة المجمّدة 20
 # حالة من البطارية — تُحمّل من ملف التجميد وتُربط ببصمة البطارية فاشل-مغلقًا
 # (لم تعد قائمة يدوية من حالتين — توسيع القياس البعدي من 4 نقاط إلى 24).
@@ -547,15 +550,12 @@ def load_model_for_training():
                                  bnb_4bit_use_double_quant=True)
     load_t0 = time.time()
     tok = AutoTokenizer.from_pretrained(LOCAL_MODEL, trust_remote_code=True)
-    # (دفعة 51 — إصلاح C7 رقم 2): ميزانية أوزان صريحة متوازنة بدل auto الخام
-    # (GPU0 أوزان أكثر لأن GPU1 يحمل فوق أوزانه ذيل الخسارة وlm_head —
-    # المقيس بالجولة 5: torch 10.58/12.55 فالسير 11.34/14.48 > 14)
-    max_memory = {i: int(gib * 2 ** 30)
-                  for i, gib in TRAIN_MAX_MEMORY_GIB.items()}
+    # (دفعة 51 — بعد القياس): auto + expandable_segments هو الإصلاح المُثبت —
+    # لا ميزانية صريحة (ذراع الميزانية رفض تحميله: مجموع 19GiB دون احتياج
+    # النموذج — القياس: auto+expandable = 11.07/13.19GB ذروة على v0.5).
     model = from_pretrained_any_dtype(
         AutoModelForCausalLM, LOCAL_MODEL, torch.float16,
-        trust_remote_code=True, device_map="auto", quantization_config=bnb_cfg,
-        max_memory=max_memory)
+        trust_remote_code=True, device_map="auto", quantization_config=bnb_cfg)
     load_s = round(time.time() - load_t0, 1)
     model.config.use_cache = False
     # (دفعة 31 — تفعيل GC بالوسائط الموثقة حرفيًا لتوقيع transformers 5.20.2
@@ -871,11 +871,13 @@ def train_child():
         "lora_extraction": lora_extraction,
         "n_lora_modules": n_lora_modules,
         "n_trainable_params": n_trainable, "load_seconds": load_s,
-        "vram_plan": {"max_memory_gib": dict(TRAIN_MAX_MEMORY_GIB),
+        "vram_plan": {"placement": "auto + expandable_segments",
                       "alloc_conf": os.environ.get("PYTORCH_CUDA_ALLOC_CONF"),
-                      "law": ("دفعة 51 — إصلاح C7: ميزانية أوزان صريحة + "
-                              "شرائح قابلة للتوسيع (توازن auto الخام حمل "
-                              "GPU1 14.4834 > 14.0 بالجولة 5)")},
+                      "law": ("دفعة 51 — إصلاح C7 المُثبت بالقياس على Kaggle: "
+                              "auto + expandable_segments قاس 11.07/13.19GB "
+                              "ذروة على v0.5 (8 خطوات · صفر OOM) مقابل "
+                              "11.34/14.48 بالجولة 5 — ميزانية الأوزان "
+                              "الصريحة رُفضت بعد القياس (فشل تحميل 19GiB)")},
     })
 
     step("8) بناء بيانات التدريب (فصل البطارية/المجسات — تحقق برمجي) والتوكنة")

@@ -46,18 +46,25 @@ def sh(cmd, cwd=None, check=True, capture=False):
 
 
 def collect_evidence(out_dir, kernel_out):
-    """جمع الأدلة المسطحة لهذه التجربة من مخرجات النواة — يعيد أسماء المجموعة."""
+    """جمع الأدلة المسطحة لهذه التجربة من مخرجات النواة — يعيد أسماء المجموعة.
+
+    (دفعة 51 — تشغيل 2): kernels_output ينزل مخرجات النواة ببنية مجلد العمل
+    نفسها — ملفات النواة تحت kernel_out/b51-out/ (تشغيل B51 الأول فُقد
+    الالتزام لأن البحث كان مسطحًا) بينما ملفات المنسق في جذر kernel_out.
+    يُبحث في الموقعين (توافق كامل)."""
     copied = []
     if not kernel_out or not os.path.isdir(kernel_out):
         return copied
     for name in (EVIDENCE_JSON, "b51-rows-raw.jsonl", "b51-rows-mitigated.jsonl",
                  "b51-rows-langdir.jsonl", "b51-overlay-reports.json",
                  "b51-quota-gate.json", "kaggle-run-evidence-b51.json"):
-        src = os.path.join(kernel_out, name)
-        if os.path.isfile(src):
-            os.makedirs(out_dir, exist_ok=True)
-            shutil.copyfile(src, os.path.join(out_dir, name))
-            copied.append(name)
+        for sub in ("", "b51-out"):
+            src = os.path.join(kernel_out, sub, name)
+            if os.path.isfile(src):
+                os.makedirs(out_dir, exist_ok=True)
+                shutil.copyfile(src, os.path.join(out_dir, name))
+                copied.append(name)
+                break
     return copied
 
 

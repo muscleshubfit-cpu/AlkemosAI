@@ -62,23 +62,23 @@ def t01_kernel_compiles_and_secret_free():
 def t02_time_caps_strict():
     k = read(KERNEL)
     caps = {
-        "PHASE_A_CAP_MIN = 80": 80,
-        "VRAM_ARM_CAP_MIN = 40": 40,
+        "PHASE_A_CAP_MIN = 75": 75,
+        "VRAM_ARM_CAP_MIN = 35": 35,
         "VRAM_OPT_STEPS = 8": 8,
     }
     ok = all(lit in k for lit in caps)
     ok = ok and "CASE_TIME_CAP_S = 480" in k
-    # السقف الكلي الافتراضي للجلسة (السائق يمرر --deadline دائمًا)
-    ok = ok and "T0 + 175 * 60.0" in k
-    # المجموع المحكوم: الاستدلال 80 + ذراعا المسبار 2×40 = 160 ≤ 175
-    total = 80 + 2 * 40
-    ok = ok and total <= 175
+    # السقف الكلي الافتراضي للجلسة (تشغيل 2: مشدود — المتبقي 2.5 GPU-س)
+    ok = ok and "T0 + 140 * 60.0" in k
+    # المجموع المحكوم: الاستدلال 75 + المسبار 35 = 110 ≤ 140 + مقدمات ≈ 15
+    total = 75 + 35
+    ok = ok and total + 15 <= 140
     # خطوات المسبار محدودة (لا تدريب كامل: 8 ≪ 250 خطوة الجولة)
     ok = ok and caps["VRAM_OPT_STEPS = 8"] < 250
-    check(f"B51-T02 سقوف زمنية صارمة محكومة: طور الاستدلال 80د · كل ذراع مسبار "
-          f"40د · المجموع {total}د ≤ سقف الجلسة 175د · 8 خطوات محسّن لكل ذراع "
-          "(محدودة — لا تدريب كامل: ≪ 250 خطوة الجولة) · سقف زمن لكل حالة",
-          bool(ok))
+    check(f"B51-T02 سقوف زمنية صارمة محكومة (تشغيل 2): طور الاستدلال 75د · "
+          f"مسبار أسوأ الحالة 35د · المجموع {total}د + المقدمات ≤ سقف الجلسة "
+          "140د (= 2.33 GPU-س أقصى مع هامش عن المتبقي 2.5) · 8 خطوات محسّن "
+          "فقط (≪ 250 — لا تدريب كامل) · سقف زمن لكل حالة", bool(ok))
 
 
 def t03_loop_detector_on_real_evidence():
@@ -167,8 +167,8 @@ def t05_driver_phase_separation():
 def t06_coordinator_structure():
     p = read(PUSH)
     ok = 'KERNEL_SLUG = "b51-mitigation-probe"' in p
-    ok = 'ap.add_argument("--min-quota-hrs", type=float, default=2.5' in p
-    ok = ok and "SESSION_CAP_MIN = 150" in p
+    ok = 'ap.add_argument("--min-quota-hrs", type=float, default=2.45' in p
+    ok = ok and "SESSION_CAP_MIN = 140" in p
     ok = ok and '"kernel_sources": [args.adapter_kernel]' in p
     ok = ok and '"machine_shape": "NvidiaTeslaT4"' in p
     ok = ok and '"is_private": True' in p
@@ -176,10 +176,10 @@ def t06_coordinator_structure():
     ok = ok and "--gate-only" in p and "--collect-only" in p and "--monitor-only" in p
     # بواية الحصة مكتوبة كإيصال قبل أي دفع
     ok = ok and "b51-quota-gate.json" in p
-    check("B51-T06 منسق التجارب: بوابة حصة حية فاشلة-مغلقة بعتبة 2.5 GPU-س "
-          "(سقف جلسة 150د + هامش) بإيصال مكتوب + ربط محول الجولة 5 من مخرجات "
-          "canary كمصدر إدخال (بلا أسرار) + أوضاع الفحص/الجمع/المراقبة",
-          bool(ok))
+    check("B51-T06 منسق التجارب: بوابة حصة حية فاشلة-مغلقة بعتبة 2.45 GPU-س "
+          "(تشغيل 2: سقف جلسة مشدود 140د + هامش الحصة المتبقية) بإيصال مكتوب + "
+          "ربط محول الجولة 5 من مخرجات canary كمصدر إدخال (بلا أسرار) + أوضاع "
+          "الفحص/الجمع/المراقبة", bool(ok))
 
 
 def t07_evidence_commit_sandbox():

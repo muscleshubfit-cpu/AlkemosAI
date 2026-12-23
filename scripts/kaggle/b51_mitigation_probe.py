@@ -9,7 +9,9 @@
 #  الحصة، وصفر اختبارات يمكن تنفيذها محليًا.)
 #
 # الطوران المستقلان (بعمليات باردة منفصلة — نفس فلسفة دفعة 32):
-#   --phase inference (طور أ — قياس التخفيفات عند الاستدلال، سقف 80د):
+#   --phase inference (طور أ — قياس التخفيفات عند الاستدلال، سقف 80د؛
+#     إن غاب محول الجولة 5 عن مصادر الإدخال يتخطى الطور بسلاسة بعد تفريغ
+#     شجرة الإدخال في الدليل — تشخيص موثق لا فشل أعمى):
 #     تحميل الأساس + محول الجولة 5 المرفوض (من مخرجات نواة canary المربوطة
 #     كمصدر إدخال — بلا أسرار) ثم قياس ثلاثة أذرع على مجموعة الحالات
 #     المستهدفة (6 حالات فشل موثقة + 7 ضوابط + المجسان M2P-01/M2P-10):
@@ -24,11 +26,12 @@
 #     ثم طبقة التأريض الحسابي عند الاستدلال (scripts/m3_inference_grounding.py
 #     — مولّدة الدفعة 51) فوق مخرجات الحالات الرقمية: قياس الانزلاق الفعلي
 #     وأثر الإصلاح التراكبي على num_score — علاج M2P-01 (Q1) التجريبي.
-#   --phase vram --arm plan|auto (طور ب — مسبار VRAM، سقف 40د لكل ذراع):
-#     ذراع plan : إصلاح C7 المُسلح لنواة الجولة 6 (ميزانية أوزان صريحة
-#                 {0: 10.25, 1: 8.75}GiB + expandable_segments) — قياس الذروة.
-#     ذراع auto : توازن auto الخام (شروط الجولة 5 نفسها) — A/B في الجلسة
-#                 نفسها على بيانات v0.5-grounded (شروط الجولة 6).
+#   --phase vram --arm auto-longmax (طور ب — مسبار VRAM أسوأ الحالة، سقف 40د):
+#     (تشغيل 2 — بعد تشغيل B51 الأول): الإصلاح المقيس هو auto +
+#     expandable_segments (قاس 11.07/13.19GB ذروة بعينة عشوائية · صفر OOM)،
+#     وذراع الميزانية الصريحة {0:10.25, 1:8.75} رفض تحميله (19GiB دون
+#     احتياج النموذج) فحُذف — هذا المسبار يقيس أسوأ الحالة: أطول السجلات
+#     توكنةً أولًا (أعلى تنشيطات فعلًا).
 #     الحكم التجريبي: الذروة ≤ 14.0GB بهامش ≥ 0.3 = المعالجة مُثبتة القياس
 #     (تجريبي لا قبول رسمي — الجولة 6 لا تُقبل إلا ببواباتها الكاملة).
 #
@@ -66,9 +69,9 @@ MODEL_REPO = "inception42/Jais-3-32B"          # ADR-0025 — apache-2.0
 LICENSE_ALLOWED = ("apache-2.0",)
 
 # ---- سقوف الزمن (دفعة 51 — أمر المالك: سقف لكل تجربة وهامش يمنع الاستنزاف) ----
-PHASE_A_CAP_MIN = 80            # طور الاستدلال كله
+PHASE_A_CAP_MIN = 75            # طور الاستدلال كله (تشغيل 2: مشدود — هامش الحصة)
 CASE_TIME_CAP_S = 480           # كل حالة/ذراع (دقائق كافية لأطوال 2048)
-VRAM_ARM_CAP_MIN = 40           # كل ذراع مسبار VRAM
+VRAM_ARM_CAP_MIN = 35           # كل ذراع مسبار VRAM (تشغيل 2: مشدود — هامش الحصة)
 VRAM_OPT_STEPS = 8              # خطوات محسّن لكل ذراع (محدودة بلا تدريب كامل)
 MICRO_BS, GRAD_ACCUM = 1, 8     # نفس إعدادات النواة (قياس شروط حقيقية)
 LR = 1e-4
@@ -97,8 +100,11 @@ LANGDIR_IDS = ("EVAL-v0-005", "EVAL-v0-006")
 MITIGATED_REP_PENALTY = 1.1
 MITIGATED_NGRAM_SIZE = 8
 
-# خطة إصلاح C7 المُسلحة لنواة الجولة 6 (دفعة 51 — تُقاس هنا حدّيًا)
-TRAIN_MAX_MEMORY_GIB = {0: 10.25, 1: 8.75}
+# (دفعة 51 — تشغيل 2): المسبار يقيس أسوأ الحالة لإصلاح C7 المقيس (auto +
+# expandable_segments): أطول السجلات توكنة أولًا (أعلى تنشيطات فعلًا) بدل
+# العينة العشوائية للتشغيل الأول (11.07/13.19GB — قياس متفائل قد لا يلتقط
+# أطول السجلات في 64 سحبة من 1184). لا ميزانية أوزان صريحة: ذراع
+# {0:10.25, 1:8.75} رفض التحميل (19GiB دون احتياج النموذج) فحُذف.
 
 ADAPTER_DIR_INPUT = "adapter-r8-v5"   # محول الجولة 5 المرفوض (قياس تخفيفاته)
 
@@ -112,7 +118,7 @@ def _phase_from_argv(argv):
 
 
 PHASE = _phase_from_argv(sys.argv[1:])
-DEADLINE = T0 + 175 * 60.0     # افتراضي؛ السائق يمرر --deadline الفعلي
+DEADLINE = T0 + 140 * 60.0     # افتراضي؛ السائق يمرر --deadline الفعلي
 
 if PHASE != "all":
     os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
@@ -276,13 +282,36 @@ def verify_license_and_download():
     print(f"نُزّل {dl_bytes / 1024**3:.1f}GB في {(time.time() - dl_t0) / 60:.1f} دقيقة")
 
 
+def _dump_input_tree(root="/kaggle/input", max_entries=120):
+    """تفريغ شجرة مصادر الإدخال في الدليل (تشخيص فشل الربط — قراءة-فقط)."""
+    tree = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        rel = os.path.relpath(dirpath, root)
+        for f in filenames:
+            tree.append(os.path.join(rel, f))
+        if len(tree) >= max_entries:
+            break
+    return {"root": root, "n_entries": len(tree), "entries": tree[:max_entries]}
+
+
 def find_round5_adapter():
-    """محول الجولة 5 من مخرجات نواة canary المربوطة كمصدر إدخال (بلا أسرار)."""
-    for base in sorted(glob.glob("/kaggle/input/*/canary-out") + glob.glob("/kaggle/input/*")):
-        cand = os.path.join(base, ADAPTER_DIR_INPUT)
-        if os.path.isfile(os.path.join(cand, "adapter_model.safetensors")):
-            return cand, base
-    return None, None
+    """محول الجولة 5 من مصادر الإدخال — بحث عميق (تشخيص كامل عند الغياب).
+
+    (دفعة 51 — تشغيل B51 الأول): مسار kernel_sources المتوقع لم يُعثر فيه
+    على المحول — الآن بحث تكراري كامل تحت /kaggle/input عن أي
+    adapter_model.safetensors (أي تعشش للمدخلات) وعند الغياب يُفرغ شجرة
+    الإدخال في الدليل نفسه للتشخيص الموثق (لا فشل أعمى)."""
+    hits = []
+    for dirpath, dirnames, filenames in os.walk("/kaggle/input"):
+        if "adapter_model.safetensors" in filenames:
+            hits.append(dirpath)
+        # انزل فقط في مجلدات النواة (تجنب المرور في ملفات ضخمة)
+    for cand in sorted(hits):
+        if os.path.basename(cand) == ADAPTER_DIR_INPUT:
+            return cand, os.path.dirname(cand)
+    if hits:
+        return sorted(hits)[0], os.path.dirname(sorted(hits)[0])
+    return None, _dump_input_tree()
 
 
 # ============================================================================
@@ -440,11 +469,22 @@ def inference_child(deadline):
     repo_sha = ensure_repo()
     save_evidence("repo_inference", {"sha": repo_sha})
     step("أ) تحميل الأساس NF4 + محول الجولة 5 (رفضه موثق — قياس تخفيفاته)")
-    adapter_dir, adapter_src = find_round5_adapter()
+    adapter_dir, adapter_info = find_round5_adapter()
     if not adapter_dir:
-        raise RuntimeError("لا محول جولة 5 في مصادر الإدخال (kernel_sources) — "
-                           "اربط مخرجات نواة canary كمصدر إدخال")
-    save_evidence("adapter_input", {"dir": adapter_dir, "source": adapter_src})
+        # (دفعة 51 — تشغيل 2) فشل ربط المحول يوثق شجرة الإدخال كاملة ثم
+        # يتخطى الطور بسلاسة (لا يقتل الجلسة) — مسبار VRAM لا يحتاجه ويكمل.
+        save_evidence("adapter_input", {
+            "found": False,
+            "input_tree": adapter_info if isinstance(adapter_info, dict) else None,
+            "note": "kernel_sources لم توصل المحول — الطور متخطى بسلاسة؛ "
+                    "الشجرة مفروغة للتشخيص (لا فشل أعمى)",
+        })
+        print("::warning::لا محول جولة 5 في مصادر الإدخال — تخطي طور "
+              "الاستدلال (الشجرة مفروغة في الدليل) ومواصلة مسبار VRAM")
+        _write_rows_placeholder()
+        return
+    save_evidence("adapter_input", {"found": True, "dir": adapter_dir,
+                                    "source": adapter_info})
     tok, model = _load_model_for_inference()
     from peft import PeftModel
     model = PeftModel.from_pretrained(model, adapter_dir)
@@ -602,20 +642,35 @@ def inference_child(deadline):
     torch.cuda.empty_cache()
 
 
+def _write_rows_placeholder():
+    """صفوف فارغة موثقة عند تخطي الطور — الأدلة المسطحة تظل موجودة
+    (التزام فاشل-مغلق يحتاج الدليل الرئيسي فقط، لكن الوجود أفضل للتحليل)."""
+    for arm in ("raw", "mitigated", "langdir"):
+        with open(os.path.join(OUT, f"b51-rows-{arm}.jsonl"), "w",
+                  encoding="utf-8") as f:
+            f.write("")
+    save_evidence("inference", {
+        "arms": {"raw": {"n": 0}, "mitigated": {"n": 0}, "langdir": {"n": 0}},
+        "overlay": {"n_numeric_measured": 0},
+        "skipped_reason": "no_adapter_input",
+    })
+
+
 # ============================================================================
-# الطور vram — مسبار A/B لتوازن الأوزان (إصلاح C7 المُسلح للجولة 6)
+# الطور vram — مسبار أسوأ الحالة لتوازن auto + expandable_segments
 # ============================================================================
 
 def vram_child(deadline, arm):
-    """طور ب — ذراع واحد (plan أو auto): تحميل + LoRA + N خطوات محسّن محدودة
-    على مزيج v0.5-grounded مع قياس الذروة لكل GPU (نvidia-smi + torch)."""
+    """طور ب — مسبار أسوأ الحالة لإصلاح C7 المقيس (auto + expandable_segments):
+    أطول السجلات توكنةً أولًا (أعلى تنشيطات) + N خطوات محسّن محدودة مع قياس
+    الذروة لكل GPU (nvidia-smi + torch) — الترتيب أسوأ حالة لا عشوائي."""
     global DEADLINE
     DEADLINE = deadline
     vram = VramMonitor()
     vram.start()
     repo_sha = ensure_repo()
     save_evidence(f"vram_{arm}_repo", {"sha": repo_sha, "arm": arm})
-    step(f"ب[{arm}] تحميل الأساس {'بميزانية صريحة ' + str(TRAIN_MAX_MEMORY_GIB) if arm == 'plan' else 'بتوازن auto الخام (شروط الجولة 5)'} + LoRA r=8")
+    step(f"ب[{arm}] تحميل الأساس بتوازن auto + expandable_segments (الإصلاح المقيس) + LoRA r=8")
     from transformers import (AutoModelForCausalLM, AutoTokenizer,
                               BitsAndBytesConfig, get_cosine_schedule_with_warmup)
     from peft import LoraConfig, get_peft_model
@@ -624,13 +679,9 @@ def vram_child(deadline, arm):
                                  bnb_4bit_compute_dtype=torch.float16,
                                  bnb_4bit_use_double_quant=True)
     tok = AutoTokenizer.from_pretrained(LOCAL_MODEL, trust_remote_code=True)
-    kw = dict(trust_remote_code=True, device_map="auto",
-              quantization_config=bnb_cfg)
-    if arm == "plan":
-        kw["max_memory"] = {i: int(g * 2 ** 30)
-                            for i, g in TRAIN_MAX_MEMORY_GIB.items()}
-    model = from_pretrained_any_dtype(AutoModelForCausalLM, LOCAL_MODEL,
-                                      torch.float16, **kw)
+    model = from_pretrained_any_dtype(
+        AutoModelForCausalLM, LOCAL_MODEL, torch.float16,
+        trust_remote_code=True, device_map="auto", quantization_config=bnb_cfg)
     model.config.use_cache = False
     model.gradient_checkpointing_enable(
         gradient_checkpointing_kwargs={"use_reentrant": False})
@@ -671,7 +722,7 @@ def vram_child(deadline, arm):
         return m
 
     tokenized = []
-    for rec in records[:2000]:
+    for rec in records:  # (دفعة 51 — تشغيل 2) المجموعة كاملة (1184) ثم أسوأ حالة
         msgs = [{"role": "system", "content": SYSTEM_PROMPT}] + \
                [carry_thinking_fields(t) for t in rec["messages"]]
         prompt_msgs = [{"role": "system", "content": SYSTEM_PROMPT}] + \
@@ -692,23 +743,19 @@ def vram_child(deadline, arm):
     optimizer = bnb.optim.AdamW8bit(trainable, lr=LR, weight_decay=0.0)
     scheduler = get_cosine_schedule_with_warmup(optimizer, 20, 250)
     model.train()
-    import random as _random
-    rng = _random.Random(25)
-    order = []
+    # (دفعة 51 — أسوأ الحالة): الترتيب بالطول تنازليًا — أطول السجلات تدخل
+    # أولًا فالذروة المقيسة هي ذروة أطول تسلسل فعليًا لا ذروة العينة العشوائية
+    order = sorted(range(len(tokenized)), key=lambda i: -tokenized[i]["n"])
     opt_steps_done = 0
     tokens_seen = 0
     oom_count = 0
     t_loop = time.time()
     torch.cuda.reset_peak_memory_stats()
     while opt_steps_done < VRAM_OPT_STEPS:
-        if not order:
-            order = list(range(len(tokenized)))
-            rng.shuffle(order)
         micro_losses = []
         for _ in range(GRAD_ACCUM):
             if not order:
-                order = list(range(len(tokenized)))
-                rng.shuffle(order)
+                break   # أطول 64 سجلًا (8×8) استُهلكت — أسوأ حالة مكتملة
             batch = tokenized[order.pop(0)]
             ids = torch.tensor([batch["input_ids"]], device=model.device)
             att = torch.ones_like(ids)
@@ -755,19 +802,21 @@ def vram_child(deadline, arm):
         }
     save_evidence(f"vram_{arm}", {
         "arm": arm,
-        "max_memory_gib": dict(TRAIN_MAX_MEMORY_GIB) if arm == "plan" else None,
+        "ordering": "longest-first (worst-case)",
         "alloc_conf": os.environ.get("PYTORCH_CUDA_ALLOC_CONF"),
         "steps_done": opt_steps_done, "tokens_seen": tokens_seen,
         "loop_s": loop_s, "oom_count": oom_count,
         "n_tokenized": len(tokenized),
+        "longest_tokens": max((t["n"] for t in tokenized), default=None),
         "vram_peak_mb_per_gpu": peaks,
         "vram_peak_gb_per_gpu": {str(i): round(v / 1024, 4) for i, v in peaks.items()},
         "torch_peak_gb": torch_peak,
         "verdict_experimental": verdict,
-        "note": ("ذراع plan يقيس إصلاح C7 المُسلح لنواة الجولة 6 (ميزانية صريحة "
-                 "+ expandable_segments) وذراع auto يقيس شروط الجولة 5 نفسها "
-                 "على بيانات v0.5 — A/B في الجلسة نفسها. الحكم تجريبي: القبول "
-                 "الرسمي لا يكون إلا ببوابات الجولة الكاملة"),
+        "note": ("(دفعة 51 — تشغيل 2) أسوأ الحالة للإصلاح المقيس (auto + "
+                 "expandable_segments): أطول السجلات توكنة أولًا — القياس "
+                 "التشغيل الأول بعينة عشوائية أعطى 11.07/13.19GB لكنه قد لا "
+                 "يلتقط أطول السجلات في 64 سحبة؛ هذا المسبار يقيسها فعلًا. "
+                 "الحكم تجريبي: القبول الرسمي ببوابات الجولة الكاملة حصرًا."),
     })
     print(json.dumps({"arm": arm, "peaks_mb": peaks, "torch_peak": torch_peak,
                       "steps": opt_steps_done, "verdict": verdict,
@@ -809,22 +858,21 @@ def driver(deadline):
               "— نواصل بمسبار VRAM (قانون عدم فقد المراحل: كل طور مستقل)")
     else:
         save_evidence("inference_process", {"exit_code": 0})
-    # (ب) مسبار VRAM — ذراع الخطة أولًا (المرشح) ثم auto للمقارنة إن بقي وقت
-    step("4) مسبار VRAM — ذراع الخطة (المرشح) ثم auto (المقارنة)")
-    for arm in ("plan", "auto"):
+    # (ب) مسبار VRAM أسوأ الحالة للإصلاح المقيس (auto + expandable_segments)
+    step("4) مسبار VRAM — أسوأ الحالة (أطول السجلات أولًا) للإصلاح المقيس")
+    for arm in ("auto-longmax",):
         remaining = (deadline - time.time()) / 60
         if remaining < VRAM_ARM_CAP_MIN * 0.5:
             save_evidence(f"vram_{arm}_skipped", {
-                "reason": (f"الوقت المتبقي {remaining:.0f}د لا يكفي ذراع {arm} "
-                           "(سقف زمني — هامش الحصة)"),
-                "note": ("ذراع auto الأساس معروف من أدلة الجولة 5 "
-                         "(14.4834GB بالسير) فتخطيه لا يفقد القياس المرشح") if arm == "auto" else None,
+                "reason": (f"الوقت المتبقي {remaining:.0f}د لا يكفي مسبار أسوأ "
+                           "الحالة (سقف زمني — هامش الحصة) — قياس التشغيل "
+                           "الأول (عشوائي: 11.07/13.19GB) باقٍ موثق"),
             })
             continue
-        if arm == "auto" and remaining < VRAM_ARM_CAP_MIN + 10:
-            save_evidence("vram_auto_skipped", {
-                "reason": "الوقت لا يكفي الذراع المقارن — ذراع الخطة مقيس "
-                          "والأساس auto معروف من أدلة الجولة 5 (14.4834GB)"})
+        if remaining < VRAM_ARM_CAP_MIN + 5:
+            save_evidence("vram_longmax_skipped", {
+                "reason": "الوقت لا يكفي مسبار أسوأ الحالة — قياس التشغيل الأول "
+                          "(عينة عشوائية: 11.07/13.19GB) باقٍ والدليل موثق"})
             break
         r_vram = subprocess.run([sys.executable, os.path.abspath(__file__),
                                  "--phase", "vram", "--arm", arm,
@@ -844,14 +892,14 @@ def main():
     global PHASE, DEADLINE
     ap = argparse.ArgumentParser(description="نواة تجارب الدفعة 51 المحدودة")
     ap.add_argument("--phase", choices=("all", "inference", "vram"), default="all")
-    ap.add_argument("--arm", choices=("plan", "auto"), default="plan")
+    ap.add_argument("--arm", choices=("auto-longmax",), default="auto-longmax")
     ap.add_argument("--deadline", type=float, default=None)
     args = ap.parse_args()
     PHASE = args.phase
     if args.deadline:
         DEADLINE = args.deadline
     else:
-        DEADLINE = T0 + 150 * 60.0    # (السائق يمرر الحد الفعلي دائمًا)
+        DEADLINE = T0 + 140 * 60.0    # (تشغيل 2: سقف الجلسة 140د — هامش الحصة المتبقية 2.5)
     try:
         if PHASE == "all":
             driver(DEADLINE)

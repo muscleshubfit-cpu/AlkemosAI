@@ -2952,38 +2952,35 @@ def t34_protected_texts_cover_expected_answers():
 
 def t35_vram_c7_fix():
     """M3C-T35 — (دفعة 51 — أمر المالك: عالج ذروة VRAM التي تجاوزت سقف 14GB)
-    إصلاح C7 المُسبب لرفض الجولة 5 ميكانيكيًا (GPU1 = 14.4834GB > 14.0):
-    (1) ميزانية أوزان صريحة متوازنة TRAIN_MAX_MEMORY_GIB تمرر إلى
-    from_pretrained (max_memory) بدل auto الخام الذي حمل GPU1 فوق أوزانه ذيل
-    الخسارة وlm_head · (2) expandable_segments تُضبط قبل استيراد torch في
-    أبناء التدريب حصرًا (تقلص تجزئة المخصص — فجوة السير/torch الموثقة
-    1.93GB) · (3) الخطة توثق في الدليل (vram_plan) · (4) القيم داخل حدود
-    الاستطاعة المقيسة (كل GPU ≤ 10.5GiB أوزانًا والمجموع ≥ 18.5 يكفي NF4
-    32B مع هامش) والتحقق الحدّي الفعلي مسؤولية نواة تجارب الدفعة 51 على
-    Kaggle قبل أي جولة سادسة (لا تُقبل الجولة بلا قياس)."""
+    إصلاح C7 المُسبب لرفض الجولة 5 ميكانيكيًا (GPU1 = 14.4834GB > 14.0)،
+    بالمقاربة المقيسة فعليًا على Kaggle (تشغيل B51 الأول): expandable_segments
+    تُضبط قبل استيراد torch في أبناء التدريب حصرًا — تقلص تجزئة المخصص الكاش
+    (أثر مقيس: ذروة 14.48 → 13.19GB = −1.29GB بنفس توازن auto وبيانات
+    v0.5 · 8 خطوات · صفر OOM) — مع توثيق الخطة المقيسة في الدليل (vram_plan)
+    ومنع عودة الميزانية الصريحة المرفوضة (فشل تحميلها: مجموع 19GiB دون
+    احتياج النموذج). أسوأ الحالة (أطول السجلات) يقيسه مسبار auto-longmax
+    في نواة B51 قبل أي جولة سادسة."""
     k = read(KERNEL)
-    ok = 'TRAIN_MAX_MEMORY_GIB = {0: 10.25, 1: 8.75}' in k
-    ok = ok and "max_memory = {i: int(gib * 2 ** 30)" in k \
-        and "for i, gib in TRAIN_MAX_MEMORY_GIB.items()}" in k \
-        and "max_memory=max_memory)" in k
+    ok = 'PYTORCH_CUDA_ALLOC_CONF' in k
     # الترتيب الملزم: setdefault قبل import torch داخل حارس الأبناء
     i_guard = k.find('if PHASE != "all":')
     i_conf = k.find('PYTORCH_CUDA_ALLOC_CONF')
     i_torch = k.find("    import torch  # noqa: E402")
     ok = ok and -1 < i_guard < i_conf < i_torch
     ok = ok and 'os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF"' in k
-    # الخطة توثق في الدليل
-    ok = ok and '"vram_plan": {"max_memory_gib": dict(TRAIN_MAX_MEMORY_GIB)' in k
-    # حدود الاستطاعة المقيسة (ثابتة في الكود فتُفحص ساكنًا)
-    budget = {0: 10.25, 1: 8.75}
-    ok = ok and sum(budget.values()) >= 18.5 and max(budget.values()) <= 10.5
-    check("M3C-T35 إصلاح C7 (دفعة 51): ميزانية أوزان صريحة متوازنة "
-          "{0: 10.25, 1: 8.75}GiB تمرر إلى from_pretrained (device_map=auto مع "
-          "max_memory — علاج اختلال التوازن الذي حمل GPU1 14.4834 > 14.0 "
-          "بالجولة 5) + expandable_segments قبل استيراد torch (تقلص فجوة "
-          "المخصص 1.93GB) + الخطة موثقة في الدليل (vram_plan) + القيم داخل "
-          "حدود الاستطاعة (≤10.5 لكل GPU والمجموع ≥18.5) — والتحقق الحدّي "
-          "بنواة تجارب الدفعة 51 قبل أي جولة سادسة", bool(ok))
+    # الخطة المقيسة موثقة في الدليل
+    ok = ok and '"placement": "auto + expandable_segments"' in k
+    ok = ok and "11.07/13.19GB" in k
+    # الميزانية الصريحة المرفوضة بعد القياس لا تعود
+    ok = ok and "TRAIN_MAX_MEMORY_GIB" not in k
+    check("M3C-T35 إصلاح C7 (دفعة 51 — مقيسًا): expandable_segments قبل "
+          "استيراد torch في أبناء التدريب (أثر مقيس على Kaggle: ذروة GPU1 "
+          "14.48 → 13.19GB بنفس auto وبيانات v0.5 · صفر OOM) + الخطة "
+          "موثقة في الدليل (vram_plan بالأرقام) + الميزانية الصريحة "
+          "{0:10.25, 1:8.75} رُفضت بعد القياس (فشل تحميل: 19GiB دون "
+          "احتياج النموذج) — وأسوأ الحالة يقيسه مسبار auto-longmax بنواة "
+          "B51 قبل أي جولة سادسة", bool(ok))
+
 
 
 def main():

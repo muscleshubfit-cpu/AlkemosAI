@@ -43,7 +43,7 @@ ALLOWED_LICENSES = ("apache-2.0",)              # ADR-0011
 KERNEL_SLUG = "b51-mitigation-probe"
 TERMINAL_OK = {"COMPLETE"}
 TERMINAL_FAIL = {"ERROR", "CANCEL_REQUESTED", "CANCEL_ACKNOWLEDGED"}
-SESSION_CAP_MIN = 150    # سقف جلسة التجربة داخل النواة (أمر المالك: سقف لكل تجربة)
+SESSION_CAP_MIN = 140    # (تشغيل 2) سقف جلسة التجربة داخل النواة — مشدود بهامش الحصة
 
 
 def sh(cmd, **kw):
@@ -113,10 +113,10 @@ def main():
     ap.add_argument("--budget-minutes", type=int, default=360,
                     help="ميزانية وظيفة GHA (حد المنصة 6س من بدء الوظيفة)")
     ap.add_argument("--tail-reserve-minutes", type=int, default=30)
-    ap.add_argument("--min-quota-hrs", type=float, default=2.5,
+    ap.add_argument("--min-quota-hrs", type=float, default=2.45,
                     help="بوابة الحصة الحية: الحد الأدنى للمتبقي قبل الدفع "
-                         "(افتراضي 2.5 = سقف جلسة التجربة 150د/60 — التجربة "
-                         "محدودة السقف فلا تحتاج ميزانية جولة كاملة)")
+                         "(تشغيل 2: 2.45 = سقف الجلسة المشدود 140د/60 + هامش — "
+                         "التجربة محدودة السقف فلا تحتاج ميزانية جولة كاملة)")
     ap.add_argument("--gate-only", action="store_true",
                     help="قراءة الحصة الحية وكتابة الإيصال فقط — بلا دفع")
     args = ap.parse_args()
@@ -172,7 +172,7 @@ def main():
         gate = {
             "law": ("دفعة 51 — بوابة الحصة الحية فاشلة-مغلق قبل أي دفع تجربة: الحصة "
                     "تُقرأ فعليًا لحظة الإطلاق والمتبقي المحسوب يجب أن يستوعب سقف "
-                    f"جلسة التجربة المحدودة ({SESSION_CAP_MIN}د = "
+                    f"جلسة التجربة المحدودة المشدودة ({SESSION_CAP_MIN}د = "
                     f"{SESSION_CAP_MIN / 60:g} GPU-س) بهامش — دونها خروج أحمر بإيصال "
                     "بلا دفع؛ صفر تجاوز للحافة"),
             "min_useful_hrs": args.min_quota_hrs,

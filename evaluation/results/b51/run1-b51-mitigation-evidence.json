@@ -1,0 +1,80 @@
+{
+ "kernel": "B51 — نواة تجارب الدفعة 51 المحدودة (تخفيفات الاستدلال + مسبار VRAM) — أمر المالك: بلا تدريب كامل وبلا تجربة مفتوحة المدة",
+ "stages": {
+  "environment": {
+   "gpus": "Tesla T4, 15360 MiB\nTesla T4, 15360 MiB",
+   "driver_no_cuda_context": "السائق لا يستورد torch إطلاقًا (دفعة 32)",
+   "session_cap_min": 150.0
+  },
+  "repo": {
+   "sha": "ce84c93314e7ab583c52b21742a4560a4788ce75"
+  },
+  "download": {
+   "bytes": 69588030549,
+   "seconds": 645.3
+  },
+  "repo_inference": {
+   "sha": "ce84c93314e7ab583c52b21742a4560a4788ce75"
+  },
+  "inference_process": {
+   "exit_code": 1,
+   "child_failure": "RuntimeError: لا محول جولة 5 في مصادر الإدخال (kernel_sources) — اربط مخرجات نواة canary كمصدر إدخال"
+  },
+  "vram_plan_repo": {
+   "sha": "ce84c93314e7ab583c52b21742a4560a4788ce75",
+   "arm": "plan"
+  },
+  "vram_plan_process": {
+   "exit_code": 1,
+   "child_failure": "ValueError: Some modules are dispatched on the CPU or the disk. Make sure you have enough GPU RAM to fit the quantized model. If you want to dispatch the model on the CPU or the disk while keeping these modules in 32-bit, you need to set `llm_int8_enable_fp32_cpu_offload=True` and pass a custom `device_map` to `from_pretrained`. Check https://huggingface.co/docs/transformers/main/en/main_classes/quantization#offload-between-cpu-and-gpu for more details. "
+  },
+  "vram_auto_repo": {
+   "sha": "ce84c93314e7ab583c52b21742a4560a4788ce75",
+   "arm": "auto"
+  },
+  "vram_auto": {
+   "arm": "auto",
+   "max_memory_gib": null,
+   "alloc_conf": "expandable_segments:True",
+   "steps_done": 8,
+   "tokens_seen": 21314,
+   "loop_s": 516.4,
+   "oom_count": 0,
+   "n_tokenized": 1184,
+   "vram_peak_mb_per_gpu": {
+    "0": 11333.0,
+    "1": 13503.0
+   },
+   "vram_peak_gb_per_gpu": {
+    "0": 11.0674,
+    "1": 13.1865
+   },
+   "torch_peak_gb": {
+    "0": 10.58,
+    "1": 12.57
+   },
+   "verdict_experimental": {
+    "peak_per_gpu_gb": {
+     "0": 11.0674,
+     "1": 13.1865
+    },
+    "cap_gb": 14.0,
+    "margin_gb": {
+     "0": 2.933,
+     "1": 0.813
+    },
+    "within_cap": true,
+    "margin_ok_ge_0.3": true
+   },
+   "note": "ذراع plan يقيس إصلاح C7 المُسلح لنواة الجولة 6 (ميزانية صريحة + expandable_segments) وذراع auto يقيس شروط الجولة 5 نفسها على بيانات v0.5 — A/B في الجلسة نفسها. الحكم تجريبي: القبول الرسمي لا يكون إلا ببوابات الجولة الكاملة"
+  },
+  "vram_auto_process": {
+   "exit_code": 0
+  },
+  "final": {}
+ },
+ "failure": "ValueError: Some modules are dispatched on the CPU or the disk. Make sure you have enough GPU RAM to fit the quantized model. If you want to dispatch the model on the CPU or the disk while keeping these modules in 32-bit, you need to set `llm_int8_enable_fp32_cpu_offload=True` and pass a custom `device_map` to `from_pretrained`. Check https://huggingface.co/docs/transformers/main/en/main_classes/quantization#offload-between-cpu-and-gpu for more details. ",
+ "phase": "all",
+ "elapsed_min": 25.7,
+ "utc": "2026-12-23T00:55:38Z"
+}
