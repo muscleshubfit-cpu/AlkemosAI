@@ -9,6 +9,11 @@ B51-T01..B51-T09: بنية النواة وسقوفها الزمنية الصار
 (نجاح/فقد دليل/تعارض) · بنية السير · صفر أسرار في كل الملفات الجديدة.
 B51-T10 (دفعة 52): عزل وضع فحص الحصة (gate_only) بنيويًا — بوابة قرائية
 قبل أي كتابة على Kaggle ولا تجهيز محول ولا دفع نواة فيه أبدًا.
+B51-T11/T12 (دفعة 52 — جولة المراجعة الثانية، أمر المالك): اجتماع
+gate_only وcollect_only لا يمكن أن ينتهي التشغيل بلا فحص الحصة — رفض
+صريح في المنسق قبل أي تفاعل مع Kaggle (تنفيذ فعلي) + ترابط ثلاثي الطبقات
+مع الحارس (الملف التعريفي الخاص بقاعدة التقاطع) وشروط وظائف السير — لا
+تركيبة مدخلات بلا مسار محدد وآمن (مصفوفة الوظائن في G-T12).
 
 قراءة-فقط · بلا شبكة · بلا GPU · بلا أسرار.
 """
@@ -268,17 +273,17 @@ def t08_workflow_structure():
     ok = ok and "needs: [monitor]" in wf or "needs: onitor]" in wf
     ok = ok and "if: ${{ always() && !cancelled() && !inputs.gate_only }}" in wf
     ok = ok and "gate_only" in wf
-    ok = ok and "if: ${{ !inputs.collect_only }}" in wf
     ok = ok and "permissions:" in wf and "contents: write" in wf
     ok = ok and "timeout-minutes: 360" in wf
     ok = ok and "scripts/test_b51_mitigation.py" in wf
     ok = ok and "b51_evidence_commit.py" in wf
     ok = ok and "b51_push_run.py" in wf
     ok = ok and "b51_prepare_adapter_input.py" in wf
-    ok = ok and "gha_input_guard.py --profile m3-canary" in wf
+    ok = ok and "gha_input_guard.py --profile b51-mitigation-probe" in wf
     ok = ok and "KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_KEY }}" in wf
     ok = ok and "add-mask" in wf
     ok = ok and "Outcome gate" in wf
+    ok = ok and "if: ${{ !inputs.collect_only || inputs.gate_only }}" in wf
     check("B51-T08 سير B51: تشغيل يدوي فقط (لا جدولة ولا دفع) · وظيفتا مراقبة/"
           "جمع مفصولتان بميزانية 360د لكل منهما · الجمع دائمًا إلا عند الإلغاء "
           "· فحوص ما قبل الطيران (بما فيها هذه الاختبارات) قبل أي استهلاك · "
@@ -332,7 +337,12 @@ def t10_gate_only_isolation_and_ordering():
     # (2) تجهيز المحول ودفع النواة معطلان في gate_only حرفيًا
     ok = ok and wf.count("if: ${{ !inputs.gate_only }}") == 2
     prep_seg = wf[i_prep:i_push] if i_prep != -1 and i_push != -1 else ""
-    push_seg = wf[i_push:] if i_push != -1 else ""
+    # (دفعة 52 — الجولة الثانية) حدّ خطوة الدفع نفسها: حتى وظيفة الجمع
+    # (خطوة التحقق في وظيفة الجمع تحمل GATE_ONLY الآن بحد ذاتها — لا علاقة
+    # لها بفرع الدفع القديم)
+    i_collect = wf.find("\n  collect:")
+    push_end = i_collect if i_collect != -1 else len(wf)
+    push_seg = wf[i_push:push_end] if i_push != -1 else ""
     ok = ok and "if: ${{ !inputs.gate_only }}" in prep_seg
     ok = ok and "if: ${{ !inputs.gate_only }}" in push_seg
     ok = ok and "b51_prepare_adapter_input.py" in prep_seg
@@ -354,6 +364,86 @@ def t10_gate_only_isolation_and_ordering():
           "Kaggle قبل البوابة — المنسق يعيد التحقق قبل الدفع (مزدوج)", bool(ok))
 
 
+def t11_coordinator_gate_collect_exclusive():
+    """(دفعة 52 — جولة المراجعة الثانية، أمر المالك) المنسق يرفض اجتماع
+    --gate-only و--collect-only رسالةً صريحة قبل أي تفاعل مع Kaggle:
+
+    العلة: بوابة الحصة داخل فرع «ليس جمعًا» حصرًا (فصل دفعة 43) فكان مرور
+    الوسيطين معًا يجعل مسار الجمع يبتلع الفحص بصمت — تشغيل ينتهي بلا فحص
+    حصة. البرهان: التنفيذ الفعلي بالوسيطين يفشل برسالة التعارض نفسها قبل
+    تحقق HF الحي (لا إخراج للتحقق) وقبل استيراد عميل kaggle (لا رسالة
+    استيراده) وقبل أي سطر نواة/أساس — أي قبل أي اتصال شبكي أصلًا."""
+    r = subprocess.run(
+        [sys.executable, PUSH, "--kaggle-user", "sandbox-user",
+         "--download-dir", tempfile.mkdtemp(prefix="b51-exclusive-"),
+         "--gate-only", "--collect-only"],
+        capture_output=True, text=True, timeout=120)
+    out = r.stdout + r.stderr
+    ok = (r.returncode != 0
+          and "تعارض وسائط" in out
+          and "فشل مغلق قبل أي تفاعل مع Kaggle" in out
+          and "--gate-only" in out and "--collect-only" in out
+          # البرهان الموقعي: الرفع قبل أي تفاعل — لا إخراج تحقق HF ولا خطأ
+          # استيراد kaggle ولا سطر النواة/الأساس (كلها بعد نقطة الرفض)
+          and "تحقق HF الحي" not in out
+          and "تعذر استيراد عميل kaggle" not in out
+          and "النواة:" not in out)
+    # الضابطان منفردان لا يُرفضان بهذه الرسالة (الرفض للتركيبة حصرًا)
+    for flags in (["--gate-only"], ["--collect-only"]):
+        r2 = subprocess.run(
+            [sys.executable, PUSH, "--kaggle-user", "sandbox-user",
+             "--download-dir", tempfile.mkdtemp(prefix="b51-single-"),
+             "--budget-minutes", "60", "--tail-reserve-minutes", "5"] + flags,
+            capture_output=True, text=True, timeout=120)
+        out2 = r2.stdout + r2.stderr
+        ok = ok and "تعارض وسائط" not in out2
+    check("B51-T11 المنسق يرفض اجتماع --gate-only و--collect-only رسالةً "
+          "صريحة قبل أي تفاعل مع Kaggle (قبل تحقق HF واستيراد kaggle — تنفيذ "
+          "فعلي بالوسيطين) والوسيطان منفردَين لا يُرفضان به (الرفض للتركيبة "
+          "حصرًا — لا مسار صامت بلا فحص حصة بعد اليوم)", bool(ok))
+
+
+def t12_workflow_guard_wiring_matches_coordinator():
+    """(دفعة 52 — الجولة الثانية) ترابط سلك السير/الحارس/المنسق الثلاثي:
+
+    الحارس يرفض التركيبة (ملف b51-mitigation-probe بقاعدة التقاطع) في
+    خطوة تسبق تثبيت kaggle CLI في الوظيفتين — ووظيفة monitor تعمل متى كان
+    gate_only=true ولو مع collect_only=true ليصل الحارس — والمنسق نفسه
+    يرفض الوسيطين معًا (B51-T11) — ثلاث طبقات دفاعية مترابطة لا تركيبة
+    مدخلات بلا مسار محدد وآمن (مصفوفة الوظائف نفسها في G-T12)."""
+    wf = read(WF)
+    gsrc = read(os.path.join(SCRIPTS, "gha_input_guard.py"))
+    psrc = read(PUSH)
+    ok = "if: ${{ !inputs.collect_only || inputs.gate_only }}" in wf
+    ok = ok and wf.count("gha_input_guard.py --profile b51-mitigation-probe") == 2
+    ok = ok and '"b51-mitigation-probe": {' in gsrc
+    ok = ok and ('PROFILE_EXCLUSIVES' in gsrc
+                 and '"b51-mitigation-probe": (("GATE_ONLY", "COLLECT_ONLY"),)' in gsrc)
+    ok = ok and "if args.gate_only and args.collect_only" in psrc
+    ok = ok and "تعارض وسائط" in psrc
+    # التشغيل اليدوي للملف التعريفي من سطر الأوامر: التركيبة حمراء والصرف أخضر
+    env_bad = dict(os.environ, GATE_ONLY="true", COLLECT_ONLY="true",
+                   MAX_WAIT_MINUTES="200")
+    r_bad = subprocess.run(
+        [sys.executable, os.path.join(SCRIPTS, "gha_input_guard.py"),
+         "--profile", "b51-mitigation-probe"], env=env_bad,
+        capture_output=True, text=True, timeout=60)
+    env_ok = dict(os.environ, GATE_ONLY="true", COLLECT_ONLY="false",
+                  MAX_WAIT_MINUTES="200")
+    r_ok = subprocess.run(
+        [sys.executable, os.path.join(SCRIPTS, "gha_input_guard.py"),
+         "--profile", "b51-mitigation-probe"], env=env_ok,
+        capture_output=True, text=True, timeout=60)
+    ok = ok and r_bad.returncode == 1 and "combination rejected" in r_bad.stdout
+    ok = ok and r_ok.returncode == 0
+    check("B51-T12 ترابط ثلاثي الطبقات: الحارس (ملف b51 الخاص + قاعدة التقاطع "
+          "— التركيبة حمراء صراحةً والصرف أخضر من سطر الأوامر الفعلي) يعمل في "
+          "خطوة تسبق تثبيت kaggle في الوظيفتين · وmonitor تعمل عند gate_only "
+          "ولو مع collect_only (شرط !collect_only || gate_only) · والمنسق نفسه "
+          "يرفض الوسيطين معًا قبل أي اتصال — لا تركيبة مدخلات بلا مسار محدد "
+          "وآمن (مصفوفة الوظائن في G-T12 وتنفيذ المنسق في B51-T11)", bool(ok))
+
+
 def main():
     print("== دفعة 51: اختبارات ما قبل الطيران — نواة تجارب التخفيفات ومسبار VRAM ==")
     for t in (t01_kernel_compiles_and_secret_free, t02_time_caps_strict,
@@ -361,7 +451,9 @@ def main():
               t05_driver_phase_separation, t06_coordinator_structure,
               t07_evidence_commit_sandbox, t08_workflow_structure,
               t09_prepare_adapter_input_script,
-              t10_gate_only_isolation_and_ordering):
+              t10_gate_only_isolation_and_ordering,
+              t11_coordinator_gate_collect_exclusive,
+              t12_workflow_guard_wiring_matches_coordinator):
         try:
             t()
         except Exception as e:

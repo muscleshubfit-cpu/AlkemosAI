@@ -20,6 +20,15 @@
 #     لا تجهيز محول ولا رفع داتاسيت ولا دفع نواة ولا أي استهلاك؛ وفي
 #     التشغيل الكامل نفس القراءة لكن فاشلة-مغلقة دون العتبة (إيصال + أحمر)
 #     قبل أي تجهيز — والمنسق يعيد التحقق قبل الدفع مباشرة (فشل مغلق مزدوج).
+#   - (دفعة 52 — جولة المراجعة الثانية — أمر المالك): اجتماع gate_only=true
+#     وcollect_only=true كان يجعل الوظيفتين تتخطيان بنيويًا (monitor ب
+#     !collect_only وcollect ب!gate_only) فينتهي التشغيل أخضر بلا فحص حصة
+#     أبدًا — الإصلاح: الرفض الصريح الفاشل-المغلق في حارس المدخلات
+#     (ملف b51-mitigation-probe التعريفي الجديد بقاعدة التقاطع) قبل أي
+#     تفاعل مع Kaggle (قبل تثبيت kaggle CLI نفسه): وظيفة monitor تعمل متى
+#     كان gate_only=true ولو مع collect_only=true ليصل الحارس إلى التركيبة
+#     فيحمرها برسالة صريحة — فلا يمكن أن ينتهي التشغيل دون فحص الحصة ولا
+#     برفض صريح. وكل تركيبة مدخلات لها مسار محدد وآمن (B51-T12).
 #   - بوابة الحصة الحية فاشلة-مغلقة قبل أي دفع (min-quota-hrs 2.5 = سقف جلسة
 #     التجربة 150د + هامش — التجربة محدودة فلا تحتاج ميزانية جولة 8.75):
 #     دون العتبة خروج أحمر بإيصال بلا دفع (لا استنزاف حصة بلا نتائج).
@@ -57,7 +66,13 @@ concurrency:
 
 jobs:
   monitor:
-    if: ${{ !inputs.collect_only }}
+    # (دفعة 52 — جولة المراجعة الثانية): الوظيفة تعمل في التشغيل الكامل
+    # ووضع فحص الحصة (gate_only) — ولو اجتمع gate_only وcollect_only تعمل
+    # حصرًا لتصل إلى حارس المدخلات الذي يرفض التركيبة رسالةً صريحة قبل
+    # تثبيت kaggle (فشل مغلق — لا يمكن أن ينتهي التشغيل دون فحص الحصة
+    # ولا برفض صريح). الجمع الصرف (collect_only وحده) يتخطى الدفع بنيويًا
+    # في وظيفة الجمع المستقلة.
+    if: ${{ !inputs.collect_only || inputs.gate_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -82,7 +97,7 @@ jobs:
           MAX_WAIT_MINUTES: ${{ inputs.max_wait_minutes }}
         run: |
           set -euo pipefail
-          python3 scripts/gha_input_guard.py --profile m3-canary
+          python3 scripts/gha_input_guard.py --profile b51-mitigation-probe
 
       - name: Install kaggle CLI
         run: |
@@ -194,10 +209,14 @@ jobs:
       - name: Validate run inputs (فشل مغلق — قبل أي جمع)
         env:
           COLLECT_ONLY: ${{ inputs.collect_only }}
+          GATE_ONLY: ${{ inputs.gate_only }}
           MAX_WAIT_MINUTES: ${{ inputs.max_wait_minutes }}
         run: |
           set -euo pipefail
-          python3 scripts/gha_input_guard.py --profile m3-canary
+          # (دفعة 52 — جولة المراجعة الثانية): الملف التعريفي الخاص بالسير
+          # بمدخلاته الثلاثة حرفيًا — كان يستعير m3-canary فكان GATE_ONLY يمر
+          # بلا تحقق أصلًا في هذه الوظيفة (لم يكن في env خطوتها أصلًا).
+          python3 scripts/gha_input_guard.py --profile b51-mitigation-probe
 
       - name: Install kaggle CLI
         run: |

@@ -113,8 +113,8 @@ VALIDATORS = {
     "bool": lambda v: validate_bool(v),
 }
 
-# ---------------- الملفات التعريفية للسير الثلاثة (مطابقة لمدخلات workflow_dispatch حرفيًا) ----------------
-# القاعدة: أي مدخل جديد في سير من الثلاثة يستوجب تحديث الملف التعريفي هنا —
+# ---------------- الملفات التعريفية للسير (مطابقة لمدخلات workflow_dispatch حرفيًا) ----------------
+# القاعدة: أي مدخل جديد في سير مسجل يستوجب تحديث الملف التعريفي هنا —
 # والاختبار الدائم test_gha_input_guard.py يفحص هذا التطابق آليًا (فشل مغلق عند أي انحراف).
 # المتغير الفارغ يُعامل بالقيمة المعلنة default (مطابقة سلوك defaults في workflow_dispatch) —
 # والمطلوب بلا افتراضي يرفض عند غيابه (لا نجاح بغياب دليل).
@@ -170,6 +170,28 @@ PROFILES = {
         "MAX_WAIT_MINUTES": {"kind": "int", "required": True, "default": "330", "min": 1, "max": 340},
         "MIN_QUOTA_HRS": {"kind": "int", "required": True, "default": "0", "min": 0, "max": 30},
     },
+    # (دفعة 52 — جولة المراجعة الثانية) سير b51-mitigation-probe: كان يستعير
+    # ملف m3-canary التعريفي (مدخلان) فكان GATE_ONLY يمر بلا تحقق أصلًا
+    # (مدخل منطقي حر خارج قوائم السماح — خطوة التحقق الثانية في وظيفة
+    # الجمع لم تكن تراه أصلًا). الآن ملف تعريفي خاص به بمدخلاته الثلاثة
+    # حرفيًا + قاعدة تقاطع ترفض اجتماع gate_only وcollect_only (أسفله).
+    "b51-mitigation-probe": {
+        "GATE_ONLY": {"kind": "bool", "required": True, "default": "false"},
+        "COLLECT_ONLY": {"kind": "bool", "required": True, "default": "false"},
+        "MAX_WAIT_MINUTES": {"kind": "int", "required": True, "default": "200", "min": 1, "max": 340},
+    },
+}
+
+# (دفعة 52 — جولة المراجعة الثانية) قواعد التقاطع بين المدخلات المنطقية:
+# اجتماع قيمتين «true» حرفيًا في تركيبة موقوفة يُرفض برسالة صريحة قبل أي
+# تفاعل مع Kaggle (خطوة التحقق تسبق تثبيت kaggle CLI في الوظيفتين) —
+# فشل مغلق: لا يكفي أن تكون كل قيمة صالحة وحدها ليعبر التركيب.
+PROFILE_EXCLUSIVES = {
+    # سير b51: وضع فحص الحصة (gate_only — قراءة-فقط ثم انتهاء ناجح) لا
+    # يجتمع مع وضع الجمع (collect_only — بلا قراءة حصة أصلًا بفصل دفعة 43).
+    # الاجتماع كان يجعل وظيفتي السير تتخطيان بنيويًا (monitor ب!collect_only
+    # وcollect ب!gate_only) فينتهي التشغيل أخضر بلا فحص حصة — علة هذه الجولة.
+    "b51-mitigation-probe": (("GATE_ONLY", "COLLECT_ONLY"),),
 }
 
 
@@ -177,9 +199,12 @@ def validate_profile(profile_name, env=None):
     """تحقق من كل متغيرات الملف التعريفي ضد قوائم السماح — يرجع قائمة أخطاء تفصيلية (فارغة = نجاح).
 
     env=None يعني بيئة العملية الحالية (وضع CLI) — وتمرير قاموس يستخدمه الاختبار الدائم
-    في وضع مكتبة (بلا آثار جانبية على بيئة العملية)."""
+    في وضع مكتبة (بلا آثار جانبية على بيئة العملية). تحقق القيم المنطقية حرفيًا
+    ('true'/'false' حصرًا) ثم قواعد التقاطع (PROFILE_EXCLUSIVES) على القيم
+    المحلولة بعد الافتراضات — فالتركيبة الموقوفة تُرفض صراحة لا صمتًا."""
     env = os.environ if env is None else env
     errors = []
+    resolved = {}
     for var, spec in PROFILES[profile_name].items():
         raw = env.get(var, "")
         if raw == "" or raw is None:
@@ -190,12 +215,21 @@ def validate_profile(profile_name, env=None):
                 continue
             else:
                 continue
+        resolved[var] = str(raw)
         if spec["kind"] == "int":
             ok, why = validate_int(raw, spec["min"], spec["max"])
         else:
             ok, why = VALIDATORS[spec["kind"]](raw)
         if not ok:
             errors.append(f"{var}={raw!r} {why}")
+    for group in PROFILE_EXCLUSIVES.get(profile_name, ()):
+        if all(resolved.get(v) == "true" for v in group):
+            errors.append(
+                "combination rejected: " + " + ".join(group) + " are mutually "
+                "exclusive (gate_only is read-quota-then-stop and collect_only "
+                "never reads quota by design) — choose exactly one mode; the run "
+                "fails closed here, before any Kaggle interaction (this guard step "
+                "precedes the kaggle CLI install)")
     return errors
 
 

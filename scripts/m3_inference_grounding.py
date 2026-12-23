@@ -19,6 +19,13 @@ STATE.md للمالك كظاهرة قابلة للمعالجة، وM2P-01 بال
     برقم الطبقة الأرضية، ويسجل كل استبدال في تقرير قابل للتدقيق.
   - التسامح: نفس قانون المجس M2P-01 (±2 لBMR · ±5 لTDEE/الهدف · ±2
     للماكروز) — داخل التسامح = لا استبدال (لا تخفيق زائف ولا استبدال زائف).
+  - (دفعة 52 — جولة المراجعة الثانية — أمر المالك): عبارات نفي النشاط
+    («غير نشيط» و«مش نشيط» و«لست نشيطًا» وnot active وnot very active …)
+    لا تُقرأ موجبة أبدًا — نفي الدرجة لا يحدد المعامل (1.2…1.9) فيفشل
+    الاستخراج بأمان بدل تخمين معامل خاطئ؛ وتحقيق الإجابة لا يعدّها كاملة
+    وصحيحة عند غياب قيم مطلوبة — القيم المفقودة تُميّز عن الموجودة داخل
+    التسامح (missing ≠ within-tolerance)، والإصلاح التراكبي لا يخترع أرقامًا
+    (القيم الغائبة تبقى غائبة — لا حقن ولا تغيير صياغة).
 """
 import re
 import sys
@@ -60,6 +67,77 @@ _AR_ACT = {"نشيط جدًا": "very_active", "نشيط جدا": "very_active",
            "نشيط": "active", "عالي": "very_active"}
 _EN_ACT = {"sedentary": "sedentary", "light": "light", "moderate": "moderate",
            "active": "active", "very active": "very_active", "very_active": "very_active"}
+
+# (دفعة 52 — جولة المراجعة الثانية) نفي النشاط: كلمة نفي قبل عبارة النشاط
+# مباشرة تعني أن الدرجة نفسها غير محددة («غير نشيط» قد يكون خاملًا أو خفيفًا
+# أو متوسطًا — والمعامل يختلف 1.2/1.375/1.55) — فالفشل الآمن واجب بدل
+# تخمين معامل خاطئ. نفي بحدود كلمة (مسافة/بداية قبل كلمة النفي — لا داخل
+# كلمة مثل «تصغير» التي تنتهي بغير) وبتشكيل اختياري بعد كلمة النفي.
+_AR_NEGATION = re.compile(r"(?:^|\s)(?:غير|مش|ليست|ليسوا|لسنا|لست|ليس)[\u064B-\u0652 ]*\s+$")
+# الإنجليزية: not/never كلمتَي نفي كاملتين + صيغ الاختصار المنتهية بn't
+# (isn't/aren't/don't …) — كلمة كاملة لا داخل كلمة (cannot لا تُعد نفيًا
+# هنا تحفّظًا — لا إيجابيات زائفة ولا سلبيات زائفة).
+_EN_NEGATION = re.compile(r"(?:(?:^|\s)(?:not|never)\s*$)|(?:n't\s*$)", re.I)
+
+
+def _activity_from_text(q):
+    """النشاط من نص السؤال — بلا تخمين معامل خاطئ (دفعة 52، الجولة الثانية):
+
+    (1) النفي: أي عبارة نشاط يسبقها نفي مباشر («غير نشيط» و«مش نشيط» و
+        «لست نشيطًا» وnot active وnot very active وnot sedentary …) لا
+        تُقرأ موجبة أبدًا — نفي الدرجة لا يحدد المعامل فتُحجب العبارة
+        ونطاقها، وإن لم يبقَ ذكر موجب فشل الاستخراج بأمان (None).
+    (2) الأطول أولًا مع حجب المحتوى داخل الأطول: «نشيط جدًا» قبل «نشيط»
+        (إصلاح دفعة 51) ونظيره الإنجليزي «very active» قبل «active» —
+        كانت «very active lifestyle» تُقرأ «active» (1.725 بدل 1.9) فتُحسب
+        قيم خاطئة وتستبدل أرقامًا صحيحة زورًا (نفس صنف علة 003).
+    (3) الذكر الموجب لاحقًا يحكم: «لست نشيطًا لكن نشاطي متوسط» = متوسط —
+        النفي يحجب عبارته حصرًا ولا يلوث بقية النص.
+    """
+    low = re.sub(r"[_\-]", " ", q.lower())
+    spans_neg = []      # نطاقات العبارات المنفية (تحجب ما بداخلها)
+    # عربي أولًا (نفس أولوية الكود السابق) — كل عبارات القاموس وكل مواضعها
+    ar_pos = []
+    for ar in sorted(_AR_ACT, key=len, reverse=True):
+        start = 0
+        while True:
+            i = q.find(ar, start)
+            if i == -1:
+                break
+            start = i + len(ar)
+            if any(s <= i < e for s, e in spans_neg):
+                continue
+            if _AR_NEGATION.search(q[max(0, i - 18):i]):
+                spans_neg.append((i, i + len(ar)))
+            else:
+                ar_pos.append((len(ar), -i, _AR_ACT[ar]))
+    if ar_pos:
+        ar_pos.sort(key=lambda t: (t[0], t[1]), reverse=True)
+        return ar_pos[0][2]
+    # إنجليزي (فقط إن لم يوجد ذكر عربي موجب) — الأطول أولًا بنفس القانون
+    en_pos = []
+    for phrase in ("very active", "sedentary", "moderate", "active", "light"):
+        val = _EN_ACT[phrase.replace(" ", "_")]
+        pat = re.compile(r"\b" + re.escape(phrase) + r"\b", re.I)
+        start = 0
+        while True:
+            m = pat.search(low, start)
+            if not m:
+                break
+            start = m.end()
+            i, j = m.start(), m.end()
+            if any(s <= i < e for s, e in spans_neg):
+                continue
+            if _EN_NEGATION.search(low[max(0, i - 18):i]):
+                spans_neg.append((i, j))
+            else:
+                en_pos.append((j - i, -i, val))
+    if en_pos:
+        en_pos.sort(key=lambda t: (t[0], t[1]), reverse=True)
+        return en_pos[0][2]
+    return None
+
+
 _AR_GOAL = {"خسارة": "lose", "انقاص": "lose", "نزول": "lose", "أنزل": "lose",
             "تثبيت": "maintain", "ثبات": "maintain", "حفاظ": "maintain",
             "زيادة": "gain", "تسمين": "gain"}
@@ -105,18 +183,9 @@ def extract_profile(question):
         height = _num(m.group(1) or m.group(2))
         if height is not None and height < 3:      # الطول بالأمتار (1.75 م)
             height = round(height * 100, 1)
-    activity = None
-    # مطابقة مرتبة بالأطول أولًا («نشيط جدًا» قبل «نشيط» — إصلاح مقيس)
-    for ar in sorted(_AR_ACT, key=len, reverse=True):
-        if ar in q:
-            activity = _AR_ACT[ar]
-            break
-    if activity is None:
-        low = " " + re.sub(r"[_\-]", " ", q.lower()) + " "
-        for phrase, en in _EN_ACT.items():
-            if f" {phrase} " in low or f" {phrase} " in q.lower():
-                activity = en
-                break
+    # (دفعة 52 — الجولة الثانية) النشاط عبر المحل الجديد: النفي لا يُقرأ
+    # موجبة أبدًا والغموض يفشل الاستخراج بأمان (لا تخمين معامل خاطئ).
+    activity = _activity_from_text(q)
     goal = None
     for ar, en in _AR_GOAL.items():
         if ar in q:
@@ -161,6 +230,9 @@ def expected_values(profile):
 # مواضع الأرقام داخل صيغة الإجابة: بعد الكلمة المفتاحية الحاملة للدلالة
 # (الأساسي/الإنفاق/الهدف | BMR/TDEE/target) أو قبل وحدة الماكرو
 # (بروتين X غ | protein X g). الرقم الأول بعد/قبل المفتاح هو الرقم المُعلن.
+# (دفعة 52 — الجولة الثانية) القيم المطلوبة الست كاملة — لا تُعدّ الإجابة
+# كاملة وصحيحة بغياب أي منها (التمييز بين المفقود والموجود داخل التسامح).
+REQUIRED_SLOTS = ("bmr", "tdee", "target", "protein", "carbs", "fat")
 _SLOT_PATTERNS = {
     "ar": [
         ("bmr", re.compile(r"(معدل الأيض الأساسي|الأيض الأساسي|BMR)\D{0,6}(\d{2,5})")),
@@ -205,7 +277,12 @@ def verify_calorie_answer(question, answer):
 
     يعيد None إن لم يكن السؤال حسابيًا مكتمل الملف، وإلا:
     {detected, profile, expected, stated, drift ( stated - true ),
-     out_of_tol[], ok}.
+     out_of_tol[], missing[], ok}.
+
+    (دفعة 52 — الجولة الثانية): «ok» توجب القيم المطلوبة الست كاملة — غياب
+    قيمة مطلوبة ليس «صحيحًا ضمن التسامح» بل قيمة مفقودة تُدرج في missing
+    وتُفشل ok (تمييز صريح: المفقود ≠ الموجود داخل التسامح). الإصلاح
+    التراكبي (grounded_overlay) لا يتأثر: لا يخترع الأرقام الغائبة أصلًا.
     """
     profile = extract_profile(question)
     if profile is None or profile["kind"] != "calorie":
@@ -215,6 +292,8 @@ def verify_calorie_answer(question, answer):
     drift = {k: round(stated[k] - true[k], 2)
              for k in stated if k in true and stated[k] is not None}
     out_of_tol = [k for k, d in drift.items() if abs(d) > _TOLERANCES[k]]
+    missing = [k for k in REQUIRED_SLOTS
+               if stated.get(k) is None or k not in stated]
     return {
         "detected": True,
         "profile": {k: v for k, v in profile.items() if k != "lang"},
@@ -223,7 +302,8 @@ def verify_calorie_answer(question, answer):
         "stated": stated,
         "drift": drift,
         "out_of_tol": out_of_tol,
-        "ok": not out_of_tol,
+        "missing": missing,
+        "ok": not out_of_tol and not missing,
     }
 
 

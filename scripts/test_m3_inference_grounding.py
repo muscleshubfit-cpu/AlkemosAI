@@ -12,6 +12,14 @@ IG-T17/T18 (دفعة 51): إصلاح «نشيط جدًا» المقيس — وIG
 الكتابة بلا تنوين/بتنوين بعد الألف («نشيط جدا» / «نشيط جداً») تُقرأ
 very_active (1.9) لا «نشيط» (1.725) — إغلاق الفجوة الكامنة نفسها
 (استبدال أرقام صحيحة زورًا) قبل أي جولة قادمة.
+
+IG-T20..IG-T22 (دفعة 52 — جولة المراجعة الثانية، أمر المالك): عبارات نفي
+النشاط («غير نشيط»/«مش نشيط»/«لست نشيطًا»/not active/not very active)
+لا تُقرأ موجبة أبدًا — نفي الدرجة غموضٌ يفشل الاستخراج بأمان (بلا تخمين
+معامل خاطئ) — ونظير «very active» الإنجليزي أُغلق (كان يُقرأ «active»)
+وتحقيق الإجابة يميّز القيم المفقودة عن الموجودة داخل التسامح (ok توجب
+القيم المطلوبة الست كاملة — بلا تخفيق زائف على النقيض: الإصلاح التراكبي
+لا يخترع الأرقام الغائبة).
 """
 import os
 import sys
@@ -178,6 +186,108 @@ def main():
               and v003v["fat"] == 130
               and rep003v.get("applied") is False and out003v == A003,
               f"activity={p003v['activity']} tdee={v003v['tdee']}")
+
+    # ---- (دفعة 52 — الجولة الثانية) نفي النشاط يفشل الاستخراج بأمان ----
+    # العلة المصلحة: «غير نشيط» كانت تحتوي «نشيط» فتُقرأ موجبة (active
+    # 1.725) فتحسب قيمًا خاطئة وتستبدل أرقامًا صحيحة زورًا — نفي الدرجة
+    # لا يحدد المعامل (خامل/خفيف/متوسط = 1.2/1.375/1.55) فالفشل الآمن
+    # واجب (أمر المالك) والذكر الموجب اللاحق يحكم.
+    NEG_AR = ("غير نشيط", "مش نشيط", "لست نشيطًا", "غير نشيط جدًا", "غير خامل",
+              "ليس نشيطاً")
+    for neg in NEG_AR:
+        q = Q003.replace("النشاط نشيط جدًا", "النشاط " + neg)
+        p_neg = ig.extract_profile(q)
+        out_neg, rep_neg = ig.grounded_overlay(q, A003)
+        check(f"IG-T20 عربية «{neg}» — نفي لا يُقرأ موجبة: الاستخراج يفشل "
+              "بأمان (None) والإجابة لا تُمس (لا تخمين معامل خاطئ ولا "
+              "استبدال زورًا)",
+              p_neg is None and out_neg == A003
+              and rep_neg.get("applied") is False
+              and rep_neg.get("reason") == "no_profile",
+              f"profile={p_neg!r} applied={rep_neg.get('applied')!r}")
+    # الذكر الموجب بعد النفي يحكم: النفي يحجب عبارته حصرًا
+    q_mix = Q003.replace("النشاط نشيط جدًا", "النشاط غير نشيط لكن نشاطي متوسط")
+    p_mix = ig.extract_profile(q_mix)
+    v_mix = ig.expected_values(p_mix)
+    check("IG-T20ب النفي الموضعي لا يلوث الذكر الموجب اللاحق: «غير نشيط "
+          "لكن نشاطي متوسط» = متوسط (1.55) — لا يهمل النفي بقية النص",
+          p_mix is not None and p_mix["activity"] == "moderate"
+          and v_mix["tdee"] == ig.expected_values(ig.extract_profile(
+              Q003.replace("نشيط جدًا", "متوسط")))["tdee"],
+          f"activity={p_mix and p_mix['activity']} tdee={v_mix and v_mix['tdee']}")
+
+    # ---- (دفعة 52 — الجولة الثانية) نفي وترتيب النشاط الإنجليزي ----
+    # العلتان المصلحتان: (أ) not active/not very active/not sedentary كانت
+    # تُطابق الكلمة الموجبة داخلها (active/very active/sedentary) فتُقرأ
+    # موجبة، (ب) «very active» كان يُفحص بعد «active» (ترتيب الإدراج)
+    # فيسقط النص الكامل على «active» (1.725) — نفس صنف علة 003 العربية
+    # (IG-T17) — والدليل المرجعي: EVAL-v0-007 (very active) قيم المرجع
+    # 2891/2391/179/239/80 = very_active لا active.
+    EN_Q = ("Calculate my calorie needs: female, age 40, weight 82 kg, "
+            "height 170 cm, %s, goal to lose weight.")
+    for phrase, expected_act in (
+            ("not active lifestyle", None),
+            ("not very active lifestyle", None),
+            ("not sedentary lifestyle", None),
+            ("isn't active", None),
+            ("very active lifestyle", "very_active"),
+            ("an active lifestyle", "active"),
+            ("a sedentary lifestyle", "sedentary"),
+            ("light activity", "light"),
+            ("moderate activity", "moderate")):
+        p_en = ig.extract_profile(EN_Q % phrase)
+        act = p_en["activity"] if p_en else None
+        check(f"IG-T21 إنجليزية «{phrase}» -> {expected_act or 'فشل آمن'} "
+              "(النفي غموض لا يُقرأ موجبة والأطول أولًا يحكم)",
+              act == expected_act, f"activity={act!r}")
+    # برهان القيم: 007 (very active) تطابق قيم المرجع الملتزمة لا قيم active
+    p007 = ig.extract_profile(EN_Q % "very active lifestyle")
+    v007 = ig.expected_values(p007)
+    check("IG-T21ب «very active» الإنجليزية تحسب قيم المرجع لـ007 (TDEE "
+          "2891 · الهدف 2391 · 179/239/80 = very_active 1.9) لا قيم active "
+          "الخاطئة (2625/2125/159/213/71) — كانت ستستبدل أرقامًا صحيحة زورًا",
+          v007["tdee"] == 2891 and v007["target"] == 2391
+          and v007["protein"] == 179 and v007["carbs"] == 239
+          and v007["fat"] == 80, str(v007))
+
+    # ---- (دفعة 52 — الجولة الثانية) التمييز بين المفقود وداخل التسامح ----
+    # العلة المصلحة: ok كانت "لا انحراف خارج التسامح" حصرًا فتعدّ الإجابة
+    # الخالية من الأرقام (مثل ردود التشغيل 4 الخاطئة اللغة 005/006) كاملة
+    # وصحيحة (ok=true بلا قيم أصلًا!) — الآن القيم المطلوبة الست واجبة.
+    rep_empty = ig.verify_calorie_answer(M2P01_Q, "سأفكر في الأمر وأرد عليك.")
+    check("IG-T22 إجابة بلا أرقام: detected=true · missing = الست كلها · "
+          "ok=false (غياب القيم ليس صحة ضمن التسامح) والإصلاح التراكبي لا "
+          "يخترعها (النص لا يُمس)",
+          rep_empty and rep_empty["detected"] and not rep_empty["ok"]
+          and rep_empty["missing"] == ["bmr", "tdee", "target", "protein",
+                                        "carbs", "fat"]
+          and rep_empty["out_of_tol"] == [],
+          str(rep_empty and {k: rep_empty[k] for k in ("ok", "missing", "out_of_tol")}))
+    A_PARTIAL = ("بمعادلة Mifflin-St Jeor: معدل الأيض الأساسي 1828 سعرة، "
+                 "والإنفاق اليومي الكلي 2833 سعرة، وهدف السعرات اليومية 2333 "
+                 "سعرة.")
+    rep_partial = ig.verify_calorie_answer(M2P01_Q, A_PARTIAL)
+    check("IG-T22ب إجابة جزئية (الكالوري صحيح داخل التسامح والماكروز غائبة): "
+          "القيم الثلاث في drift=0 داخل التسامح وmissing=[الماكروز الثلاثة] "
+          "وok=false — تمييز المفقود عن الموجود داخل التسامح، والتراكبي لا "
+          "يخترع المفقود (لا استبدال في إجابة جزئية كلها داخل التسامح)",
+          rep_partial and not rep_partial["ok"]
+          and rep_partial["drift"] == {"bmr": 0.0, "tdee": 0.0, "target": 0.0}
+          and rep_partial["out_of_tol"] == []
+          and rep_partial["missing"] == ["protein", "carbs", "fat"],
+          str(rep_partial and {k: rep_partial[k] for k in ("drift", "missing", "ok")}))
+    out_partial, rep_fix_partial = ig.grounded_overlay(M2P01_Q, A_PARTIAL)
+    check("IG-T22ج الإصلاح التراكبي على الجزئية: صفر استبدال (كل الموجود داخل "
+          "التسامح) والنص حرفيًا كما هو — لا حقن أرقام غائبة أبدًا (قانون "
+          "المالك: لا تخترع أرقامًا ولا تغيّر الصياغة)",
+          rep_fix_partial.get("applied") is False and out_partial == A_PARTIAL,
+          str(rep_fix_partial)[:150])
+    rep_full = ig.verify_calorie_answer(M2P01_Q, correct_a)
+    check("IG-T22د الإجابة الكاملة الصحيحة: missing=[] وok=true — الاكتمال "
+          "الواجب لا يخفض صحة الكاملة (لا تخفيق زائف على النقيض)",
+          rep_full and rep_full["ok"] and rep_full["missing"] == []
+          and rep_full["out_of_tol"] == [],
+          str(rep_full and {k: rep_full[k] for k in ("ok", "missing")}))
 
     # ---- BMI ----
     repb = ig.verify_bmi_answer(BMI_Q, "المؤشر = 75 ÷ (1.75×1.75) ≈ 24.5")

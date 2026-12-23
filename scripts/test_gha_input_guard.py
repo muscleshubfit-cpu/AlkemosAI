@@ -22,10 +22,19 @@ G-T06 محاكاة فعلية للحقن (النمط القديم مقابل ا�
        والحارس يرفضها أصلًا قبل التنزيل — برهان ثلاثي الأطوار.
 G-T07 الفحص البنيوي الحاسم: صفر تعبيرات قالبية `${{ }}` من أي سياق داخل نصوص
        run: في كل سير المستودع (الستة) — القيم تصل الشل حصرًا عبر env.
-G-T08 خطوة «Validate run inputs» تسبق أي تنزيل أو تشغيل في السير الثلاثة.
+G-T08 خطوة «Validate run inputs» تسبق أي تنزيل أو تشغيل في السير المسجلة.
 G-T09 اكتمال الملفات التعريفية: كل مدخل workflow_dispatch في كل سير مغطى بمتغير
        بيئة في الملف التعريفي (وبالعكس) + خطوة التحقق تحمل env لكل مدخل.
 G-T10 لا أسرار في الحارس ولا الاختبار (R-35) — نفس نمط R1-T13.
+G-T11 (دفعة 52 — الجولة الثانية) ملف b51 التعريفي: GATE_ONLY منطقية حرفية
+       (true/false حصرًا — لا True/yes/1/حقن) + قاعدة التقاطع ترفض اجتماع
+       GATE_ONLY=true وCOLLECT_ONLY=true رسالةً صريحة فاشلة-مغلقة، وكل
+       تركيبة أخرى (أربعة أزواج منطقية) تعبر أو تُرفض بمسار محدد.
+G-T12 (دفعة 52 — الجولة الثانية) مصفوفة مسارات سير b51 من الملف نفسه: تقييم
+       شروط الوظيفتين لكل تركيبة مدخلات (أربع) — الاجتماع المحرم يجعل وظيفة
+       monitor تعمل ليصل الحارس فيرفضه أحمر قبل تثبيت kaggle (خطوة التحقق
+       تسبق Install kaggle CLI في الوظيفتين) — فلا تشغيل ينتهي بلا فحص حصة
+       ولا برفض صريح، والوضعان الصرفان والكامل كلها مسارات معرفة آمنة.
 
 قراءة-فقط — بلا شبكة · بلا أسرار · بلا نموذج.
 """
@@ -51,6 +60,9 @@ WORKFLOWS = {
     "m3-canary": os.path.join(WF_DIR, "m3-canary-jais32b.yml"),
     # (دفعة 40) سير T3 — التقييم الكامل قبل/بعد — بنفس القاعدة (G-T09)
     "t3-full-eval": os.path.join(WF_DIR, "t3-full-eval-jais32b.yml"),
+    # (دفعة 52 — الجولة الثانية) سير b51 كان يستعير ملف m3-canary التعريفي
+    # فلم يكن GATE_ONLY مغطى أصلًا — الآن ملفه الخاص + قاعدة التقاطع (G-T11)
+    "b51-mitigation-probe": os.path.join(WF_DIR, "b51-mitigation-probe.yml"),
 }
 ALL_WF_FILES = sorted(
     os.path.join(WF_DIR, f) for f in os.listdir(WF_DIR) if f.endswith((".yml", ".yaml"))
@@ -209,6 +221,8 @@ def t05_cli_fail_closed():
                                "N_CTX": "4096", "MAX_WAIT_MINUTES": "300"},
         "t3-full-eval": {"ARM": "base", "COLLECT_ONLY": "false", "MAX_WAIT_MINUTES": "330",
                           "MIN_QUOTA_HRS": "0"},
+        "b51-mitigation-probe": {"GATE_ONLY": "false", "COLLECT_ONLY": "false",
+                                  "MAX_WAIT_MINUTES": "200"},
     }
     all_ok = True
     for profile, env in envs.items():
@@ -352,14 +366,138 @@ def t10_no_secrets():
                      r"sk-[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,}|KAGGLE_KEY\s*=\s*[^\s{$]{8,})")
     files = [GUARD, TEST] + [WORKFLOWS[p] for p in WORKFLOWS]
     ok = all(not pat.search(read(f)) for f in files if os.path.exists(f))
-    check("G-T10 لا أسرار في الحارس ولا الاختبار ولا السير الثلاثة (R-35)", ok)
+    check("G-T10 لا أسرار في الحارس ولا الاختبار ولا السير المسجلة (R-35)", ok)
+
+
+def t11_b51_profile_gate_collect_combo():
+    """(دفعة 52 — الجولة الثانية) ملف b51 التعريفي وقاعدة التقاطع:
+    كل تركيبة منطقية تؤدي إلى مسار محدد (تعبر أو تُرفض رسالةً صريحة) —
+    والاجتماع المحرم (GATE_ONLY=true + COLLECT_ONLY=true) يُرفض فاشلًا-مغلقًا
+    قبل أي تفاعل مع Kaggle (وضع مكتبة بلا آثار جانبية على بيئة العملية)."""
+    prof = "b51-mitigation-probe"
+    combos = {
+        ("false", "false"): True,     # تشغيل كامل — يعبر
+        ("true", "false"): True,      # فحص الحصة حصرًا — يعبر
+        ("false", "true"): True,      # جمع حصرًا — يعبر (بلا قراءة حصة بالتصميم)
+        ("true", "true"): False,     # الاجتماع المحرم — يُرفض رسالةً صريحة
+    }
+    all_ok = True
+    for (gate, collect), expect_pass in combos.items():
+        env = {"GATE_ONLY": gate, "COLLECT_ONLY": collect, "MAX_WAIT_MINUTES": "200"}
+        errors = guard.validate_profile(prof, env)
+        passed = not errors
+        if passed != expect_pass:
+            all_ok = False
+            print(f"  combo gate={gate} collect={collect}: errors={errors}")
+        if not expect_pass:
+            # الرفض صريح بالرسالة نفسها (قاعدة التقاطع لا خطأ آخر)
+            if not any("combination rejected" in e and "GATE_ONLY + COLLECT_ONLY" in e
+                       for e in errors):
+                all_ok = False
+                print(f"  combo rejection message missing: {errors}")
+    # القيم المنطقية حرفيًا: كل ما ليس true/false حرفيًا يُرفض (حقن/True/yes/1)
+    # (الغياب والسلسلة الفارغة ليسا قيمة — يُطبق عليهما الافتراضي المعلن false
+    # مطابقة لسلوك defaults في workflow_dispatch — يُفحص أسفله منفصلًا)
+    bad_vals = ["True", "TRUE", "False", "yes", "no", "1", "0",
+                "true; touch /tmp/never", "true\nfalse", "$(true)", "true || false",
+                'true"; touch /tmp/never; "']
+    for v in bad_vals:
+        errors = guard.validate_profile(prof, {"GATE_ONLY": v, "COLLECT_ONLY": "false",
+                                               "MAX_WAIT_MINUTES": "200"})
+        if not any(e.startswith("GATE_ONLY=") for e in errors):
+            all_ok = False
+            print(f"  GATE_ONLY={v!r} was not rejected as invalid bool")
+    # الغياب = الافتراضي المعلن (false) — مثل سلوك defaults في workflow_dispatch
+    errors = guard.validate_profile(prof, {"COLLECT_ONLY": "false",
+                                           "MAX_WAIT_MINUTES": "200"})
+    if errors:
+        all_ok = False
+        print(f"  missing GATE_ONLY should default false: {errors}")
+    # المدخلات الثلاثة حرفيًا في الملف التعريفي (لا أكثر ولا أقل)
+    if set(guard.PROFILES[prof].keys()) != {"GATE_ONLY", "COLLECT_ONLY", "MAX_WAIT_MINUTES"}:
+        all_ok = False
+        print(f"  profile vars mismatch: {sorted(guard.PROFILES[prof])}")
+    if guard.PROFILE_EXCLUSIVES.get(prof) != (("GATE_ONLY", "COLLECT_ONLY"),):
+        all_ok = False
+        print(f"  exclusives missing for {prof}")
+    check("G-T11 ملف b51 التعريفي: GATE_ONLY منطقية حرفية + قاعدة التقاطع ترفض "
+          "اجتماع gate_only وcollect_only رسالةً صريحة فاشلة-مغلقة + كل تركيبة "
+          "منطقية (أربع) بمسار محدد (تعبر أو تُرفض) + الغياب يؤول للافتراضي المعلن",
+          all_ok)
+
+
+def _eval_gh_if(expr, inputs):
+    """تقييم تعبير GitHub Actions من الشكل المدعوم هنا (!، &&، ||، always()،
+    !cancelled()، inputs.x) بقيم منطقية — بقياس دقيق على قيم العتبة لا تمثيلًا"""
+    py = expr.replace("${{", "").replace("}}", "").strip()
+    py = re.sub(r"always\(\)\s*&&\s*", "", py)
+    py = re.sub(r"!cancelled\(\)\s*&&\s*", "", py)
+    py = re.sub(r"inputs\.([a-z_0-9]+)", lambda m: repr(bool(inputs[m.group(1)])), py)
+    py = py.replace("!", " not ")
+    py = py.replace("&&", " and ").replace("||", " or ")
+    return bool(eval(py, {"__builtins__": {}}, {}))  # noqa: S307 — تعبير مُلغّم من الملف نفسه
+
+
+def t12_b51_workflow_mode_matrix():
+    """(دفعة 52 — الجولة الثانية) مصفوفة أوضاع سير b51 من الملف نفسه:
+    كل تركيبة مدخلات (gate_only × collect_only) تؤدي إلى مسار واضح وآمن —
+    والاجتماع المحرم لا يمكن أن ينتهي التشغيل بلا فحص حصة (الرفع الصريح
+    في الحارس قبل تثبيت kaggle — لا مسار أخضر صامت كما كان)."""
+    wf = read(WORKFLOWS["b51-mitigation-probe"])
+    m_mon = re.search(r"\n  monitor:\n(?:.*\n)*?    if: (\$\{\{.*\}\})", wf)
+    m_col = re.search(r"\n  collect:\n(?:.*\n)*?    if: (\$\{\{.*\}\})", wf)
+    ok = bool(m_mon and m_col)
+    if ok:
+        mon_expr, col_expr = m_mon.group(1), m_col.group(1)
+        for gate, collect, mon_run, col_run, note in (
+                (False, False, True, True, "full"),
+                (False, True, False, True, "collect-only"),
+                (True, False, True, False, "gate-only"),
+                (True, True, True, False, "COMBO — monitor يفتح الحارس الذي يرفض")):
+            inputs = {"gate_only": gate, "collect_only": collect}
+            got_mon = _eval_gh_if(mon_expr, inputs)
+            got_col = _eval_gh_if(col_expr, inputs)
+            if (got_mon, got_col) != (mon_run, col_run):
+                ok = False
+                print(f"  combo gate={gate} collect={collect}: monitor={got_mon} "
+                      f"collect={got_col} expected=({mon_run}, {col_run}) — {note}")
+        # الحارس يعمل قبل أي تفاعل مع Kaggle في الوظيفتين (قبل Install kaggle CLI)
+        # والملف التعريفي هو b51-mitigation-probe بمدخلاته الثلاثة في الخطوتين
+        for job_start in (wf.find("jobs:"), wf.find("  collect:")):
+            seg = wf[job_start:job_start + 6500] if job_start != -1 else ""
+            guard_pos = seg.find("Validate run inputs")
+            kaggle_pos = seg.find("Install kaggle CLI")
+            if not (0 <= guard_pos < kaggle_pos):
+                ok = False
+                print(f"  guard-before-kaggle-install violated near offset {job_start}")
+        if wf.count("gha_input_guard.py --profile b51-mitigation-probe") != 2:
+            ok = False
+            print("  guard profile invocations != 2")
+        # خطوتا التحقق تحملان مدخلات السير الثلاثة عبر env (GATE_ONLY ضمنها)
+        # — ثلاث مواضع إجمالًا: خطتا التحقق في الوظيفتين + خطوة بوابة الحصة
+        # القرائية (تستخدم GATE_ONLY لإنهاء وضع الفحص ناجحًا بعد الإيصال)
+        if wf.count("GATE_ONLY: ${{ inputs.gate_only }}") != 3:
+            ok = False
+            print("  GATE_ONLY env mapping count != 3")
+        # لا كتابة على Kaggle قبل بوابة الحصة (قانون دفعة 52 الأول باقٍ)
+        i_gate = wf.find("Live quota gate (قراءة-فقط — قبل أي كتابة على Kaggle)")
+        i_prep = wf.find("Prepare round-5 adapter as private dataset input")
+        ok = ok and -1 < i_gate < i_prep
+    check("G-T12 مصفوفة أوضاع سير b51 من الملف نفسه: (false,false) تشغيل كامل "
+          "(monitor+collect) · (false,true) جمع صرف (collect وحدها) · "
+          "(true,false) فحص حصة صرف (monitor وحدها تنتهي ناجحة عند البوابة "
+          "القرائية) · (true,true) monitor تعمل حصرًا ليصل الحارس فيرفض التركيبة "
+          "أحمر رسالةً صريحة قبل تثبيت kaggle (خطوة التحقق تسبقه في الوظيفتين) "
+          "— لا تشغيل ينتهي بلا فحص حصة ولا برفض صريح، ولا كتابة Kaggle قبل البوابة",
+          bool(ok))
 
 
 def main():
     for t in (t01_valid_inputs_accepted, t02_alias_injection_rejected, t03_url_injection_rejected,
               t04_int_bool_rejections, t05_cli_fail_closed, t06_end_to_end_injection_simulation,
               t07_no_template_expressions_in_run_blocks, t08_guard_before_download_and_run,
-              t09_profiles_cover_all_workflow_inputs, t10_no_secrets):
+              t09_profiles_cover_all_workflow_inputs, t10_no_secrets,
+              t11_b51_profile_gate_collect_combo, t12_b51_workflow_mode_matrix):
         try:
             t()
         except Exception as e:  # فشل الاستثناء = فشل الفحص (لا نجاح بغياب دليل)
