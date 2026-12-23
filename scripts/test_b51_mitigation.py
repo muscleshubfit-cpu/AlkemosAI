@@ -75,6 +75,8 @@ def t02_time_caps_strict():
     ok = ok and total + 15 <= 140
     # خطوات المسبار محدودة (لا تدريب كامل: 8 ≪ 250 خطوة الجولة)
     ok = ok and caps["VRAM_OPT_STEPS = 8"] < 250
+    # (تشغيل 3) المسبار موثق مكتمل فلا يعاد استهلاك الحصة عليه
+    ok = ok and "RUN_VRAM_PROBE = False" in k
     check(f"B51-T02 سقوف زمنية صارمة محكومة (تشغيل 2): طور الاستدلال 75د · "
           f"مسبار أسوأ الحالة 35د · المجموع {total}د + المقدمات ≤ سقف الجلسة "
           "140د (= 2.33 GPU-س أقصى مع هامش عن المتبقي 2.5) · 8 خطوات محسّن "
@@ -167,8 +169,10 @@ def t05_driver_phase_separation():
 def t06_coordinator_structure():
     p = read(PUSH)
     ok = 'KERNEL_SLUG = "b51-mitigation-probe"' in p
-    ok = 'ap.add_argument("--min-quota-hrs", type=float, default=2.45' in p
+    ok = 'ap.add_argument("--min-quota-hrs", type=float, default=1.6' in p
     ok = ok and "SESSION_CAP_MIN = 140" in p
+    ok = ok and 'ap.add_argument("--adapter-dataset"' in p
+    ok = ok and '"dataset_sources": [args.adapter_dataset]' in p
     ok = ok and '"kernel_sources": [args.adapter_kernel]' in p
     ok = ok and '"machine_shape": "NvidiaTeslaT4"' in p
     ok = ok and '"is_private": True' in p
@@ -176,10 +180,11 @@ def t06_coordinator_structure():
     ok = ok and "--gate-only" in p and "--collect-only" in p and "--monitor-only" in p
     # بواية الحصة مكتوبة كإيصال قبل أي دفع
     ok = ok and "b51-quota-gate.json" in p
-    check("B51-T06 منسق التجارب: بوابة حصة حية فاشلة-مغلقة بعتبة 2.45 GPU-س "
-          "(تشغيل 2: سقف جلسة مشدود 140د + هامش الحصة المتبقية) بإيصال مكتوب + "
-          "ربط محول الجولة 5 من مخرجات canary كمصدر إدخال (بلا أسرار) + أوضاع "
-          "الفحص/الجمع/المراقبة", bool(ok))
+    check("B51-T06 منسق التجارب: بوابة حصة حية فاشلة-مغلقة بعتبة 1.6 GPU-س "
+          "(تشغيل 3: الاستدلال حصرًا — المسبار موثق — ~92د أقصى + هامش عن "
+          "المتبقي 2.0) بإيصال مكتوب + قناتا المحول (kernel_sources + "
+          "dataset_sources للداتاسيت الخاص الحتمي) + أوضاع الفحص/الجمع/المراقبة",
+          bool(ok))
 
 
 def t07_evidence_commit_sandbox():
@@ -259,6 +264,7 @@ def t08_workflow_structure():
     ok = ok and "scripts/test_b51_mitigation.py" in wf
     ok = ok and "b51_evidence_commit.py" in wf
     ok = ok and "b51_push_run.py" in wf
+    ok = ok and "b51_prepare_adapter_input.py" in wf
     ok = ok and "gha_input_guard.py --profile m3-canary" in wf
     ok = ok and "KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_KEY }}" in wf
     ok = ok and "add-mask" in wf
@@ -270,12 +276,34 @@ def t08_workflow_structure():
           bool(ok))
 
 
+def t09_prepare_adapter_input_script():
+    prep = os.path.join(KAGGLE, "b51_prepare_adapter_input.py")
+    ok = os.path.isfile(prep)
+    try:
+        py_compile.compile(prep, doraise=True)
+    except py_compile.PyCompileError:
+        ok = False
+    s = read(prep)
+    # داتاسيت خاص حصرًا: لا رفع علني أبدًا
+    ok = ok and "public=False" in s and "public=False" in s
+    ok = ok and "dataset_create_new(folder=ds_dir, public=False" in s
+    ok = ok and "adapter-r8-v5" in s
+    ok = ok and "kernels_output" in s
+    if re.search(r"ghp_[A-Za-z0-9]{20,}|HF_TOKEN", s):
+        ok = False
+    check("B51-T09 سكربت قناة المحول: ينزّل مخرجات canary الأحدث (kernels_output "
+          "مع أي حالة) ويرفع مجلد adapter-r8-v5 كداتاسيت **خاص** "
+          "(public=False حرفيًا) وينتظر جاهزية معالجته — بلا أسرار "
+          "(KAGGLE_API_TOKEN حصرًا عبر البيئة)", bool(ok))
+
+
 def main():
     print("== دفعة 51: اختبارات ما قبل الطيران — نواة تجارب التخفيفات ومسبار VRAM ==")
     for t in (t01_kernel_compiles_and_secret_free, t02_time_caps_strict,
               t03_loop_detector_on_real_evidence, t04_case_set_valid,
               t05_driver_phase_separation, t06_coordinator_structure,
-              t07_evidence_commit_sandbox, t08_workflow_structure):
+              t07_evidence_commit_sandbox, t08_workflow_structure,
+              t09_prepare_adapter_input_script):
         try:
             t()
         except Exception as e:

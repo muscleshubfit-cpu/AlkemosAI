@@ -72,6 +72,11 @@ LICENSE_ALLOWED = ("apache-2.0",)
 PHASE_A_CAP_MIN = 75            # طور الاستدلال كله (تشغيل 2: مشدود — هامش الحصة)
 CASE_TIME_CAP_S = 480           # كل حالة/ذراع (دقائق كافية لأطوال 2048)
 VRAM_ARM_CAP_MIN = 35           # كل ذراع مسبار VRAM (تشغيل 2: مشدود — هامش الحصة)
+# (تشغيل 3 — الاستدلال حصرًا): قياس المسبار اكتمل وموثق (تشغيل 1 عشوائي
+# 11.07/13.19GB · تشغيل 2 أسوأ حالة 10.97/13.21GB — كلاهما تحت السقف 14.0
+# بهامش ≥0.79) فلا يعاد استهلاك حصة عليه — الحصة الآن 2.0 والاستدلال
+# وحده (~92د أقصى) يترك هامشًا.
+RUN_VRAM_PROBE = False
 VRAM_OPT_STEPS = 8              # خطوات محسّن لكل ذراع (محدودة بلا تدريب كامل)
 MICRO_BS, GRAD_ACCUM = 1, 8     # نفس إعدادات النواة (قياس شروط حقيقية)
 LR = 1e-4
@@ -306,8 +311,12 @@ def find_round5_adapter():
         if "adapter_model.safetensors" in filenames:
             hits.append(dirpath)
         # انزل فقط في مجلدات النواة (تجنب المرور في ملفات ضخمة)
+    # تفضيل متدرج حتمي: دليل باسم الجولة 5 ← مسار يحمل اسمها ← الأول ترتيبًا
     for cand in sorted(hits):
         if os.path.basename(cand) == ADAPTER_DIR_INPUT:
+            return cand, os.path.dirname(cand)
+    for cand in sorted(hits):
+        if ADAPTER_DIR_INPUT in cand:
             return cand, os.path.dirname(cand)
     if hits:
         return sorted(hits)[0], os.path.dirname(sorted(hits)[0])
@@ -383,7 +392,8 @@ def _generate_chat(tok, model, messages, mitigated=False, case_cap_s=CASE_TIME_C
                     return True
                 return False
 
-        gen_kw["stopping_criteria"] = _Guard()
+        from transformers import StoppingCriteriaList
+        gen_kw["stopping_criteria"] = StoppingCriteriaList([_Guard()])
         with torch.no_grad():
             out = model.generate(input_ids=ids, **gen_kw)
         if state["triggered"]:
@@ -859,8 +869,15 @@ def driver(deadline):
     else:
         save_evidence("inference_process", {"exit_code": 0})
     # (ب) مسبار VRAM أسوأ الحالة للإصلاح المقيس (auto + expandable_segments)
+    # (تشغيل 3): قياسه موثق مكتمل (تشغيلان) فلا يعاد استهلاك الحصة عليه.
+    if not RUN_VRAM_PROBE:
+        save_evidence("vram_probe_disabled", {
+            "reason": "قياس المسبار اكتمل وموثق (تشغيل 1: عشوائي 11.07/13.19GB "
+                      "· تشغيل 2: أسوأ حالة 10.97/13.21GB — تحت السقف بهامش "
+                      "≥0.79) — التشغيل 3 للاستدلال حصرًا (أمر المالك: هامش الحصة)",
+        })
     step("4) مسبار VRAM — أسوأ الحالة (أطول السجلات أولًا) للإصلاح المقيس")
-    for arm in ("auto-longmax",):
+    for arm in () if not RUN_VRAM_PROBE else ("auto-longmax",):
         remaining = (deadline - time.time()) / 60
         if remaining < VRAM_ARM_CAP_MIN * 0.5:
             save_evidence(f"vram_{arm}_skipped", {

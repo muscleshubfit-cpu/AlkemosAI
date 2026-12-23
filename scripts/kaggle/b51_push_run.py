@@ -103,8 +103,14 @@ def main():
                     help="راقب حتى الحالة النهائية/السقف بلا تنزيل ولا دليل — "
                          "الجمع في وظيفة مستقلة (فصل الجمع عن الانتظار)")
     ap.add_argument("--adapter-kernel", default="alkemosai/m3-canary-jais32b",
-                    help="مرجع نواة canary تُربط مخرجاتها كمصدر إدخال — يوصل "
-                         "محول الجولة 5 إلى نواة التجربة بلا أسرار (R-35)")
+                    help="مرجع نواة canary تُربط مخرجاتها كمصدر إدخال — "
+                         "يوصل مخرجات آخر نسخة ناجحة فقط (تشغيل 2 وصل "
+                         "r8-therapeutic!) فلا يعتمد عليه وحده")
+    ap.add_argument("--adapter-dataset", default=None,
+                    help="(تشغيل 3) سلاگ داتاسيت خاص يحمل محول الجولة 5 "
+                         "(b51-adapter-r8-v5) — القناة الحتمية: يُرفع من "
+                         "مخرجات canary بb51_prepare_adapter_input.py ثم "
+                         "يُرفق dataset_sources")
     ap.add_argument("--max-wait-minutes", type=int, default=200,
                     help="سقف مراقبة النواة (افتراضي 200 = سقف الجلسة 150 + "
                          "التنزيل والتثبيت والوصول إلى GPU)")
@@ -113,10 +119,10 @@ def main():
     ap.add_argument("--budget-minutes", type=int, default=360,
                     help="ميزانية وظيفة GHA (حد المنصة 6س من بدء الوظيفة)")
     ap.add_argument("--tail-reserve-minutes", type=int, default=30)
-    ap.add_argument("--min-quota-hrs", type=float, default=2.45,
+    ap.add_argument("--min-quota-hrs", type=float, default=1.6,
                     help="بوابة الحصة الحية: الحد الأدنى للمتبقي قبل الدفع "
-                         "(تشغيل 2: 2.45 = سقف الجلسة المشدود 140د/60 + هامش — "
-                         "التجربة محدودة السقف فلا تحتاج ميزانية جولة كاملة)")
+                         "(تشغيل 3: 1.6 — الاستدلال حصرًا (المسبار موثق) "
+                         "~92د أقصى = 1.53 GPU-س + هامش عن المتبقي 2.0)")
     ap.add_argument("--gate-only", action="store_true",
                     help="قراءة الحصة الحية وكتابة الإيصال فقط — بلا دفع")
     args = ap.parse_args()
@@ -219,6 +225,8 @@ def main():
             "machine_shape": "NvidiaTeslaT4",
             # محول الجولة 5 من مخرجات نواة canary — قناة عامة بلا أسرار (R-35)
             "kernel_sources": [args.adapter_kernel],
+        # (تشغيل 3) القناة الحتمية للمحول: داتاسيت خاص من مخرجات canary
+        "dataset_sources": [args.adapter_dataset] if args.adapter_dataset else [],
             "dataset_sources": [], "competition_sources": [],
             "model_sources": [],
         }

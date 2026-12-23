@@ -89,6 +89,22 @@ jobs:
           python3 scripts/test_m3_canary.py 2>&1 | tail -3
           python3 scripts/test_batch24_training_first.py 2>&1 | tail -3
 
+      - name: Prepare round-5 adapter as private dataset input (تشغيل 3)
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_KEY }}
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+        run: |
+          echo "::add-mask::${KAGGLE_API_TOKEN}"
+          echo "::add-mask::${KAGGLE_USERNAME}"
+          set -euo pipefail
+          # (دفعة 51 — تشغيل 3): kernel_sources ترفق مخرجات آخر نسخة ناجحة
+          # فقط (وصل r8-therapeutic) — فالمحول v5 يوصل حتميًا بداتاسيت خاص
+          # (public=False) من مخرجات canary الأحدث (kernels_output يعمل مع
+          # أي حالة نهائية). لا أسرار داخل الداتاسيت — ملفات المحول فقط.
+          python3 scripts/kaggle/b51_prepare_adapter_input.py \
+            --kaggle-user "${KAGGLE_USERNAME}" \
+            --dataset-slug "b51-adapter-r8-v5"
+
       - name: Push and monitor B51 experiments kernel (دفع/مراقبة — بلا جمع)
         id: kernel
         env:
@@ -116,6 +132,7 @@ jobs:
             --kaggle-user "${KAGGLE_USERNAME}" \
             --download-dir /tmp/kernel-out \
             --adapter-kernel "${KAGGLE_USERNAME}/m3-canary-jais32b" \
+            --adapter-dataset "${KAGGLE_USERNAME}/b51-adapter-r8-v5" \
             --monitor-only \
             --max-wait-minutes "$MAX_WAIT_MINUTES" \
             --job-started-epoch "${JOB_STARTED_EPOCH}" \
