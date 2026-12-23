@@ -47,7 +47,11 @@ _AGE = re.compile(r"(?:عمر|عمره|سنة|سنوات|age|years old|yo)\D{0,1
 _WEIGHT = re.compile(r"(?:وزن(?:ي|ه|ها)?|weight)\D{0,8}(\d{2,3}(?:\.\d+)?)|(\d{2,3}(?:\.\d+)?)\s*(?:كيلو|كغ|كج|kgs?|lbs?)\b", re.I)
 _HEIGHT = re.compile(r"(?:طول(?:ي|ه|ها)?|height)\D{0,8}(\d{1,3}(?:\.\d+)?)|(\d{1,3}(?:\.\d+)?)\s*(?:سم|سم\.|cm|متر|م\b)", re.I)
 
-_AR_ACT = {"خامل": "sedentary", "خفيف": "light", "متوسط": "moderate",
+# (دفعة 51 — إصلاح مقيس من تجربة B51 على Kaggle): «نشيط جدًا» كانت تقرأ
+# «نشيط» (معامل 1.725 بدل 1.9) فحسبت الطبقة TDEE خاطئًا واستبدلت أرقامًا
+# صحيحة (003: 3501→3178 تراجع num 1.0→0.583) — الترتيب بالأطول أولًا.
+_AR_ACT = {"نشيط جدًا": "very_active", "نشيط جدًا": "very_active",
+           "خامل": "sedentary", "خفيف": "light", "متوسط": "moderate",
            "نشيط": "active", "عالي": "very_active"}
 _EN_ACT = {"sedentary": "sedentary", "light": "light", "moderate": "moderate",
            "active": "active", "very active": "very_active", "very_active": "very_active"}
@@ -97,9 +101,10 @@ def extract_profile(question):
         if height is not None and height < 3:      # الطول بالأمتار (1.75 م)
             height = round(height * 100, 1)
     activity = None
-    for ar, en in _AR_ACT.items():
+    # مطابقة مرتبة بالأطول أولًا («نشيط جدًا» قبل «نشيط» — إصلاح مقيس)
+    for ar in sorted(_AR_ACT, key=len, reverse=True):
         if ar in q:
-            activity = en
+            activity = _AR_ACT[ar]
             break
     if activity is None:
         low = " " + re.sub(r"[_\-]", " ", q.lower()) + " "

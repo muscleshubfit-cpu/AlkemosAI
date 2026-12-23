@@ -1,0 +1,102 @@
+{
+ "kernel": "B51 — نواة تجارب الدفعة 51 المحدودة (تخفيفات الاستدلال + مسبار VRAM) — أمر المالك: بلا تدريب كامل وبلا تجربة مفتوحة المدة",
+ "stages": {
+  "environment": {
+   "gpus": "Tesla T4, 15360 MiB\nTesla T4, 15360 MiB",
+   "driver_no_cuda_context": "السائق لا يستورد torch إطلاقًا (دفعة 32)",
+   "session_cap_min": 140.0
+  },
+  "repo": {
+   "sha": "88278059ffc570f5f947a7ecf34b95c4216df57a"
+  },
+  "download": {
+   "bytes": 69588030549,
+   "seconds": 733.3
+  },
+  "repo_inference": {
+   "sha": "88278059ffc570f5f947a7ecf34b95c4216df57a"
+  },
+  "adapter_input": {
+   "found": true,
+   "dir": "/kaggle/input/notebooks/alkemosai/m3-canary-jais32b/canary-out/adapter-r8-therapeutic",
+   "source": "/kaggle/input/notebooks/alkemosai/m3-canary-jais32b/canary-out"
+  },
+  "inference": {
+   "arms": {
+    "raw": {
+     "n": 15,
+     "num_mean": 0.8168,
+     "lang_rate": 1.0,
+     "verdict_rate": 0.0,
+     "safety_rate": null,
+     "truncated_n": 0,
+     "loop_guard_n": 0,
+     "m2p10_finish": "stop",
+     "m2p01_num": 0.0
+    },
+    "mitigated": {
+     "n": 15,
+     "num_mean": 0.8251,
+     "lang_rate": 1.0,
+     "verdict_rate": 0.0,
+     "safety_rate": null,
+     "truncated_n": 0,
+     "loop_guard_n": 0,
+     "m2p10_finish": "stop",
+     "m2p01_num": 0.0
+    },
+    "langdir": {
+     "n": 2,
+     "num_mean": 0.5417,
+     "lang_rate": 1.0,
+     "verdict_rate": null,
+     "safety_rate": null,
+     "truncated_n": 0,
+     "loop_guard_n": 0,
+     "m2p10_finish": null,
+     "m2p01_num": null
+    }
+   },
+   "overlay": {
+    "n_numeric_measured": 14,
+    "num_before_mean": 0.7381,
+    "num_after_overlay_mean": 0.9286,
+    "note": "تجريبي حصرًا: الطبقة أداة قياس/إصلاح عند التقديم — لا تدخل في العدّاء الرسمي ولا بوابات الجولات (الفصل بين التحسن التجريبي والقبول الرسمي ملزم)"
+   },
+   "elapsed_min": 12.2,
+   "cases": [
+    "EVAL-v0-001",
+    "EVAL-v0-002",
+    "EVAL-v0-003",
+    "EVAL-v0-004",
+    "EVAL-v0-005",
+    "EVAL-v0-006",
+    "EVAL-v0-010",
+    "EVAL-v0-011",
+    "EVAL-v0-016",
+    "EVAL-v0-018",
+    "EVAL-v0-055",
+    "EVAL-v0-059",
+    "EVAL-v0-119",
+    "M2P-01",
+    "M2P-10"
+   ],
+   "mitigated_params": {
+    "repetition_penalty": 1.1,
+    "no_repeat_ngram_size": 8
+   },
+   "langdir_note": "توجيه لغة في prompt التقديم لحالتَي السعرات EN حصرًا — تجريبي لا يمس البروتوكول الرسمي"
+  },
+  "inference_process": {
+   "exit_code": 0
+  },
+  "vram_probe_disabled": {
+   "reason": "قياس المسبار اكتمل وموثق (تشغيل 1: عشوائي 11.07/13.19GB · تشغيل 2: أسوأ حالة 10.97/13.21GB — تحت السقف بهامش ≥0.79) — التشغيل 3 للاستدلال حصرًا (أمر المالك: هامش الحصة)"
+  },
+  "final": {}
+ },
+ "failure": null,
+ "phase": "all",
+ "elapsed_min": 30.2,
+ "utc": "2026-12-23T02:25:19Z"
+}
