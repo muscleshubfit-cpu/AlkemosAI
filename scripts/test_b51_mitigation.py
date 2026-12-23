@@ -251,7 +251,8 @@ def t08_workflow_structure():
     ok = "workflow_dispatch:" in wf and "schedule:" not in wf and "push:" not in wf
     ok = ok and "\n  monitor:" in wf and "\n  collect:" in wf
     ok = ok and "needs: [monitor]" in wf or "needs: onitor]" in wf
-    ok = ok and "if: ${{ always() && !cancelled() }}" in wf
+    ok = ok and "if: ${{ always() && !cancelled() && !inputs.gate_only }}" in wf
+    ok = ok and "gate_only" in wf
     ok = ok and "if: ${{ !inputs.collect_only }}" in wf
     ok = ok and "permissions:" in wf and "contents: write" in wf
     ok = ok and "timeout-minutes: 360" in wf
