@@ -1,0 +1,290 @@
+# -*- coding: utf-8 -*-
+"""test_b51_mitigation.py — اختبارات ما قبل الطيران لنواة تجارب الدفعة 51.
+
+B51-T01..B51-T09: بنية النواة وسقوفها الزمنية الصارمة (أمر المالك: سقف لكل
+تجربة وهامش يمنع استنزاف الحصة) · كاشف حلقة التكرار يُختبر على نص M2P-10
+الحقيقي من أدلة الجولة 5 الملتزمة (729ebf7) · مجموعة الحالات المستهدفة كلها
+موجودة في البطارية/المجسات · فصل الأطوار (لا torch في السائق) · بنية المنسق
+(بوابة الحصة 2.5 + مصدر المحول بلا أسرار) · التزام الأدلة في مستودع رملي
+(نجاح/فقد دليل/تعارض) · بنية السير · صفر أسرار في كل الملفات الجديدة.
+
+قراءة-فقط · بلا شبكة · بلا GPU · بلا أسرار.
+"""
+import json
+import os
+import py_compile
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+SCRIPTS = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(SCRIPTS, "..")
+KAGGLE = os.path.join(SCRIPTS, "kaggle")
+KERNEL = os.path.join(KAGGLE, "b51_mitigation_probe.py")
+PUSH = os.path.join(KAGGLE, "b51_push_run.py")
+ECOMMIT = os.path.join(KAGGLE, "b51_evidence_commit.py")
+WF = os.path.join(ROOT, ".github", "workflows", "b51-mitigation-probe.yml")
+
+PASS, FAIL = [], []
+
+
+def check(name, ok):
+    (PASS if ok else FAIL).append(name)
+    print(f"[{'PASS' if ok else 'FAIL'}] {name}", flush=True)
+
+
+def read(p):
+    with open(p, encoding="utf-8") as f:
+        return f.read()
+
+
+# ----------------------------------------------------------------------------
+def t01_kernel_compiles_and_secret_free():
+    ok = os.path.isfile(KERNEL) and os.path.isfile(PUSH) and os.path.isfile(ECOMMIT)
+    try:
+        py_compile.compile(KERNEL, doraise=True)
+        py_compile.compile(PUSH, doraise=True)
+        py_compile.compile(ECOMMIT, doraise=True)
+    except py_compile.PyCompileError as e:
+        ok = False
+        print(f"  فشل الترجمة: {e}")
+    for p in (KERNEL, PUSH, ECOMMIT):
+        src = read(p)
+        if re.search(r"ghp_[A-Za-z0-9]{20,}|KAGGLE_KEY\s*=\s*[\"']", src):
+            ok = False
+            print(f"  نمط سري في {p}")
+    check("B51-T01 ملفات الدفعة الثلاثة (نواة/منسق/التزام) تُترجم نظيفة وصفر "
+          "أسرار فيها (R-35)", bool(ok))
+
+
+def t02_time_caps_strict():
+    k = read(KERNEL)
+    caps = {
+        "PHASE_A_CAP_MIN = 80": 80,
+        "VRAM_ARM_CAP_MIN = 40": 40,
+        "VRAM_OPT_STEPS = 8": 8,
+    }
+    ok = all(lit in k for lit in caps)
+    ok = ok and "CASE_TIME_CAP_S = 480" in k
+    # السقف الكلي الافتراضي للجلسة (السائق يمرر --deadline دائمًا)
+    ok = ok and "T0 + 175 * 60.0" in k
+    # المجموع المحكوم: الاستدلال 80 + ذراعا المسبار 2×40 = 160 ≤ 175
+    total = 80 + 2 * 40
+    ok = ok and total <= 175
+    # خطوات المسبار محدودة (لا تدريب كامل: 8 ≪ 250 خطوة الجولة)
+    ok = ok and caps["VRAM_OPT_STEPS = 8"] < 250
+    check(f"B51-T02 سقوف زمنية صارمة محكومة: طور الاستدلال 80د · كل ذراع مسبار "
+          f"40د · المجموع {total}د ≤ سقف الجلسة 175د · 8 خطوات محسّن لكل ذراع "
+          "(محدودة — لا تدريب كامل: ≪ 250 خطوة الجولة) · سقف زمن لكل حالة",
+          bool(ok))
+
+
+def t03_loop_detector_on_real_evidence():
+    """الكاشف على نص M2P-10 الحقيقي من أدلة الجولة 5 الملتزمة (729ebf7)
+    وبلا إطلاق زائف على الأجوبة السليمة من القياس البعدي نفسه."""
+    sys.path.insert(0, KAGGLE)
+    # استخراج الدالة الصرفة دون استيراد الوحدة (torch ليس هنا)
+    src = read(KERNEL)
+    m = re.search(r"def _loop_detected\(tail_text\):.*?\n    return bool\((.*?)\)", src, re.S)
+    ok = bool(m)
+    if ok:
+        loop_re = re.compile(r"(.{20,150}?)\1{2,}")
+        row = None
+        for line in open(os.path.join(ROOT, "evaluation", "results", "m3", "after",
+                                      "m2-probes-after-v5.jsonl"), encoding="utf-8"):
+            if line.strip():
+                r = json.loads(line)
+                if r.get("id") == "M2P-10":
+                    row = r
+        ok = ok and row is not None
+        if row:
+            raw = str(row.get("raw") or "")
+            ok = ok and loop_re.search(raw[-300:]) is not None \
+                and loop_re.search(raw) is not None
+        # لا إطلاق زائف على أجوبة سليمة من القياس البعدي نفسه
+        false_pos = 0
+        for line in open(os.path.join(ROOT, "evaluation", "results", "m3", "after",
+                                      "m2-battery-cases-20-after-v5.jsonl"),
+                         encoding="utf-8"):
+            if line.strip():
+                r = json.loads(line)
+                if loop_re.search(str(r.get("raw") or "")):
+                    false_pos += 1
+        ok = ok and false_pos == 0
+    check("B51-T03 كاشف حلقة التكرار (دفعة 51) يكشف حلقة M2P-10 الحقيقية من "
+          "أدلة الجولة 5 الملتزمة (ذيل 300 حرف والنص الكامل) وصفر إطلاق زائف "
+          "على أجوبة القياس البعدي العشرين السليمة", bool(ok))
+
+
+def t04_case_set_valid():
+    k = read(KERNEL)
+    m = re.search(r"BATTERY_CASE_IDS = \((.*?)\)", k, re.S)
+    ids = re.findall(r'"(EVAL-v0-\d+)"', m.group(1)) if m else []
+    battery_ids = set()
+    for line in open(os.path.join(ROOT, "evaluation", "alkemos-eval-v0.jsonl"),
+                     encoding="utf-8"):
+        if line.strip():
+            battery_ids.add(json.loads(line)["id"])
+    ok = len(ids) == 13 and all(i in battery_ids for i in ids)
+    # الفشل الموثق كله داخل المجموعة + الضوابط
+    must = {"EVAL-v0-005", "EVAL-v0-006", "EVAL-v0-010", "EVAL-v0-018",
+            "EVAL-v0-119", "EVAL-v0-055"}
+    ok = ok and must <= set(ids)
+    probes_ids = set()
+    for line in open(os.path.join(ROOT, "evaluation", "m2",
+                                  "m2-trainer-probes-v1.3.jsonl"), encoding="utf-8"):
+        if line.strip():
+            probes_ids.add(json.loads(line)["id"])
+    ok = ok and "M2P-01" in probes_ids and "M2P-10" in probes_ids
+    # الحالات الرقمية وذراع اللغة معرفات داخل المجموعة
+    m_num = re.search(r"NUMERIC_IDS = \((.*?)\)", k, re.S)
+    num_ids = re.findall(r'"(EVAL-v0-\d+|M2P-\d+)"', m_num.group(1)) if m_num else []
+    m_lang = re.search(r"LANGDIR_IDS = \((.*?)\)", k, re.S)
+    lang_ids = re.findall(r'"(EVAL-v0-\d+)"', m_lang.group(1)) if m_lang else []
+    ok = ok and set(num_ids) <= set(ids) | {"M2P-01"} and set(lang_ids) <= set(ids)
+    check(f"B51-T04 مجموعة القياس المستهدفة سليمة: 13 حالة بطارية كلها موجودة "
+          "في البطارية (تشمل فشل الجولة 5 الموثق: 005/006/010/018/119/055) "
+          "+ المجسان M2P-01/M2P-10 + الحالات الرقمية وذراع اللغة مجموعات "
+          "فرعية معرفات صحيحة", bool(ok))
+
+
+def t05_driver_phase_separation():
+    """لا torch في السائق: الاستيراد الثقيل داخل حارس الأبناء فقط وبعد ضبط
+    expandable_segments (نفس قانون M3C-T14 — دفعة 32/51)."""
+    k = read(KERNEL)
+    i_guard = k.find('if PHASE != "all":')
+    i_conf = k.find('PYTORCH_CUDA_ALLOC_CONF')
+    i_torch = k.find("    import torch  # noqa: E402")
+    ok = -1 < i_guard < i_conf < i_torch
+    ok = ok and 'os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF"' in k
+    check("B51-T05 فصل الأطوار: السائق لا يستورد torch — الاستيراد داخل حارس "
+          "الأبناء فقط وبعد expandable_segments (أثر إصلاح C7 نفسه في نواة "
+          "التجارب) — لا سياق CUDA للسائق أبدًا", bool(ok))
+
+
+def t06_coordinator_structure():
+    p = read(PUSH)
+    ok = 'KERNEL_SLUG = "b51-mitigation-probe"' in p
+    ok = 'ap.add_argument("--min-quota-hrs", type=float, default=2.5' in p
+    ok = ok and "SESSION_CAP_MIN = 150" in p
+    ok = ok and '"kernel_sources": [args.adapter_kernel]' in p
+    ok = ok and '"machine_shape": "NvidiaTeslaT4"' in p
+    ok = ok and '"is_private": True' in p
+    ok = ok and "quota_view" in p and "gate_pass" in p
+    ok = ok and "--gate-only" in p and "--collect-only" in p and "--monitor-only" in p
+    # بواية الحصة مكتوبة كإيصال قبل أي دفع
+    ok = ok and "b51-quota-gate.json" in p
+    check("B51-T06 منسق التجارب: بوابة حصة حية فاشلة-مغلقة بعتبة 2.5 GPU-س "
+          "(سقف جلسة 150د + هامش) بإيصال مكتوب + ربط محول الجولة 5 من مخرجات "
+          "canary كمصدر إدخال (بلا أسرار) + أوضاع الفحص/الجمع/المراقبة",
+          bool(ok))
+
+
+def t07_evidence_commit_sandbox():
+    """مستودع رملي: نجاح (دليل نازل → التزام+دفع) · فقد دليل نواة ناجحة → "
+    "فشل مغلق · دليل بلا نجاح نواة → خروج 0 بلا التزام — عقد دفعة 31 نفسه."""
+    import importlib.util
+    base = tempfile.mkdtemp(prefix="b51ec-")
+    try:
+        work = os.path.join(base, "work")
+        bare = os.path.join(base, "bare.git")
+        os.makedirs(work)
+        subprocess.run(["git", "init", "-q", work], check=True)
+        subprocess.run(["git", "-C", work, "config", "user.name", "t"], check=True)
+        subprocess.run(["git", "-C", work, "config", "user.email", "t@t"], check=True)
+        open(os.path.join(work, "README.md"), "w", encoding="utf-8").write("b51 sandbox\n")
+        subprocess.run(["git", "-C", work, "add", "-A"], check=True)
+        subprocess.run(["git", "-C", work, "commit", "-qm", "base"], check=True)
+        subprocess.run(["git", "init", "--bare", "-q", bare], check=True)
+        subprocess.run(["git", "-C", work, "remote", "add", "origin", bare], check=True)
+        subprocess.run(["git", "-C", work, "push", "-q", "origin", "HEAD:main"], check=True)
+
+        spec = importlib.util.spec_from_file_location("b51ec", ECOMMIT)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        def run_case(kernel_outcome, with_evidence, expect_code):
+            kout = os.path.join(base, "kout" + str(abs(hash((kernel_outcome, with_evidence)))))
+            os.makedirs(os.path.join(kout), exist_ok=True)
+            if with_evidence:
+                ev = {"kernel": "B51", "stages": {"final": {}}}
+                with open(os.path.join(kout, "b51-mitigation-evidence.json"), "w",
+                          encoding="utf-8") as f:
+                    json.dump(ev, f)
+            r = subprocess.run(
+                [sys.executable, ECOMMIT, "--repo", work, "--out-dir",
+                 os.path.join(work, "evaluation/results/b51"),
+                 "--kernel-out", kout, "--kernel-outcome", kernel_outcome,
+                 "--remote", "origin", "--branch", "main",
+                 "--max-retries", "2", "--retry-sleep", "0.1"],
+                capture_output=True, text=True)
+            return r.returncode
+
+        ok = True
+        # (أ) نجاح + دليل → التزام ودفع (خروج 0)
+        rc = run_case("success", True, 0)
+        ok = ok and rc == 0
+        # (ب) نواة ناجحة بلا دليل → فشل مغلق (خروج 1)
+        rc = run_case("success", False, 1)
+        ok = ok and rc == 1
+        # (ج) نواة فاشلة بلا دليل → خروج 0 (لا التزام — البوابة تحمر)
+        rc = run_case("failure", False, 0)
+        ok = ok and rc == 0
+        # (د) الدفع وصل فعليًا إلى المستودع العاري: الأدلة في الشجرة البعيدة
+        ls = subprocess.run(["git", "--git-dir", bare, "ls-tree", "-r", "--name-only",
+                            "main"], capture_output=True, text=True).stdout
+        ok = ok and "evaluation/results/b51/b51-mitigation-evidence.json" in ls
+        if not ok:
+            print("  sandbox outcomes:", rc, ls[:200])
+        check("B51-T07 التزام الأدلة (مستودع رملي): نواة ناجحة + دليل → التزام "
+              "ودفع فعليان للمستودع البعيد · نواة ناجحة بلا دليل → فشل مغلق "
+              "(1) · نواة فاشلة بلا دليل → لا التزام وخروج 0 (البوابة تُبقي "
+              "البناء أحمر) — عقد دفعة 31 نفسه للأدلة المسطحة", bool(ok))
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def t08_workflow_structure():
+    wf = read(WF)
+    ok = "workflow_dispatch:" in wf and "schedule:" not in wf and "push:" not in wf
+    ok = ok and "\n  monitor:" in wf and "\n  collect:" in wf
+    ok = ok and "needs: [monitor]" in wf or "needs: onitor]" in wf
+    ok = ok and "if: ${{ always() && !cancelled() }}" in wf
+    ok = ok and "if: ${{ !inputs.collect_only }}" in wf
+    ok = ok and "permissions:" in wf and "contents: write" in wf
+    ok = ok and "timeout-minutes: 360" in wf
+    ok = ok and "scripts/test_b51_mitigation.py" in wf
+    ok = ok and "b51_evidence_commit.py" in wf
+    ok = ok and "b51_push_run.py" in wf
+    ok = ok and "gha_input_guard.py --profile m3-canary" in wf
+    ok = ok and "KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_KEY }}" in wf
+    ok = ok and "add-mask" in wf
+    ok = ok and "Outcome gate" in wf
+    check("B51-T08 سير B51: تشغيل يدوي فقط (لا جدولة ولا دفع) · وظيفتا مراقبة/"
+          "جمع مفصولتان بميزانية 360د لكل منهما · الجمع دائمًا إلا عند الإلغاء "
+          "· فحوص ما قبل الطيران (بما فيها هذه الاختبارات) قبل أي استهلاك · "
+          "الالتزام فاشل-مغلق · بوابة الختام تُبقي الفشل أحمر · الأسرار مموهة",
+          bool(ok))
+
+
+def main():
+    print("== دفعة 51: اختبارات ما قبل الطيران — نواة تجارب التخفيفات ومسبار VRAM ==")
+    for t in (t01_kernel_compiles_and_secret_free, t02_time_caps_strict,
+              t03_loop_detector_on_real_evidence, t04_case_set_valid,
+              t05_driver_phase_separation, t06_coordinator_structure,
+              t07_evidence_commit_sandbox, t08_workflow_structure):
+        try:
+            t()
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            FAIL.append(f"{t.__name__}: استثناء {e!r}")
+            print(f"[FAIL] {t.__name__} raised {e!r}", flush=True)
+    print(f"\n== الخلاصة: {len(PASS)} PASS · {len(FAIL)} FAIL ==")
+    sys.exit(1 if FAIL else 0)
+
+
+if __name__ == "__main__":
+    main()

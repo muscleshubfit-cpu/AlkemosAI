@@ -1,0 +1,218 @@
+# سير B51 — تجارب الدفعة 51 المحدودة على Kaggle T4×2 — تشغيل يدوي (دفعة 51)
+##
+# القواعد (نمط SECURITY §8.6 المعتمد — مطابق لقانون m3-canary-jais32b):
+#   - تشغيل يدوي فقط (workflow_dispatch) — لا جدولة ولا مشغلات دفع/PR.
+#   - نواة التجارب نفسها بلا أسرار إطلاقًا (R-35): المستودع يُستنسخ عامًا بلا
+#     توكن والنموذج عام من HF بلا توكن ومحول الجولة 5 يأتي من مخرجات نواة
+#     canary المربوطة كمصدر إدخال (kernel_sources) — بلا مستودع أوزان خاص.
+#   - الاعتماد الوحيد: سر KAGGLE_KEY عبر متغير KAGGLE_API_TOKEN (مُموَّه) لدفع/
+#     مراقبة/جمع النواة.
+#   - المدخلات تصل الشل حصرًا عبر env: ثم تُقتبس "$VAR" (دفعة 22 — حقن أوامر
+#     الشل) — وخطوة تحقق إلزامية فاشلة-مغلقة (gha_input_guard.py --profile
+#     m3-canary) قبل أي دفع.
+#   - قانون عدم فقد المراحل: النواة تكتب دليلها تدريجيًا بسقوف زمنية داخلية
+#     لكل طور وكل حالة؛ السير يلتزم الأدلة ولو انتهت النواة ERROR (فشل طور
+#     واحد لا يهدر بقية الأطوار — كل طور عملية مستقلة)، والبوابة الختامية
+#     تُبقي البناء أحمر عند فشل النواة (لا إخفاق مخفي ولا نجاح زائف).
+#   - بوابة الحصة الحية فاشلة-مغلقة قبل أي دفع (min-quota-hrs 2.5 = سقف جلسة
+#     التجربة 150د + هامش — التجربة محدودة فلا تحتاج ميزانية جولة 8.75):
+#     دون العتبة خروج أحمر بإيصال بلا دفع (لا استنزاف حصة بلا نتائج).
+#   - بلا أسرار في أي مخرجات؛ الأدلة نصية تُلتزم في evaluation/results/b51/
+#     (أسماء b51-* جديدة لا تمس أي أدلة الجولات — قانون أسماء الأدلة).
+#   - لا تدريب كامل من هذا السير أبدًا (تجارب قياس محدودة السقف حصرًا — أمر
+#     المالك دفعة 51) ولا مساس بإنتاج Alkemos ولا أي بوابة جودة تُخفض.
+name: "B51 — تجارب التخفيفات ومسبار VRAM المحدودة على Kaggle (يدوي)"
+
+on:
+  workflow_dispatch:
+    inputs:
+      collect_only:
+        description: "بلا دفع — جمع مخرجات آخر نسخة قائمة من النواة"
+        required: false
+        default: false
+        type: boolean
+      gate_only:
+        description: "قراءة الحصة الحية وكتابة الإيصال فقط — بلا أي دفع (فحص الرصيد الفعلي قبل الإطلاق)"
+        required: false
+        default: false
+        type: boolean
+      max_wait_minutes:
+        description: "سقف مراقبة النواة بالدقائق (افتراضي 200 — سقف جلسة التجربة 150د + المقدمات)"
+        required: false
+        default: "200"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: b51-mitigation-probe
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    if: ${{ !inputs.collect_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Record job start epoch (مرجع الميزانية المُرتكزة)
+        run: |
+          set -euo pipefail
+          EPOCH="$(date +%s)"
+          echo "JOB_STARTED_EPOCH=${EPOCH}" >> "$GITHUB_ENV"
+
+      - name: Checkout (قراءة-فقط للمستودع)
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate run inputs (فشل مغلق — قبل أي دفع أو استهلاك)
+        env:
+          COLLECT_ONLY: ${{ inputs.collect_only }}
+          GATE_ONLY: ${{ inputs.gate_only }}
+          MAX_WAIT_MINUTES: ${{ inputs.max_wait_minutes }}
+        run: |
+          set -euo pipefail
+          python3 scripts/gha_input_guard.py --profile m3-canary
+
+      - name: Install kaggle CLI
+        run: |
+          pip install --quiet kaggle six
+          python -c "import kaggle, six; print('kaggle CLI OK')"
+
+      - name: Pre-flight tests (فحص العدة قبل استهلاك أي حصة GPU)
+        run: |
+          python3 scripts/test_b51_mitigation.py
+          python3 scripts/test_m3_canary.py 2>&1 | tail -3
+          python3 scripts/test_batch24_training_first.py 2>&1 | tail -3
+
+      - name: Push and monitor B51 experiments kernel (دفع/مراقبة — بلا جمع)
+        id: kernel
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_KEY }}
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          MAX_WAIT_MINUTES: ${{ inputs.max_wait_minutes }}
+          GATE_ONLY: ${{ inputs.gate_only }}
+        continue-on-error: true
+        run: |
+          echo "::add-mask::${KAGGLE_API_TOKEN}"
+          echo "::add-mask::${KAGGLE_USERNAME}"
+          set -euo pipefail
+          # (دفعة 51 — أمر المالك: تحقق أولًا من الرصيد الحقيقي المتبقي) عند
+          # gate_only: قراءة الحصة الحية وكتابة الإيصال فقط — بلا أي دفع أو
+          # استهلاك. وإلا فالدفع الكامل (وبوابة الحصة داخل المنسق ترفض أي
+          # دفع دون العتبة أصلًا — فشل مغلق مزدوج).
+          if [ "${GATE_ONLY}" = "true" ]; then
+            python3 scripts/kaggle/b51_push_run.py \
+              --kaggle-user "${KAGGLE_USERNAME}" \
+              --download-dir /tmp/kernel-out \
+              --gate-only
+            exit 0
+          fi
+          python3 scripts/kaggle/b51_push_run.py \
+            --kaggle-user "${KAGGLE_USERNAME}" \
+            --download-dir /tmp/kernel-out \
+            --adapter-kernel "${KAGGLE_USERNAME}/m3-canary-jais32b" \
+            --monitor-only \
+            --max-wait-minutes "$MAX_WAIT_MINUTES" \
+            --job-started-epoch "${JOB_STARTED_EPOCH}" \
+            --budget-minutes 360 \
+            --tail-reserve-minutes 5
+
+  collect:
+    needs: [monitor]
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Record job start epoch (مرجع الميزانية المُرتكزة)
+        run: |
+          set -euo pipefail
+          EPOCH="$(date +%s)"
+          echo "JOB_STARTED_EPOCH=${EPOCH}" >> "$GITHUB_ENV"
+
+      - name: Checkout (قراءة-فقط للمستودع)
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate run inputs (فشل مغلق — قبل أي جمع)
+        env:
+          COLLECT_ONLY: ${{ inputs.collect_only }}
+          MAX_WAIT_MINUTES: ${{ inputs.max_wait_minutes }}
+        run: |
+          set -euo pipefail
+          python3 scripts/gha_input_guard.py --profile m3-canary
+
+      - name: Install kaggle CLI
+        run: |
+          pip install --quiet kaggle six
+          python -c "import kaggle, six; print('kaggle CLI OK')"
+
+      - name: Pre-flight tests (فحص العدة قبل أي تفاعل مع الحصة)
+        run: |
+          python3 scripts/test_b51_mitigation.py 2>&1 | tail -3
+
+      - name: Monitor and collect B51 experiments kernel outputs (مراقبة/تنزيل)
+        id: kernel
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_KEY }}
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          MAX_WAIT_MINUTES: ${{ inputs.max_wait_minutes }}
+        continue-on-error: true
+        run: |
+          echo "::add-mask::${KAGGLE_API_TOKEN}"
+          echo "::add-mask::${KAGGLE_USERNAME}"
+          set -euo pipefail
+          python3 scripts/kaggle/b51_push_run.py \
+            --kaggle-user "${KAGGLE_USERNAME}" \
+            --download-dir /tmp/kernel-out \
+            --adapter-kernel "${KAGGLE_USERNAME}/m3-canary-jais32b" \
+            --collect-only \
+            --max-wait-minutes "$MAX_WAIT_MINUTES" \
+            --job-started-epoch "${JOB_STARTED_EPOCH}" \
+            --budget-minutes 360 \
+            --tail-reserve-minutes 30
+
+      - name: "Commit B51 evidence (if:always — فاشل-مغلق: فشل الدفع ليس نجاحًا)"
+        if: always() && steps.kernel.outcome != 'skipped'
+        env:
+          KERNEL_OUTCOME: ${{ steps.kernel.outcome }}
+        run: |
+          set -euo pipefail
+          python3 scripts/kaggle/b51_evidence_commit.py \
+            --repo "$PWD" \
+            --out-dir evaluation/results/b51 \
+            --kernel-out /tmp/kernel-out \
+            --kernel-outcome "${KERNEL_OUTCOME}" \
+            --remote origin --branch main \
+            --max-retries 5 --retry-sleep 20
+
+      - name: Upload artifacts (if:always — الأدلة النصية تُرفع مهما كان المآل)
+        if: always() && steps.kernel.outcome != 'skipped'
+        uses: actions/upload-artifact@v4
+        with:
+          name: b51-mitigation-probe-${{ github.run_number }}
+          path: |
+            /tmp/kernel-out
+            !/tmp/kernel-out/_kernel
+          retention-days: 90
+          if-no-files-found: warn
+
+      - name: Outcome gate (فشل النواة يُبقي البناء أحمر — لا إخفاق مخفي)
+        if: always()
+        env:
+          KERNEL_OUTCOME: ${{ steps.kernel.outcome }}
+        run: |
+          set -euo pipefail
+          echo "kernel_outcome=${KERNEL_OUTCOME}"
+          if [ "$KERNEL_OUTCOME" = "failure" ]; then
+            echo "::error::فشلت نواة تجارب B51 على Kaggle (خطأ نواة أو سقف انتظار) — الأدلة المنجزة (إن نزلت) ملتزمة ومرفوعة؛ راجع سجل الخطوة وسجل النواة. إن كان السبب سقف الانتظار والنواة تعمل: أعِد التشغيل بcollect_only=true"
+            exit 1
+          fi

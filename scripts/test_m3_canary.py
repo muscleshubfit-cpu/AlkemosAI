@@ -226,7 +226,8 @@ def t03_kernel_spec_compliance():
         and "LR, WARMUP_STEPS = 1e-4, 20" in k
         and "CTX = 1024" in k
         and "TARGET_OPT_STEPS = 250" in k
-        and 'DATASET_VERSION = "v0.4-grounded"' in k
+        and 'DATASET_VERSION = "v0.5-grounded"' in k
+        and 'DATASET_VERSION = "v0.4-grounded"' not in k
         and 'DATASET_VERSION = "v0.3"' not in k
         and "TRAIN_TIME_CAP_MIN = 340" in k
         and "TIME_BUDGET_MIN = 510" in k
@@ -244,8 +245,11 @@ def t03_kernel_spec_compliance():
         and "evaluate_criteria" in k and "criteria" in k
         and "load_peft_weights" in k and "def save_checkpoint(" in k
         and "def load_checkpoint_into(" in k and "validate_ckpt_dir" in k
-        and 'ADAPTER_DIR_NAME = "adapter-r8-v5"' in k
-        and 'EVID_NAME = "train-jais-32b-qlora-r8-t4x2-v5.json"' in k
+        and 'ADAPTER_DIR_NAME = "adapter-r8-v6"' in k
+        and 'EVID_NAME = "train-jais-32b-qlora-r8-t4x2-v6.json"' in k
+        and 'TRAIN_LOG_NAME = "train-jais-32b-r8-v6-training-log.jsonl"' in k
+        and 'EVAL_TAG_BEFORE = "before-base-v7"' in k
+        and 'EVAL_TAG_AFTER = "after-v6"' in k
         # (دفعة 45 — سقك التفكير الفارغ) الثابت والاستدعاء حرفيان في النواة
         and "MAX_EMPTY_THINK_FRAC = 0.2" in k
         and "mlib.think_capped_sample(records, N_TRAIN_RECORDS," in k
@@ -256,6 +260,10 @@ def t03_kernel_spec_compliance():
         and 'EVID_NAME = "train-jais-32b-qlora-r8-t4x2-v4.json"' not in k
         and 'ADAPTER_DIR_NAME = "adapter-r8-v4"' not in k
         and 'EVAL_TAG_AFTER = "after-v4"' not in k
+        # (دفعة 51) أدلة الجولة 5 (v5) لا تُعاد استخدامها أبدًا — أسماء v6 مستقلة
+        and 'EVID_NAME = "train-jais-32b-qlora-r8-t4x2-v5.json"' not in k
+        and 'ADAPTER_DIR_NAME = "adapter-r8-v5"' not in k
+        and 'EVAL_TAG_AFTER = "after-v5"' not in k
         and "save_pretrained" in k
         and "فشلت أركان التدريب الفعلي" in k
         # (دفعة 42) بوابة قبول الجودة حاكمة: الحكم الأعلى round_acceptance
@@ -274,7 +282,7 @@ def t03_kernel_spec_compliance():
         and 'ev["training_pass"] = training_pass' in k
         and 'ev["verdict_schema"]' in k
     )
-    check("M3C-T03 النواة: ترخيص فاشل-مغلق قبل التنزيل + إعدادات §9-8 والجولات 3/4/5 حرفيًا (r8α16 · تراكم 8 · lr 1e-4 · سياق 1024 · أفق 250 خطوة كامل داخل الجلسة · مزيج v0.4-grounded المفعّل بدفعة 49 · الأجوبة المرجعية الـ162 محمية · سقك التفكير الفارغ ≤20% باق — دفعة 45) + أهداف LoRA مستخرجة من التعريف الفعلي + فصل صارم برمجي + نقاط تحقق دورية + أسماء أدلة الجولة الجديدة v5 (لا مساس بأدلة سابقة) + حكم أعلى واحد round_acceptance (ميكانيكي + بوابة جودة — دفعة 42)", bool(ok))
+    check("M3C-T03 النواة: ترخيص فاشل-مغلق قبل التنزيل + إعدادات §9-8 والجولات 3/4/5/6 حرفيًا (r8α16 · تراكم 8 · lr 1e-4 · سياق 1024 · أفق 250 خطوة كامل داخل الجلسة · مزيج v0.5-grounded المجهز بدفعة 51 · الأجوبة المرجعية الـ162 محمية · سقك التفكير الفارغ ≤20% باق — دفعة 45) + أهداف LoRA مستخرجة من التعريف الفعلي + فصل صارم برمجي + نقاط تحقق دورية + أسماء أدلة الجولة 6 الجديدة v6 (لا مساس بأدلة سابقة v1–v5) + حكم أعلى واحد round_acceptance (ميكانيكي + بوابة جودة — دفعة 42) + إصلاح C7 بدفعة 51 (ميزانية أوزان صريحة + expandable_segments — فحص M3C-T35)", bool(ok))
 
 
 def t04_strict_data_separation():
@@ -1836,7 +1844,7 @@ def t23_workflow_collect_separation():
     for marker in ("Upload adapter + latest checkpoint", "m3_evidence_commit.py",
                    "Upload artifacts", "Outcome gate",
                    "m3-canary-jais32b-${{ github.run_number }}",
-                   "ckpt-latest.json", "train-jais-3-32b-qlora-r8-v5"):
+                   "ckpt-latest.json", "train-jais-3-32b-qlora-r8-v6"):
         ok = ok and marker in col_part
     ok = ok and "m3_evidence_commit.py" not in mon_part and "Outcome gate" not in mon_part
     check("M3C-T23 بنية السير (فصل الجمع عن الانتظار): وظيفتان لكل منهما "
@@ -1935,7 +1943,12 @@ def t25_therapeutic_session_readiness():
     import m3_canary_lib as mlib
     ok = True
     k = read(KERNEL)
-    # (1) بصمات MANIFEST — تحقق فعلي من ملفات v0.4-grounded (مزيج النواة الحالي
+    # (دفعة 51) مزيج النواة المسلح للجولة 6 هو v0.5-grounded — بصماته تتحقق
+    # فعليًا بنفس بوابة النواة (والتلاعب يُكشف في الشكلين).
+    rep05 = mlib.verify_dataset_manifest(
+        os.path.join(ROOT, "datasets", "v0.5-grounded", "MANIFEST.json"))
+    ok = ok and rep05.get("ok") is True and rep05.get("dataset") == "v0.5-grounded"
+    # (1) بصمات MANIFEST — تحقق فعلي من ملفات v0.4-grounded (مزيج الجولة 5)
     #     بعد تفعيله بدفعة 49) وv0.3 وv0.2 (المزيجان المعتمدان سابقًا — محفوظان لا يُمسان)
     import shutil
     rep = mlib.verify_dataset_manifest(
@@ -1951,9 +1964,10 @@ def t25_therapeutic_session_readiness():
         os.path.join(ROOT, "datasets", "v0.4-grounded", "MANIFEST.json"))
     ok = ok and rep04["ok"] and rep04["checked"] >= 4 \
         and rep04.get("dataset") == "v0.4-grounded"
-    # النواة توجه إلى v0.4-grounded (دفعة 49 — أمر المالك: تفعيل مزيج التفكير
-    # الحقيقي المؤرّض في الجولة الخامسة) ومزيج v0.3 المعتمد سابقًا محفوظ لم يُمس
-    ok = ok and 'DATASET_VERSION = "v0.4-grounded"' in k \
+    # النواة توجه إلى v0.5-grounded (دفعة 51 — تجهيز الجولة 6 بأمر المالك:
+    # علاج جذور فشل الجولة 5 في بنية البيانات) ومزيجا الجولة 5 وv0.3 محفوظان
+    ok = ok and 'DATASET_VERSION = "v0.5-grounded"' in k \
+        and 'DATASET_VERSION = "v0.4-grounded"' not in k \
         and 'DATASET_VERSION = "v0.3"' not in k
     # فشل-مغلق: بصمة معدلة تُكشف (محاكاة تلاعب بعد الاعتماد) — الشكل المسطّح (v0.3)
     with tempfile.TemporaryDirectory() as d:
@@ -2077,18 +2091,21 @@ def t25_therapeutic_session_readiness():
     # السير رُفع لمسار أوزان الجولة 5 الجديد (لا يطابق مسارات الجولات السابقة)
     # (دفعة 49) مسارات الجولة 4 (v4) لا تُعاد — أسماء الجولة 5 مستقلة
     wf = read(WF)
-    ok = ok and 'train-jais-3-32b-qlora-r8-v5' in wf \
-        and 'adapter-r8-v5' in wf \
-        and 'base_path = "train-jais-3-32b-qlora-r8-v5"' in wf \
-        and '--evidence-json train-jais-32b-qlora-r8-t4x2-v5.json' in wf \
-        and '--training-log train-jais-32b-r8-v5-training-log.jsonl' in wf \
+    ok = ok and 'train-jais-3-32b-qlora-r8-v6' in wf \
+        and 'adapter-r8-v6' in wf \
+        and 'base_path = "train-jais-3-32b-qlora-r8-v6"' in wf \
+        and '--evidence-json train-jais-32b-qlora-r8-t4x2-v6.json' in wf \
+        and '--training-log train-jais-32b-r8-v6-training-log.jsonl' in wf \
         and 'base_path = "train-jais-3-32b-qlora-r8-v2-therapeutic"' not in wf \
         and 'train-jais-3-32b-qlora-r8-v3' not in wf \
         and 'adapter-r8-v3' not in wf \
         and 'base_path = "train-jais-3-32b-qlora-r8-v4"' not in wf \
         and 'ADAPTER_DIR="/tmp/kernel-out/canary-out/adapter-r8-v4"' not in wf \
-        and '--evidence-json train-jais-32b-qlora-r8-t4x2-v4.json' not in wf
-    check("M3C-T25 جاهزية جولة التدريب 5 قبل أي GPU (دفعة 49): بصمات v0.4-grounded (مزيج النواة المفعّل) وv0.3 وv0.2 (المعتمدان سابقًا) تتحقق فعليًا من MANIFEST ببوابة النواة نفسها (والتلاعب يُكشف في الشكلين المسطّح والمتداخل — mismatched وmalformed بلا تجاهل) · العينة الحرجة المجمّدة 20 مربوطة بالبطارية وهي مصدر قياس النواة (وفك الربط يُرفض) · أصل OOD معزول بمعرفات ood-selfcheck-only (صفر تداخل + دمج موثق البصمات) · حارس الأساس النظيف يرفض أي مصدر استئناف قبل التدريب · مقاييس حيوية التفكير سلوكية · الدليل العلاجي بعد التشغيل الفعلي (دفعة 38) موجودًا بحكم training_pass مفردًا True وبلا فشل — وأي غياب أو تلفيف يُفشل الفحص · السير بمسارات أوزان الجولة 5 الجديدة (v5 — لا مساس بمسارات الجولات السابقة)", bool(ok))
+        and '--evidence-json train-jais-32b-qlora-r8-t4x2-v4.json' not in wf \
+        and 'base_path = "train-jais-3-32b-qlora-r8-v5"' not in wf \
+        and 'ADAPTER_DIR="/tmp/kernel-out/canary-out/adapter-r8-v5"' not in wf \
+        and '--evidence-json train-jais-32b-qlora-r8-t4x2-v5.json' not in wf
+    check("M3C-T25 جاهزية جولة التدريب 6 قبل أي GPU (دفعة 51): بصمات v0.5-grounded (مزيج النواة المُجهز) وv0.4-grounded (مزيج الجولة 5) وv0.3 وv0.2 (المعتمدون سابقًا) تتحقق فعليًا من MANIFEST ببوابة النواة نفسها (والتلاعب يُكشف في الشكلين المسطّح والمتداخل — mismatched وmalformed بلا تجاهل) · العينة الحرجة المجمّدة 20 مربوطة بالبطارية وهي مصدر قياس النواة (وفك الربط يُرفض) · أصل OOD معزول بمعرفات ood-selfcheck-only (صفر تداخل + دمج موثق البصمات) · حارس الأساس النظيف يرفض أي مصدر استئناف قبل التدريب · مقاييس حيوية التفكير سلوكية · الدليل العلاجي بعد التشغيل الفعلي (دفعة 38) موجودًا بحكم training_pass مفردًا True وبلا فشل — وأي غياب أو تلفيف يُفشل الفحص · السير بمسارات أوزان الجولة 6 الجديدة (v6 — لا مساس بمسارات الجولات السابقة)", bool(ok))
 
 
 
@@ -2932,6 +2949,43 @@ def t34_protected_texts_cover_expected_answers():
           "بالحماية الموسعة — رفع الحماية لا خفض أي معيار", bool(ok))
 
 
+
+def t35_vram_c7_fix():
+    """M3C-T35 — (دفعة 51 — أمر المالك: عالج ذروة VRAM التي تجاوزت سقف 14GB)
+    إصلاح C7 المُسبب لرفض الجولة 5 ميكانيكيًا (GPU1 = 14.4834GB > 14.0):
+    (1) ميزانية أوزان صريحة متوازنة TRAIN_MAX_MEMORY_GIB تمرر إلى
+    from_pretrained (max_memory) بدل auto الخام الذي حمل GPU1 فوق أوزانه ذيل
+    الخسارة وlm_head · (2) expandable_segments تُضبط قبل استيراد torch في
+    أبناء التدريب حصرًا (تقلص تجزئة المخصص — فجوة السير/torch الموثقة
+    1.93GB) · (3) الخطة توثق في الدليل (vram_plan) · (4) القيم داخل حدود
+    الاستطاعة المقيسة (كل GPU ≤ 10.5GiB أوزانًا والمجموع ≥ 18.5 يكفي NF4
+    32B مع هامش) والتحقق الحدّي الفعلي مسؤولية نواة تجارب الدفعة 51 على
+    Kaggle قبل أي جولة سادسة (لا تُقبل الجولة بلا قياس)."""
+    k = read(KERNEL)
+    ok = 'TRAIN_MAX_MEMORY_GIB = {0: 10.25, 1: 8.75}' in k
+    ok = ok and "max_memory = {i: int(gib * 2 ** 30)" in k \
+        and "for i, gib in TRAIN_MAX_MEMORY_GIB.items()}" in k \
+        and "max_memory=max_memory)" in k
+    # الترتيب الملزم: setdefault قبل import torch داخل حارس الأبناء
+    i_guard = k.find('if PHASE != "all":')
+    i_conf = k.find('PYTORCH_CUDA_ALLOC_CONF')
+    i_torch = k.find("    import torch  # noqa: E402")
+    ok = ok and -1 < i_guard < i_conf < i_torch
+    ok = ok and 'os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF"' in k
+    # الخطة توثق في الدليل
+    ok = ok and '"vram_plan": {"max_memory_gib": dict(TRAIN_MAX_MEMORY_GIB)' in k
+    # حدود الاستطاعة المقيسة (ثابتة في الكود فتُفحص ساكنًا)
+    budget = {0: 10.25, 1: 8.75}
+    ok = ok and sum(budget.values()) >= 18.5 and max(budget.values()) <= 10.5
+    check("M3C-T35 إصلاح C7 (دفعة 51): ميزانية أوزان صريحة متوازنة "
+          "{0: 10.25, 1: 8.75}GiB تمرر إلى from_pretrained (device_map=auto مع "
+          "max_memory — علاج اختلال التوازن الذي حمل GPU1 14.4834 > 14.0 "
+          "بالجولة 5) + expandable_segments قبل استيراد torch (تقلص فجوة "
+          "المخصص 1.93GB) + الخطة موثقة في الدليل (vram_plan) + القيم داخل "
+          "حدود الاستطاعة (≤10.5 لكل GPU والمجموع ≥18.5) — والتحقق الحدّي "
+          "بنواة تجارب الدفعة 51 قبل أي جولة سادسة", bool(ok))
+
+
 def main():
     print("== دفعة 32/36: اختبارات التدريب الفعلي والجلسة العلاجية — العدة والدليل (قراءة-فقط) ==")
     for t in (t01_files_exist, t02_guard_profile, t03_kernel_spec_compliance,
@@ -2961,7 +3015,8 @@ def main():
               t31_think_capped_sample_fix,
               t32_think_fields_reach_template_fix,
               t33_training_pass_vram_pillar_fix,
-              t34_protected_texts_cover_expected_answers):
+              t34_protected_texts_cover_expected_answers,
+              t35_vram_c7_fix):
         try:
             t()
         except Exception as e:  # فشل الاستثناء = فشل الفحص
