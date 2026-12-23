@@ -119,10 +119,10 @@ def main():
     ap.add_argument("--budget-minutes", type=int, default=360,
                     help="ميزانية وظيفة GHA (حد المنصة 6س من بدء الوظيفة)")
     ap.add_argument("--tail-reserve-minutes", type=int, default=30)
-    ap.add_argument("--min-quota-hrs", type=float, default=1.6,
+    ap.add_argument("--min-quota-hrs", type=float, default=0.75,
                     help="بوابة الحصة الحية: الحد الأدنى للمتبقي قبل الدفع "
-                         "(تشغيل 3: 1.6 — الاستدلال حصرًا (المسبار موثق) "
-                         "~92د أقصى = 1.53 GPU-س + هامش عن المتبقي 2.0)")
+                         "(تشغيل 4: 0.75 — جلسة الاستدلال ~40د = 0.67 GPU-س "
+                         "أقصى + هامش عن المتبقي 1.49)")
     ap.add_argument("--gate-only", action="store_true",
                     help="قراءة الحصة الحية وكتابة الإيصال فقط — بلا دفع")
     args = ap.parse_args()
