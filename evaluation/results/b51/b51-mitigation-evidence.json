@@ -1,0 +1,78 @@
+{
+ "kernel": "B51 — نواة تجارب الدفعة 51 المحدودة (تخفيفات الاستدلال + مسبار VRAM) — أمر المالك: بلا تدريب كامل وبلا تجربة مفتوحة المدة",
+ "stages": {
+  "environment": {
+   "gpus": "Tesla T4, 15360 MiB\nTesla T4, 15360 MiB",
+   "driver_no_cuda_context": "السائق لا يستورد torch إطلاقًا (دفعة 32)",
+   "session_cap_min": 140.0
+  },
+  "repo": {
+   "sha": "7f960a6f2a0a093e2d8eb6ba6cee610ce7084fb4"
+  },
+  "download": {
+   "bytes": 69588030549,
+   "seconds": 525.9
+  },
+  "repo_inference": {
+   "sha": "7f960a6f2a0a093e2d8eb6ba6cee610ce7084fb4"
+  },
+  "adapter_input": {
+   "found": true,
+   "dir": "/kaggle/input/notebooks/alkemosai/m3-canary-jais32b/canary-out/adapter-r8-therapeutic",
+   "source": "/kaggle/input/notebooks/alkemosai/m3-canary-jais32b/canary-out"
+  },
+  "inference_process": {
+   "exit_code": 1,
+   "child_failure": "TypeError: object of type '_Guard' has no len()"
+  },
+  "vram_auto-longmax_repo": {
+   "sha": "7f960a6f2a0a093e2d8eb6ba6cee610ce7084fb4",
+   "arm": "auto-longmax"
+  },
+  "vram_auto-longmax": {
+   "arm": "auto-longmax",
+   "ordering": "longest-first (worst-case)",
+   "alloc_conf": "expandable_segments:True",
+   "steps_done": 8,
+   "tokens_seen": 27427,
+   "loop_s": 611.2,
+   "oom_count": 0,
+   "n_tokenized": 1184,
+   "longest_tokens": 432,
+   "vram_peak_mb_per_gpu": {
+    "0": 11231.0,
+    "1": 13523.0
+   },
+   "vram_peak_gb_per_gpu": {
+    "0": 10.9678,
+    "1": 13.2061
+   },
+   "torch_peak_gb": {
+    "0": 10.58,
+    "1": 12.57
+   },
+   "verdict_experimental": {
+    "peak_per_gpu_gb": {
+     "0": 10.9678,
+     "1": 13.2061
+    },
+    "cap_gb": 14.0,
+    "margin_gb": {
+     "0": 3.032,
+     "1": 0.794
+    },
+    "within_cap": true,
+    "margin_ok_ge_0.3": true
+   },
+   "note": "(دفعة 51 — تشغيل 2) أسوأ الحالة للإصلاح المقيس (auto + expandable_segments): أطول السجلات توكنة أولًا — القياس التشغيل الأول بعينة عشوائية أعطى 11.07/13.19GB لكنه قد لا يلتقط أطول السجلات في 64 سحبة؛ هذا المسبار يقيسها فعلًا. الحكم تجريبي: القبول الرسمي ببوابات الجولة الكاملة حصرًا."
+  },
+  "vram_auto-longmax_process": {
+   "exit_code": 0
+  },
+  "final": {}
+ },
+ "failure": "TypeError: object of type '_Guard' has no len()",
+ "phase": "all",
+ "elapsed_min": 30.3,
+ "utc": "2026-12-23T01:40:39Z"
+}
