@@ -168,11 +168,19 @@ def t05_driver_phase_separation():
 
 def t06_coordinator_structure():
     p = read(PUSH)
+    p_src = p
     ok = 'KERNEL_SLUG = "b51-mitigation-probe"' in p
-    ok = 'ap.add_argument("--min-quota-hrs", type=float, default=1.6' in p
+    ok = ok and 'ap.add_argument("--min-quota-hrs", type=float, default=0.75' in p
     ok = ok and "SESSION_CAP_MIN = 140" in p
     ok = ok and 'ap.add_argument("--adapter-dataset"' in p
-    ok = ok and '"dataset_sources": [args.adapter_dataset]' in p
+    # (تشغيل 4 — علة المفتاح المكرر): dataset_sources مرة واحدة حصرًا في القاموس
+    import re as _re
+    meta_seg = p_s = None
+    i = p_src.find("meta = {")
+    j = p_src.find("}\n", i)
+    meta_seg = p_src[i:j+1]
+    ok = ok and meta_seg.count('"dataset_sources"') == 1
+    ok = ok and "([args.adapter_dataset]" in meta_seg
     ok = ok and '"kernel_sources": [args.adapter_kernel]' in p
     ok = ok and '"machine_shape": "NvidiaTeslaT4"' in p
     ok = ok and '"is_private": True' in p
@@ -180,11 +188,11 @@ def t06_coordinator_structure():
     ok = ok and "--gate-only" in p and "--collect-only" in p and "--monitor-only" in p
     # بواية الحصة مكتوبة كإيصال قبل أي دفع
     ok = ok and "b51-quota-gate.json" in p
-    check("B51-T06 منسق التجارب: بوابة حصة حية فاشلة-مغلقة بعتبة 1.6 GPU-س "
-          "(تشغيل 3: الاستدلال حصرًا — المسبار موثق — ~92د أقصى + هامش عن "
-          "المتبقي 2.0) بإيصال مكتوب + قناتا المحول (kernel_sources + "
-          "dataset_sources للداتاسيت الخاص الحتمي) + أوضاع الفحص/الجمع/المراقبة",
-          bool(ok))
+    check("B51-T06 منسق التجارب: بوابة حصة حية فاشلة-مغلقة بعتبة 0.75 GPU-س "
+          "(تشغيل 4: جلسة استدلال ~40د = 0.67 GPU-س أقصى + هامش عن المتبقي "
+          "1.49) بإيصال مكتوب + قناة المحول الحتمية (dataset_sources بمفتاح "
+          "واحد حصريًا — علة التشغيل 3: المفتاح المكرر طغت عليه الفارغة) + "
+          "أوضاع الفحص/الجمع/المراقبة", bool(ok))
 
 
 def t07_evidence_commit_sandbox():

@@ -225,9 +225,13 @@ def main():
             "machine_shape": "NvidiaTeslaT4",
             # محول الجولة 5 من مخرجات نواة canary — قناة عامة بلا أسرار (R-35)
             "kernel_sources": [args.adapter_kernel],
-        # (تشغيل 3) القناة الحتمية للمحول: داتاسيت خاص من مخرجات canary
-        "dataset_sources": [args.adapter_dataset] if args.adapter_dataset else [],
-            "dataset_sources": [], "competition_sources": [],
+            # (تشغيل 4 — إصلاح علة القناة): كان المفتاح مكررًا (سطرنا وقيمة
+            # فارغة لاحقة في القاموس) فطغت الفارغة — بايثون يجعل آخر مفتاح
+            # يفوز فوصل الدفع بلا مصادر داتاسيت رغم نجاح رفع الداتاسيت
+            # ("Ok"/"ready") — الإصلاح: المفتاح في موضع واحد حصريًا.
+            "dataset_sources": ([args.adapter_dataset]
+                                 if args.adapter_dataset else []),
+            "competition_sources": [],
             "model_sources": [],
         }
         with open(os.path.join(kdir, "kernel-metadata.json"), "w", encoding="utf-8") as f:
