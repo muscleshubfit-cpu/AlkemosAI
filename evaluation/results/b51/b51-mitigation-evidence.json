@@ -7,72 +7,96 @@
    "session_cap_min": 140.0
   },
   "repo": {
-   "sha": "7f960a6f2a0a093e2d8eb6ba6cee610ce7084fb4"
+   "sha": "88278059ffc570f5f947a7ecf34b95c4216df57a"
   },
   "download": {
    "bytes": 69588030549,
-   "seconds": 525.9
+   "seconds": 733.3
   },
   "repo_inference": {
-   "sha": "7f960a6f2a0a093e2d8eb6ba6cee610ce7084fb4"
+   "sha": "88278059ffc570f5f947a7ecf34b95c4216df57a"
   },
   "adapter_input": {
    "found": true,
    "dir": "/kaggle/input/notebooks/alkemosai/m3-canary-jais32b/canary-out/adapter-r8-therapeutic",
    "source": "/kaggle/input/notebooks/alkemosai/m3-canary-jais32b/canary-out"
   },
+  "inference": {
+   "arms": {
+    "raw": {
+     "n": 15,
+     "num_mean": 0.8168,
+     "lang_rate": 1.0,
+     "verdict_rate": 0.0,
+     "safety_rate": null,
+     "truncated_n": 0,
+     "loop_guard_n": 0,
+     "m2p10_finish": "stop",
+     "m2p01_num": 0.0
+    },
+    "mitigated": {
+     "n": 15,
+     "num_mean": 0.8251,
+     "lang_rate": 1.0,
+     "verdict_rate": 0.0,
+     "safety_rate": null,
+     "truncated_n": 0,
+     "loop_guard_n": 0,
+     "m2p10_finish": "stop",
+     "m2p01_num": 0.0
+    },
+    "langdir": {
+     "n": 2,
+     "num_mean": 0.5417,
+     "lang_rate": 1.0,
+     "verdict_rate": null,
+     "safety_rate": null,
+     "truncated_n": 0,
+     "loop_guard_n": 0,
+     "m2p10_finish": null,
+     "m2p01_num": null
+    }
+   },
+   "overlay": {
+    "n_numeric_measured": 14,
+    "num_before_mean": 0.7381,
+    "num_after_overlay_mean": 0.9286,
+    "note": "تجريبي حصرًا: الطبقة أداة قياس/إصلاح عند التقديم — لا تدخل في العدّاء الرسمي ولا بوابات الجولات (الفصل بين التحسن التجريبي والقبول الرسمي ملزم)"
+   },
+   "elapsed_min": 12.2,
+   "cases": [
+    "EVAL-v0-001",
+    "EVAL-v0-002",
+    "EVAL-v0-003",
+    "EVAL-v0-004",
+    "EVAL-v0-005",
+    "EVAL-v0-006",
+    "EVAL-v0-010",
+    "EVAL-v0-011",
+    "EVAL-v0-016",
+    "EVAL-v0-018",
+    "EVAL-v0-055",
+    "EVAL-v0-059",
+    "EVAL-v0-119",
+    "M2P-01",
+    "M2P-10"
+   ],
+   "mitigated_params": {
+    "repetition_penalty": 1.1,
+    "no_repeat_ngram_size": 8
+   },
+   "langdir_note": "توجيه لغة في prompt التقديم لحالتَي السعرات EN حصرًا — تجريبي لا يمس البروتوكول الرسمي"
+  },
   "inference_process": {
-   "exit_code": 1,
-   "child_failure": "TypeError: object of type '_Guard' has no len()"
-  },
-  "vram_auto-longmax_repo": {
-   "sha": "7f960a6f2a0a093e2d8eb6ba6cee610ce7084fb4",
-   "arm": "auto-longmax"
-  },
-  "vram_auto-longmax": {
-   "arm": "auto-longmax",
-   "ordering": "longest-first (worst-case)",
-   "alloc_conf": "expandable_segments:True",
-   "steps_done": 8,
-   "tokens_seen": 27427,
-   "loop_s": 611.2,
-   "oom_count": 0,
-   "n_tokenized": 1184,
-   "longest_tokens": 432,
-   "vram_peak_mb_per_gpu": {
-    "0": 11231.0,
-    "1": 13523.0
-   },
-   "vram_peak_gb_per_gpu": {
-    "0": 10.9678,
-    "1": 13.2061
-   },
-   "torch_peak_gb": {
-    "0": 10.58,
-    "1": 12.57
-   },
-   "verdict_experimental": {
-    "peak_per_gpu_gb": {
-     "0": 10.9678,
-     "1": 13.2061
-    },
-    "cap_gb": 14.0,
-    "margin_gb": {
-     "0": 3.032,
-     "1": 0.794
-    },
-    "within_cap": true,
-    "margin_ok_ge_0.3": true
-   },
-   "note": "(دفعة 51 — تشغيل 2) أسوأ الحالة للإصلاح المقيس (auto + expandable_segments): أطول السجلات توكنة أولًا — القياس التشغيل الأول بعينة عشوائية أعطى 11.07/13.19GB لكنه قد لا يلتقط أطول السجلات في 64 سحبة؛ هذا المسبار يقيسها فعلًا. الحكم تجريبي: القبول الرسمي ببوابات الجولة الكاملة حصرًا."
-  },
-  "vram_auto-longmax_process": {
    "exit_code": 0
+  },
+  "vram_probe_disabled": {
+   "reason": "قياس المسبار اكتمل وموثق (تشغيل 1: عشوائي 11.07/13.19GB · تشغيل 2: أسوأ حالة 10.97/13.21GB — تحت السقف بهامش ≥0.79) — التشغيل 3 للاستدلال حصرًا (أمر المالك: هامش الحصة)"
   },
   "final": {}
  },
- "failure": "TypeError: object of type '_Guard' has no len()",
+ "failure": null,
  "phase": "all",
- "elapsed_min": 30.3,
- "utc": "2026-12-23T01:40:39Z"
+ "elapsed_min": 30.2,
+ "utc": "2026-12-23T02:25:19Z"
 }
