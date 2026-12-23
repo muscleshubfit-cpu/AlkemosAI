@@ -7,6 +7,8 @@ B51-T01..B51-T09: بنية النواة وسقوفها الزمنية الصار
 موجودة في البطارية/المجسات · فصل الأطوار (لا torch في السائق) · بنية المنسق
 (بوابة الحصة 2.5 + مصدر المحول بلا أسرار) · التزام الأدلة في مستودع رملي
 (نجاح/فقد دليل/تعارض) · بنية السير · صفر أسرار في كل الملفات الجديدة.
+B51-T10 (دفعة 52): عزل وضع فحص الحصة (gate_only) بنيويًا — بوابة قرائية
+قبل أي كتابة على Kaggle ولا تجهيز محول ولا دفع نواة فيه أبدًا.
 
 قراءة-فقط · بلا شبكة · بلا GPU · بلا أسرار.
 """
@@ -305,13 +307,61 @@ def t09_prepare_adapter_input_script():
           "(KAGGLE_API_TOKEN حصرًا عبر البيئة)", bool(ok))
 
 
+def t10_gate_only_isolation_and_ordering():
+    """(دفعة 52 — أمر المالك) عزل وضع فحص الحصة (gate_only) بنيويًا في السير:
+
+    1) بوابة حصة قرائية مستقلة قبل أي كتابة على Kaggle (تجهيز المحول/رفع
+       الداتاسيت/دفع النواة) — وفي gate_only: قراءة + إيصال ثم انتهاء ناجح.
+    2) خطوتا تجهيز المحول ودفع النواة لا تعملان في gate_only أبدًا
+       (if: !inputs.gate_only على كلتيهما).
+    3) الترتيب: بوابة الحصة ← تجهيز المحول ← دفع النواة (لا عمليات
+       جانبية قبل البوابة) — والبوابة فاشلة-مغلقة دون العتبة في التشغيل
+       الكامل (فحص gate_pass من الإيصال)."""
+    wf = read(WF)
+    # (1) بوابة قرائية مستقلة تسبق كل كتابة
+    i_gate = wf.find("Live quota gate (قراءة-فقط — قبل أي كتابة على Kaggle)")
+    i_prep = wf.find("Prepare round-5 adapter as private dataset input")
+    i_push = wf.find("Push and monitor B51 experiments kernel")
+    ok = -1 < i_gate < i_prep < i_push
+    # البوابة نفسها: قراءة الحصة بb51_push_run.py --gate-only + إيصال +
+    # فشل مغلق دون العتبة في التشغيل الكامل (قراءة gate_pass من الإيصال)
+    gate_seg = wf[i_gate:i_prep] if i_gate != -1 and i_prep != -1 else ""
+    ok = ok and "--gate-only" in gate_seg and "b51-quota-gate.json" in gate_seg
+    ok = ok and "gate_pass" in gate_seg and "exit 1" in gate_seg
+    ok = ok and 'GATE_ONLY: ${{ inputs.gate_only }}' in wf
+    # (2) تجهيز المحول ودفع النواة معطلان في gate_only حرفيًا
+    ok = ok and wf.count("if: ${{ !inputs.gate_only }}") == 2
+    prep_seg = wf[i_prep:i_push] if i_prep != -1 and i_push != -1 else ""
+    push_seg = wf[i_push:] if i_push != -1 else ""
+    ok = ok and "if: ${{ !inputs.gate_only }}" in prep_seg
+    ok = ok and "if: ${{ !inputs.gate_only }}" in push_seg
+    ok = ok and "b51_prepare_adapter_input.py" in prep_seg
+    ok = ok and "b51_push_run.py" in push_seg and "--monitor-only" in push_seg
+    # وضع الفحص في خطوة الدفع القديمة (فرع GATE_ONLY داخلها) أُزال — الدفع
+    # للتشغيل الكامل حصرًا والفحص ينتهي عند البوابة القرائية
+    ok = ok and 'GATE_ONLY: ${{ inputs.gate_only }}' not in push_seg
+    # (3) لا كتابة على Kaggle قبل البوابة: خطوات ما قبلها محلية/قرائية
+    # حصرًا (epoch/checkout/setup/حارس المدخلات/pip/اختبارات)
+    head_seg = wf[:i_gate] if i_gate != -1 else ""
+    ok = ok and "b51_prepare_adapter_input.py" not in head_seg
+    ok = ok and "kernels_push" not in head_seg
+    ok = ok and "dataset_create" not in head_seg
+    check("B51-T10 عزل gate_only بنيويًا (دفعة 52): بوابة حصة قرائية مستقلة "
+          "قبل أي كتابة على Kaggle (ترتيب البوابة ← التجهيز ← الدفع) تقرأ "
+          "الحصة وتكتب الإيصال وتفشل مغلقة دون العتبة في التشغيل الكامل — "
+          "وفي وضع الفحص تنتهي ناجحة بلا تجهيز محول ولا رفع داتاسيت ولا "
+          "دفع نواة (الخطوتان معطلتان ب!inputs.gate_only) وصفر كتابة على "
+          "Kaggle قبل البوابة — المنسق يعيد التحقق قبل الدفع (مزدوج)", bool(ok))
+
+
 def main():
     print("== دفعة 51: اختبارات ما قبل الطيران — نواة تجارب التخفيفات ومسبار VRAM ==")
     for t in (t01_kernel_compiles_and_secret_free, t02_time_caps_strict,
               t03_loop_detector_on_real_evidence, t04_case_set_valid,
               t05_driver_phase_separation, t06_coordinator_structure,
               t07_evidence_commit_sandbox, t08_workflow_structure,
-              t09_prepare_adapter_input_script):
+              t09_prepare_adapter_input_script,
+              t10_gate_only_isolation_and_ordering):
         try:
             t()
         except Exception as e:

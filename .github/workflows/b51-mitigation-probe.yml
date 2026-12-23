@@ -14,6 +14,12 @@
 #     لكل طور وكل حالة؛ السير يلتزم الأدلة ولو انتهت النواة ERROR (فشل طور
 #     واحد لا يهدر بقية الأطوار — كل طور عملية مستقلة)، والبوابة الختامية
 #     تُبقي البناء أحمر عند فشل النواة (لا إخفاق مخفي ولا نجاح زائف).
+#   - (دفعة 52 — أمر المالك): بوابة الحصة الحية أولًا — قبل أي كتابة على
+#     Kaggle أصلًا (خطوة قراءة-فقط مستقلة قبل تجهيز المحول): في وضع فحص
+#     الحصة (gate_only) قراءة الحصة وكتابة الإيصال حصرًا ثم انتهاء ناجح —
+#     لا تجهيز محول ولا رفع داتاسيت ولا دفع نواة ولا أي استهلاك؛ وفي
+#     التشغيل الكامل نفس القراءة لكن فاشلة-مغلقة دون العتبة (إيصال + أحمر)
+#     قبل أي تجهيز — والمنسق يعيد التحقق قبل الدفع مباشرة (فشل مغلق مزدوج).
 #   - بوابة الحصة الحية فاشلة-مغلقة قبل أي دفع (min-quota-hrs 2.5 = سقف جلسة
 #     التجربة 150د + هامش — التجربة محدودة فلا تحتاج ميزانية جولة 8.75):
 #     دون العتبة خروج أحمر بإيصال بلا دفع (لا استنزاف حصة بلا نتائج).
@@ -89,7 +95,35 @@ jobs:
           python3 scripts/test_m3_canary.py 2>&1 | tail -3
           python3 scripts/test_batch24_training_first.py 2>&1 | tail -3
 
+      - name: Live quota gate (قراءة-فقط — قبل أي كتابة على Kaggle)
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_KEY }}
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          GATE_ONLY: ${{ inputs.gate_only }}
+        run: |
+          echo "::add-mask::${KAGGLE_API_TOKEN}"
+          echo "::add-mask::${KAGGLE_USERNAME}"
+          set -euo pipefail
+          # (دفعة 52 — أمر المالك): فحص الحصة الحية أولًا — قبل أي تجهيز
+          # محول أو رفع داتاسيت أو دفع نواة. في وضع الفحص (gate_only):
+          # قراءة الحصة وكتابة الإيصال فقط ثم انتهاء ناجح — صفر كتابة على
+          # Kaggle وصفر استهلاك. وفي التشغيل الكامل: نفس القراءة لكن
+          # فاشلة-مغلقة دون العتبة (إيصال + أحمر) — فلا عملية جانبية قبل
+          # بوابة الحصة أبدًا، والمنسق يعيد التحقق قبل الدفع (مزدوج).
+          python3 scripts/kaggle/b51_push_run.py \
+            --kaggle-user "${KAGGLE_USERNAME}" \
+            --download-dir /tmp/kernel-out \
+            --gate-only
+          if [ "${GATE_ONLY}" = "true" ]; then
+            echo "وضع الفحص فقط (gate_only): الإيصال مكتوب في b51-quota-gate.json —"
+            echo "قراءة الحصة وإصدار الإيصال حصرًا: لا تجهيز ولا رفع ولا دفع ولا استهلاك"
+            exit 0
+          fi
+          python3 -c "import json,sys; g=json.load(open('/tmp/kernel-out/b51-quota-gate.json')); print('بوابة الحصة: المتبقي', g['remaining_hrs'], 'GPU-س · العتبة', g['min_useful_hrs']); sys.exit(0 if g['gate_pass'] else 1)" \
+            || { echo "::error::بوابة الحصة الحية: المتبقي دون عتبة التجربة — لا تجهيز ولا دفع (الإيصال: b51-quota-gate.json)"; exit 1; }
+
       - name: Prepare round-5 adapter as private dataset input (تشغيل 3)
+        if: ${{ !inputs.gate_only }}
         env:
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_KEY }}
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
@@ -101,33 +135,28 @@ jobs:
           # فقط (وصل r8-therapeutic) — فالمحول v5 يوصل حتميًا بداتاسيت خاص
           # (public=False) من مخرجات canary الأحدث (kernels_output يعمل مع
           # أي حالة نهائية). لا أسرار داخل الداتاسيت — ملفات المحول فقط.
+          # (دفعة 52): لا يعمل في وضع فحص الحصة (gate_only) أبدًا — رفع
+          # الداتاسيت كتابة على Kaggle لا تجوز قبل بوابة الحصة/في الفحص.
           python3 scripts/kaggle/b51_prepare_adapter_input.py \
             --kaggle-user "${KAGGLE_USERNAME}" \
             --dataset-slug "b51-adapter-r8-v5"
 
       - name: Push and monitor B51 experiments kernel (دفع/مراقبة — بلا جمع)
+        if: ${{ !inputs.gate_only }}
         id: kernel
         env:
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_KEY }}
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
           MAX_WAIT_MINUTES: ${{ inputs.max_wait_minutes }}
-          GATE_ONLY: ${{ inputs.gate_only }}
         continue-on-error: true
         run: |
           echo "::add-mask::${KAGGLE_API_TOKEN}"
           echo "::add-mask::${KAGGLE_USERNAME}"
           set -euo pipefail
-          # (دفعة 51 — أمر المالك: تحقق أولًا من الرصيد الحقيقي المتبقي) عند
-          # gate_only: قراءة الحصة الحية وكتابة الإيصال فقط — بلا أي دفع أو
-          # استهلاك. وإلا فالدفع الكامل (وبوابة الحصة داخل المنسق ترفض أي
-          # دفع دون العتبة أصلًا — فشل مغلق مزدوج).
-          if [ "${GATE_ONLY}" = "true" ]; then
-            python3 scripts/kaggle/b51_push_run.py \
-              --kaggle-user "${KAGGLE_USERNAME}" \
-              --download-dir /tmp/kernel-out \
-              --gate-only
-            exit 0
-          fi
+          # (دفعة 52): هذه الخطوة للتشغيل الكامل حصرًا — وضع فحص الحصة
+          # (gate_only) انتهى عند بوابة الحصة القرائية أعلاه (لا دفع هنا
+          # أصلًا). بوابة الحصة داخل المنسق تعيد التحقق قبل الدفع مباشرة
+          # (فشل مغلق مزدوج مع بوابة الخطوة القرائية قبل التجهيز).
           python3 scripts/kaggle/b51_push_run.py \
             --kaggle-user "${KAGGLE_USERNAME}" \
             --download-dir /tmp/kernel-out \
