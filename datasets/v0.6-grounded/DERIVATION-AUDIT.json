@@ -1,0 +1,30 @@
+{
+ "dataset": "v0.6-grounded",
+ "derivation_files_sha256": {
+  "sft-derivation-ar.jsonl": "116da96a9e5a4e93fefb06e019d2edc2abfb75a8136e11f8e84b4c51cec82daf",
+  "sft-derivation-en.jsonl": "5492dd681093ad0f2754fba4e6d9a7b645989af263bcf4b8ac6a7e1170a6122d"
+ },
+ "error_counts": {},
+ "failed_examples": [],
+ "ok": true,
+ "per_language": {
+  "ar": {
+   "records": 300,
+   "records_with_errors": 0,
+   "tdee_raw_expression_errors": 0,
+   "tdee_rounding_inconsistent": 0
+  },
+  "en": {
+   "records": 200,
+   "records_with_errors": 0,
+   "tdee_raw_expression_errors": 0,
+   "tdee_rounding_inconsistent": 0
+  }
+ },
+ "records": 500,
+ "records_with_errors": 0,
+ "reference_sha256": "f5a9c4587c08173769d2ec827fcf2190ee7b6abd86bfe4b05002f0a8e4f6d4ce",
+ "tdee_final_reference_error_n": 0,
+ "tdee_raw_expression_error_n": 0,
+ "tdee_rounding_inconsistent_n": 0
+}

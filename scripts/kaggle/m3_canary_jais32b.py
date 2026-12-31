@@ -77,12 +77,13 @@
 #             التفعيل (mlib.inject_gc_probe) + تسلسل تحرير الذاكرة الموثق.
 # =============================================================================
 
-# ------------- الإعدادات (دفعة 51 — تجهيز الجولة 6: إصلاح C7 + v0.5-grounded) -------------
+# ------------- الإعدادات (دفعة 51 — تجهيز الجولة 6: إصلاح C7؛ v0.6-grounded بتصحيح تدقيق 2027-01-01) -------------
 # (دفعة 51 — أمر المالك): (1) إصلاح C7 المُسبب لرفض الجولة 5 (ذروة GPU1
 #  14.4834 > 14.0): expandable_segments قبل استيراد torch + توازن auto
 #  (المُقاس فعليًا على Kaggle: 11.07/13.19GB ذروة — الميزانية الصريحة
 #  رُفضت بعد القياس لأن تحميلها فشل) — وأسوأ الحالة يقيسه مسبار B51؛
-#  (2) مزيج v0.5-grounded (1184 سجلًا: مجموعات جزئية متسلسلة علاج انزلاق
+#  (2) مزيج التدريب v0.6-grounded (1184 سجلًا؛ أصله v0.5 بدفعة 51 وصُححت
+#  سلاسل TDEE بتدقيق 2027-01-01: مجموعات جزئية متسلسلة علاج انزلاق
 #  M2P-01 · صيغ استدلال مدورة علاج التلوث الأسلوبي · 200 سجل إنجليزي علاج
 #  انحدار Q4 · BMI بفئات WHO · توزيع بنسب وغرامات · 50 سجلًا طبيًا لإطار
 #  M2P-10) بأسماء أدلة v6 جديدة لا تمس أدلة الجولات السابقة أبدًا —
@@ -128,10 +129,10 @@ LORA_R, LORA_ALPHA, LORA_DROPOUT = 8, 16, 0.05   # §9-8 + أمر المالك: 
 # (mlib.extract_lora_targets) — أمر المالك: «استخرج أسماء طبقات LoRA من تعريف
 # النموذج الفعلي، وعدم افتراض أسماء غير مثبتة» (فشل مغلق إن خرج فارغًا).
 COMPUTE_DTYPE = "float16"                     # T4 لا تدعم bf16 (§1.2 — عتاد حاسم)
-DATASET_VERSION = "v0.5-grounded"                # (دفعة 51 — تجهيز الجولة 6 بأمر المالك: علاج جذور فشل الجولة 5 في بنية البيانات) 1184 سجلًا (مجموعات جزئية متسلسلة + صيغ مدورة + 200 سجل إنجليزي + BMI بفئات WHO + توزيع بنسب وغرامات + 50 سجلًا طبيًا) — بصمات MANIFEST (الشكل المتداخل files) فاشلة-مغلقة عبر mlib.verify_dataset_manifest — المزيجان المعتمدان سابقًا v0.4-grounded (الجولة 5) وv0.3 محفوظان لم يُمَسا
-N_TRAIN_RECORDS = 2000                        # عينة التدريب (بلا أي معرف بطارية/مجس) — سقف الحجم؛ المزيج v0.5-grounded كله 1184 سجلًا فتُعاد المجموعة كاملة حتميًا (think_capped_sample: n ≥ المجموعة → إعادتها كاملة) وصفر سجلات فارغة التفكير
+DATASET_VERSION = "v0.6-grounded"                # تصحيح تدقيق الجولة 6: سلاسل TDEE من BMR الخام — 1184 سجلًا؛ v0.5-grounded المجمد لم يُمس. بصمات MANIFEST فاشلة-مغلقة عبر mlib.verify_dataset_manifest
+N_TRAIN_RECORDS = 2000                        # عينة التدريب (بلا أي معرف بطارية/مجس) — سقف الحجم؛ المزيج v0.6-grounded كله 1184 سجلًا فتُعاد المجموعة كاملة حتميًا (think_capped_sample: n ≥ المجموعة → إعادتها كاملة) وصفر سجلات فارغة التفكير
 MAX_EMPTY_THINK_FRAC = 0.2                    # (دفعة 45) سقف حصة السجلات الفارغة التفكير في العينة (كانت 47.9% بالجولة 3 — السبب الجذري الموثق M3C-T30) — تُفرض عبر mlib.think_capped_sample
-TARGET_OPT_STEPS = 250                        # (دفعة 36) أفق كوزيني مكتمل داخل الجلسة (كان 3000) — الأفق ثابت 250 خطوة محسّن بمعزل عن حجم المزيج: مع عينة 2000 (الجولات 3/4) يعادل حقبة واحدة (2000÷8=250) ومع مزيج v0.5-grounded كامله (1184 سجلًا بدفعة 51) يعادل ~1.69 حقبة (250×8=2000 زيارة سجل) — خطة §6-ب
+TARGET_OPT_STEPS = 250                        # (دفعة 36) أفق كوزيني مكتمل داخل الجلسة (كان 3000) — الأفق ثابت 250 خطوة محسّن بمعزل عن حجم المزيج: مع عينة 2000 (الجولات 3/4) يعادل حقبة واحدة (2000÷8=250) ومع مزيج v0.6-grounded كامله (1184 سجلًا) يعادل ~1.69 حقبة (250×8=2000 زيارة سجل) — خطة §6-ب
 THERAPEUTIC_CLEAN_BASE = True                 # أساس نظيف حصرًا — يُرفض أي مصدر استئناف قبل بدء التدريب (لا استئناف لمحول جولة سابقة) — خطة §6-ب
 TRAIN_TIME_CAP_MIN = 340                      # سقف زمن تدريبي داخل ميزانية الجلسة
 TRAIN_TAIL_RESERVE_MIN = 80                   # احتياطي نهاية الجلسة (استئناف-إثبات + تقييم + ختام)
@@ -140,6 +141,7 @@ MICRO_BS, GRAD_ACCUM = 1, 8                   # باتش 1 مع تراكم 8 (ف
 LR, WARMUP_STEPS = 1e-4, 20                   # LR 1e-4 (فرضية H1 — خطة §6-ب ثابتة في الجولة 3) · cosine · warmup 20
 CTX = 1024                                    # §9-8: سياق 1024 (الإعدادات المخففة)
 GRAD_CLIP = 1.0
+C7_VRAM_CAP_GB = 14.0                         # سقف C7 المعتمد — لا يُخفّض ولا يُرفع لتسهيل القبول
 # (دفعة 51 — مراجعة بعد القياس الفعلي بنواة B51 على Kaggle): إصلاح C7
 # المُثبت بالقياس هو expandable_segments + توازن auto (بدل ميزانية أوزان
 # صريحة): ذراع الميزانية الصريحة {0:10.25, 1:8.75} (=19GiB) فشل تحميله
@@ -204,15 +206,22 @@ PHASE = _phase_from_argv(sys.argv[1:])
 RESUME_DIR = None
 DEADLINE = T0 + TIME_BUDGET_MIN * 60.0
 
+
+def configure_training_allocator():
+    """ضبط مخصص التدريب قبل torch في دالة قابلة للاختبار السلوكي على CPU.
+
+    auto + expandable_segments هو الإعداد المعتمد بعد قياس B51؛ لا ميزانية
+    أوزان صريحة (ذراعها رُفض تحميله)."""
+    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+    return os.environ.get("PYTORCH_CUDA_ALLOC_CONF")
+
+
 if PHASE != "all":
     # عمليات الابن (train/resume-verify/eval): الاستيرادات الثقيلة هنا على مستوى
     # الوحدة داخل حارس الطور — السائق (all) لا يصل إلى هذا المسار إطلاقًا فلا
     # يملك سيContext CUDA يحتجز الذاكرة (الفصل الحقيقي — دفعة 32).
-    # (دفعة 51 — إصلاح C7 رقم 1): شرائح قابلة للتوسيع للمخصص قبل استيراد
-    # torch — تقلص تجزئة المخصص الكاش (فجوة السير/torch الموثقة 1.93GB
-    # على GPU1 بالجولة 5) — setdefault فقط (لا يطمس اختيار مستخدم صريحًا).
-    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF",
-                           "expandable_segments:True")
+    # (دفعة 51 — إصلاح C7): قبل استيراد torch — setdefault يحفظ اختيارًا صريحًا.
+    configure_training_allocator()
     import torch  # noqa: E402
     # (دفعة 29 — إصلاح علّة التشغيل 47582834631: استيراد torch.utils.checkpoint
     # داخل دالة كان يظلل torch نطاقًا محليًا فينفجر torch.float16 بUnboundLocalError
@@ -817,6 +826,32 @@ def find_resume_ckpt():
     return None, None
 
 
+def enforce_clean_base():
+    """حارس الأساس النظيف قبل تحميل النموذج — دالة مستقلة للاختبار السلوكي.
+
+    أي مصدر استئناف تلقائي أو صريح يرفض الجلسة العلاجية فشلًا مغلقًا. لا
+    افتراض resume افتراضيًا، ولا استئناف محول قديم بأي مسار."""
+    if THERAPEUTIC_CLEAN_BASE:
+        pre_resume_dir, pre_resume_source = find_resume_ckpt()
+        if pre_resume_dir:
+            raise RuntimeError(
+                "الجلسة العلاجية تبدأ من أساس نظيف حصرًا (فشل مغلق — أمر المالك "
+                "دفعة 36 + خطة الدفعة 34 §6-ب): رُفض مصدر استئناف موجود قبل بدء "
+                f"التدريب ({pre_resume_source} ← {pre_resume_dir}) — لا استئناف "
+                "للمحول القديم ولا خلط جولات؛ ابدأ جلسة نظيفة أو اعرض الأمر على "
+                "المالك بقرار موثق")
+        if RESUME_DIR:
+            raise RuntimeError(
+                "وسيط --resume-dir مرفوض في الجلسة العلاجية (أساس نظيف حصرًا — "
+                "فشل مغلق بدفعة 36)")
+        save_evidence("clean_base", {
+            "therapeutic_clean_base": True, "resume_sources_found": 0,
+            "law": "أمر المالك (دفعة 36): لا تستأنف المحول القديم — أساس نظيف",
+        })
+        print("حارس الأساس النظيف: صفر مصادر استئناف — الجلسة العلاجية تبدأ من "
+              "الأساس Jais-3-32B المصفّر (فشل مغلق عند أي مصدر)")
+
+
 def load_checkpoint_into(model, optimizer, scheduler, ckpt_dir):
     """تحميل حالة الاستئناف الكاملة (محول + محسّن + مجدول + خطوة/بيانات/RNG)."""
     from peft import load_peft_weights
@@ -856,6 +891,7 @@ def load_checkpoint_into(model, optimizer, scheduler, ckpt_dir):
 def train_child():
     repo_sha = ensure_repo()
     save_evidence("repo_train_child", {"sha": repo_sha, "phase": "train"})
+    enforce_clean_base()
     step("7) تحميل الأساس (NF4 · fp16 · device_map=auto) + استخراج أهداف LoRA "
          "من تعريف النموذج الفعلي + تركيب LoRA r=8")
     (model, tok, gc_probe, gc_injection, lora_targets,
@@ -947,32 +983,7 @@ def train_child():
     last_ckpt = None
     resume_ev = {"attempted": False}
 
-    # (دفعة 36 — الجلسة العلاجية من أساس نظيف بأمر المالك «لا تستأنف المحول
-    # القديم» + خطة الدفعة 34 §6-ب: يُرفض فاشل-مغلقًا أي مصدر استئناف قبل بدء
-    # التدريب — وسيط --resume-dir أو مؤشر جلسة سابق أو مخرجات نواة سابقة
-    # مربوطة كمدخل (ckpt-a@505 من الدفعة 32 بإعداداته القديمة مرفوض هنا
-    # صراحة قبل أي تحميل، والبصمة كانت سترفضه لاحقًا أيضًا — الحارس المبكر
-    # أوضح وأرخص). إعادة تشغيل جلسة علاجية انقطعت = قرار مالك موثق لا سلوكًا
-    # افتراضيًا (شروط الفشل §6-د: أي انقطاع يوقف ويوثق ويُرفع للمالك).)
-    if THERAPEUTIC_CLEAN_BASE:
-        pre_resume_dir, pre_resume_source = find_resume_ckpt()
-        if pre_resume_dir:
-            raise RuntimeError(
-                "الجلسة العلاجية تبدأ من أساس نظيف حصرًا (فشل مغلق — أمر المالك "
-                "دفعة 36 + خطة الدفعة 34 §6-ب): رُفض مصدر استئناف موجود قبل بدء "
-                f"التدريب ({pre_resume_source} ← {pre_resume_dir}) — لا استئناف "
-                "للمحول القديم ولا خلط جولات؛ ابدأ جلسة نظيفة أو اعرض الأمر على "
-                "المالك بقرار موثق")
-        if RESUME_DIR:
-            raise RuntimeError(
-                "وسيط --resume-dir مرفوض في الجلسة العلاجية (أساس نظيف حصرًا — "
-                "فشل مغلق بدفعة 36)")
-        save_evidence("clean_base", {
-            "therapeutic_clean_base": True, "resume_sources_found": 0,
-            "law": "أمر المالك (دفعة 36): لا تستأنف المحول القديم — أساس نظيف",
-        })
-        print("حارس الأساس النظيف: صفر مصادر استئناف — الجلسة العلاجية تبدأ من "
-              "الأساس Jais-3-32B المصفّر (فشل مغلق عند أي مصدر)")
+    # حارس الأساس النظيف نُفّذ في بداية train_child قبل أي تحميل للنموذج.
 
     # (دفعة 32 — الاستئناف: إن وُجدت نقطة تحقق صالحة (وسيط/مؤشر جلسة/مدخل نواة
     # سابقة) يُستأنف منها: المحول + المحسّن + المجدول + الخطوة + ترتيب البيانات
@@ -1622,7 +1633,7 @@ def driver():
     peak_gb = [v / 1024 for v in (train_proc_ev.get("vram_peak_mb_during_train") or {}).values()] \
         or list((training_ev.get("vram_peak_torch_gb") or {}).values())
     criteria = mlib.evaluate_criteria(
-        vram_peak_per_gpu_gb=peak_gb or None, vram_cap_gb=14.0,
+        vram_peak_per_gpu_gb=peak_gb or None, vram_cap_gb=C7_VRAM_CAP_GB,
         oom_count=int(training_ev.get("oom_count") or 0),
         loss_first=loss_sum.get("first_mean"), loss_last=loss_sum.get("last_mean"),
         nonfinite_count=int(training_ev.get("nonfinite_count") or 0),
@@ -1697,7 +1708,7 @@ def driver():
         grad_accum=GRAD_ACCUM, micro_bs=MICRO_BS, ctx=CTX,
         train_time_cap_min=TRAIN_TIME_CAP_MIN,
         session_cap_min=TIME_BUDGET_MIN)
-    vram_review = mlib.vram_cap_assessment(peak_gb, cap_gb=14.0)
+    vram_review = mlib.vram_cap_assessment(peak_gb, cap_gb=C7_VRAM_CAP_GB)
     ev["throughput_vram_review"] = {
         "measured_tokens_per_s": training_ev.get("tokens_per_s"),
         "measured_tokens_per_step": round(tokens_per_step, 1) if tokens_per_step else None,

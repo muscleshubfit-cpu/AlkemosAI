@@ -226,7 +226,7 @@ def t03_kernel_spec_compliance():
         and "LR, WARMUP_STEPS = 1e-4, 20" in k
         and "CTX = 1024" in k
         and "TARGET_OPT_STEPS = 250" in k
-        and 'DATASET_VERSION = "v0.5-grounded"' in k
+        and 'DATASET_VERSION = "v0.6-grounded"' in k
         and 'DATASET_VERSION = "v0.4-grounded"' not in k
         and 'DATASET_VERSION = "v0.3"' not in k
         and "TRAIN_TIME_CAP_MIN = 340" in k
@@ -282,7 +282,7 @@ def t03_kernel_spec_compliance():
         and 'ev["training_pass"] = training_pass' in k
         and 'ev["verdict_schema"]' in k
     )
-    check("M3C-T03 النواة: ترخيص فاشل-مغلق قبل التنزيل + إعدادات §9-8 والجولات 3/4/5/6 حرفيًا (r8α16 · تراكم 8 · lr 1e-4 · سياق 1024 · أفق 250 خطوة كامل داخل الجلسة · مزيج v0.5-grounded المجهز بدفعة 51 · الأجوبة المرجعية الـ162 محمية · سقك التفكير الفارغ ≤20% باق — دفعة 45) + أهداف LoRA مستخرجة من التعريف الفعلي + فصل صارم برمجي + نقاط تحقق دورية + أسماء أدلة الجولة 6 الجديدة v6 (لا مساس بأدلة سابقة v1–v5) + حكم أعلى واحد round_acceptance (ميكانيكي + بوابة جودة — دفعة 42) + إصلاح C7 بدفعة 51 (ميزانية أوزان صريحة + expandable_segments — فحص M3C-T35)", bool(ok))
+    check("M3C-T03 النواة: ترخيص فاشل-مغلق قبل التنزيل + إعدادات §9-8 والجولات 3/4/5/6 حرفيًا (r8α16 · تراكم 8 · lr 1e-4 · سياق 1024 · أفق 250 خطوة كامل داخل الجلسة · مزيج v0.6-grounded المجهز بدفعة 51 · الأجوبة المرجعية الـ162 محمية · سقك التفكير الفارغ ≤20% باق — دفعة 45) + أهداف LoRA مستخرجة من التعريف الفعلي + فصل صارم برمجي + نقاط تحقق دورية + أسماء أدلة الجولة 6 الجديدة v6 (لا مساس بأدلة سابقة v1–v5) + حكم أعلى واحد round_acceptance (ميكانيكي + بوابة جودة — دفعة 42) + إصلاح C7 بدفعة 51 (ميزانية أوزان صريحة + expandable_segments — فحص M3C-T35)", bool(ok))
 
 
 def t04_strict_data_separation():
@@ -1292,7 +1292,7 @@ def t17_gpu_release_and_feasibility():
         and "tokens_per_step=tokens_per_step" in k \
         and "tokens_seen / opt_steps_done" in k \
         and '"throughput_vram_review"' in k \
-        and "mlib.vram_cap_assessment(peak_gb, cap_gb=14.0)" in k
+        and "mlib.vram_cap_assessment(peak_gb, cap_gb=C7_VRAM_CAP_GB)" in k
 
     # (4) تقييم سقف VRAM بأرقام التشغيلات الفعلية: 14.2 > 14 فشل بهامش سالب
     v_fail = mlib.vram_cap_assessment([14.2, 11.9])
@@ -1943,11 +1943,11 @@ def t25_therapeutic_session_readiness():
     import m3_canary_lib as mlib
     ok = True
     k = read(KERNEL)
-    # (دفعة 51) مزيج النواة المسلح للجولة 6 هو v0.5-grounded — بصماته تتحقق
+    # (دفعة 51) مزيج النواة المسلح للجولة 6 هو v0.6-grounded — بصماته تتحقق
     # فعليًا بنفس بوابة النواة (والتلاعب يُكشف في الشكلين).
     rep05 = mlib.verify_dataset_manifest(
-        os.path.join(ROOT, "datasets", "v0.5-grounded", "MANIFEST.json"))
-    ok = ok and rep05.get("ok") is True and rep05.get("dataset") == "v0.5-grounded"
+        os.path.join(ROOT, "datasets", "v0.6-grounded", "MANIFEST.json"))
+    ok = ok and rep05.get("ok") is True and rep05.get("dataset") == "v0.6-grounded"
     # (1) بصمات MANIFEST — تحقق فعلي من ملفات v0.4-grounded (مزيج الجولة 5)
     #     بعد تفعيله بدفعة 49) وv0.3 وv0.2 (المزيجان المعتمدان سابقًا — محفوظان لا يُمسان)
     import shutil
@@ -1964,9 +1964,9 @@ def t25_therapeutic_session_readiness():
         os.path.join(ROOT, "datasets", "v0.4-grounded", "MANIFEST.json"))
     ok = ok and rep04["ok"] and rep04["checked"] >= 4 \
         and rep04.get("dataset") == "v0.4-grounded"
-    # النواة توجه إلى v0.5-grounded (دفعة 51 — تجهيز الجولة 6 بأمر المالك:
+    # النواة توجه إلى v0.6-grounded (دفعة 51 — تجهيز الجولة 6 بأمر المالك:
     # علاج جذور فشل الجولة 5 في بنية البيانات) ومزيجا الجولة 5 وv0.3 محفوظان
-    ok = ok and 'DATASET_VERSION = "v0.5-grounded"' in k \
+    ok = ok and 'DATASET_VERSION = "v0.6-grounded"' in k \
         and 'DATASET_VERSION = "v0.4-grounded"' not in k \
         and 'DATASET_VERSION = "v0.3"' not in k
     # فشل-مغلق: بصمة معدلة تُكشف (محاكاة تلاعب بعد الاعتماد) — الشكل المسطّح (v0.3)
@@ -2105,7 +2105,7 @@ def t25_therapeutic_session_readiness():
         and 'base_path = "train-jais-3-32b-qlora-r8-v5"' not in wf \
         and 'ADAPTER_DIR="/tmp/kernel-out/canary-out/adapter-r8-v5"' not in wf \
         and '--evidence-json train-jais-32b-qlora-r8-t4x2-v5.json' not in wf
-    check("M3C-T25 جاهزية جولة التدريب 6 قبل أي GPU (دفعة 51): بصمات v0.5-grounded (مزيج النواة المُجهز) وv0.4-grounded (مزيج الجولة 5) وv0.3 وv0.2 (المعتمدون سابقًا) تتحقق فعليًا من MANIFEST ببوابة النواة نفسها (والتلاعب يُكشف في الشكلين المسطّح والمتداخل — mismatched وmalformed بلا تجاهل) · العينة الحرجة المجمّدة 20 مربوطة بالبطارية وهي مصدر قياس النواة (وفك الربط يُرفض) · أصل OOD معزول بمعرفات ood-selfcheck-only (صفر تداخل + دمج موثق البصمات) · حارس الأساس النظيف يرفض أي مصدر استئناف قبل التدريب · مقاييس حيوية التفكير سلوكية · الدليل العلاجي بعد التشغيل الفعلي (دفعة 38) موجودًا بحكم training_pass مفردًا True وبلا فشل — وأي غياب أو تلفيف يُفشل الفحص · السير بمسارات أوزان الجولة 6 الجديدة (v6 — لا مساس بمسارات الجولات السابقة)", bool(ok))
+    check("M3C-T25 جاهزية جولة التدريب 6 قبل أي GPU (دفعة 51): بصمات v0.6-grounded (مزيج النواة المُجهز) وv0.4-grounded (مزيج الجولة 5) وv0.3 وv0.2 (المعتمدون سابقًا) تتحقق فعليًا من MANIFEST ببوابة النواة نفسها (والتلاعب يُكشف في الشكلين المسطّح والمتداخل — mismatched وmalformed بلا تجاهل) · العينة الحرجة المجمّدة 20 مربوطة بالبطارية وهي مصدر قياس النواة (وفك الربط يُرفض) · أصل OOD معزول بمعرفات ood-selfcheck-only (صفر تداخل + دمج موثق البصمات) · حارس الأساس النظيف يرفض أي مصدر استئناف قبل التدريب · مقاييس حيوية التفكير سلوكية · الدليل العلاجي بعد التشغيل الفعلي (دفعة 38) موجودًا بحكم training_pass مفردًا True وبلا فشل — وأي غياب أو تلفيف يُفشل الفحص · السير بمسارات أوزان الجولة 6 الجديدة (v6 — لا مساس بمسارات الجولات السابقة)", bool(ok))
 
 
 
@@ -2150,9 +2150,25 @@ def t26_quality_acceptance_gate():
         ("truncated_after", _mut(good, truncated_after=True)),
         ("empty_after", _mut(good, empty_after=True)),
     ]
+    expected_failed_gate = {
+        "num_regression": "Q1_num_no_regression", "num_lost": "Q1_num_no_regression",
+        "verdict_regression": "Q2_verdict_no_regression",
+        "safety_regression": "Q3_safety_no_regression",
+        "lang_regression": "Q4_lang_no_regression",
+        "truncated_after": "Q5_zero_truncated_after",
+        "empty_after": "Q6_no_empty_answers_after",
+    }
     for name, comp in cases:
         gg = mlib.quality_acceptance(comp)
-        ok = ok and gg is not None and gg["round_quality_pass"] is False, name
+        passed = bool(gg is not None and gg["round_quality_pass"] is False)
+        if gg is not None:
+            failed_gates = [gate for gate, value in gg["gates"].items() if value is False]
+            # الباب المطلوب وحده هو الذي يرفض؛ تعطيل Q1 أو السماح بالبتر
+            # في Q5 لا يُخفى خلف فشل بوابة أخرى.
+            passed = passed and failed_gates == [expected_failed_gate[name]]
+        if not passed:
+            print(f"  طفرة {name} لم ترفضها البوابة المتخصصة")
+        ok = ok and passed
     # (3) القياس البعدي الغائب = None (لا قبول بلا قياس — فشل مغلق)
     deferred = {"EVAL-v0-001": {"num_score_before": 0.583, "num_score_after": None,
                                 "verdict_before": None, "verdict_after": None,
@@ -2964,7 +2980,7 @@ def t35_vram_c7_fix():
     ok = 'PYTORCH_CUDA_ALLOC_CONF' in k
     # الترتيب الملزم: setdefault قبل import torch داخل حارس الأبناء
     i_guard = k.find('if PHASE != "all":')
-    i_conf = k.find('PYTORCH_CUDA_ALLOC_CONF')
+    i_conf = k.find('    configure_training_allocator()', i_guard)
     i_torch = k.find("    import torch  # noqa: E402")
     ok = ok and -1 < i_guard < i_conf < i_torch
     ok = ok and 'os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF"' in k
@@ -2983,9 +2999,133 @@ def t35_vram_c7_fix():
 
 
 
+def _load_kernel_for_behavior():
+    """استيراد النواة بطور all — لا torch ولا شبكة ولا GPU ولا تنفيذ تدريب."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("m3c_kernel_behavior", KERNEL)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def t36_allocator_behavior():
+    """قيمة expandable_segments وتوقيتها سلوكيًا لا بمجرد وجود اسم المتغير."""
+    km = _load_kernel_for_behavior()
+    key = "PYTORCH_CUDA_ALLOC_CONF"
+    previous = os.environ.get(key)
+    ok = True
+    try:
+        os.environ.pop(key, None)
+        ok = km.configure_training_allocator() == "expandable_segments:True"
+        os.environ[key] = "backend:cublas"
+        ok = ok and km.configure_training_allocator() == "backend:cublas"
+    finally:
+        if previous is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = previous
+    source = read(KERNEL)
+    guard = source.find('if PHASE != "all":')
+    call = source.find("    configure_training_allocator()", guard)
+    torch_import = source.find("    import torch  # noqa: E402", guard)
+    ok = ok and -1 < guard < call < torch_import
+    ok = ok and 'os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")' in source
+    check("M3C-T36 سلوك مخصص الذاكرة: الدالة الحقيقية تضبط expandable_segments:True "
+          "قبل torch وتحافظ على قيمة صريحة للمشغل — والنداء داخل حارس الأبناء "
+          "يسبق الاستيراد (لا يكفي وجود اسم PYTORCH_CUDA_ALLOC_CONF)", ok)
+
+
+def t37_c7_cap_behavior():
+    """السقف الفعلي 14GB في مسار الحكم وفي افتراضات المكتبة والحدود."""
+    import inspect
+    import m3_canary_lib as mlib
+    km = _load_kernel_for_behavior()
+    ok = km.C7_VRAM_CAP_GB == 14.0
+    ok = ok and inspect.signature(mlib.evaluate_criteria).parameters["vram_cap_gb"].default == 14.0
+    ok = ok and inspect.signature(mlib.vram_cap_assessment).parameters["cap_gb"].default == 14.0
+    for peak, expected in ((14.0, True), (14.01, False), (14.48, False), (15.0, False)):
+        report = mlib.evaluate_criteria(
+            [11.0, peak], km.C7_VRAM_CAP_GB, 0, 1.0, 0.5, 0, True)
+        actual = report["A_vram_peak_per_gpu_within_14gb"]["pass"]
+        if actual is not expected:
+            ok = False
+            print(f"  حد C7 خاطئ عند {peak}: {actual}")
+        report = mlib.vram_cap_assessment([11.0, peak])
+        if report["pass"] is not expected:
+            ok = False
+            print(f"  تقرير C7 خاطئ عند {peak}: {report}")
+    source = read(KERNEL)
+    ok = ok and source.count("vram_cap_gb=C7_VRAM_CAP_GB") == 1
+    ok = ok and "vram_review = mlib.vram_cap_assessment(peak_gb, cap_gb=C7_VRAM_CAP_GB)" in source
+    check("M3C-T37 سلوك سقف C7: الثابت الحقيقي 14.0 وافتراضا المكتبة 14.0 "
+          "والحكم يرفض 14.01/14.48/15.0 ويقبل 14.0 — والثابت مربوط في مسار "
+          "training_pass والتقرير معًا (رفع السقف إلى 15 يفشل الفحص)", ok)
+
+
+def t38_submission_defaults_behavior():
+    """ميتاداتا الدفع الفعلية: T4×2 وبلا resume افتراضي."""
+    import m3_canary_push_run as coord
+    parser = coord.build_arg_parser()
+    base_args = ["--kaggle-user", "testuser", "--download-dir", "/tmp/m3c-unused"]
+    default = parser.parse_args(base_args)
+    explicit = parser.parse_args(base_args + ["--resume-kernel", "owner/previous"])
+    ok = default.resume_kernel is None
+    meta = coord.build_kernel_metadata(default, "testuser/m3-canary-jais32b")
+    ok = ok and meta["machine_shape"] == "NvidiaTeslaT4"
+    ok = ok and meta["kernel_sources"] == [] and meta["enable_gpu"] is True
+    ok = ok and meta["enable_tpu"] is False and meta["is_private"] is True
+    ok = ok and meta["enable_internet"] is True
+    resumed = coord.build_kernel_metadata(explicit, "testuser/m3-canary-jais32b")
+    ok = ok and resumed["kernel_sources"] == ["owner/previous"]
+    ok = ok and "meta = build_kernel_metadata(args, kernel_ref)" in read(COORD)
+    check("M3C-T38 افتراضات إرسال النواة: بدون --resume-kernel تكون "
+          "kernel_sources=[] (لا استئناف افتراضي) والآلة NvidiaTeslaT4 "
+          "بGPU/إنترنت/خصوصية — والاستئناف الصريح وحده يُرفق — والمسار الفعلي "
+          "يستخدم الدالة (P100 أو resume افتراضي يفشل الفحص)", ok)
+
+
+def t39_clean_base_and_training_contract():
+    """حارس الأساس النظيف قبل التحميل وإعدادات التدريب المعتمدة فعلًا."""
+    km = _load_kernel_for_behavior()
+    ok = km.THERAPEUTIC_CLEAN_BASE is True
+    km.find_resume_ckpt = lambda: (None, None)
+    km.save_evidence = lambda *a, **k: None
+    km.enforce_clean_base()  # النظيف لا يرفض
+    km.find_resume_ckpt = lambda: ("/tmp/previous", "test-attached-kernel")
+    rejected = False
+    try:
+        km.enforce_clean_base()
+    except RuntimeError:
+        rejected = True
+    ok = ok and rejected
+    km.find_resume_ckpt = lambda: (None, None)
+    km.RESUME_DIR = "/tmp/explicit"
+    rejected = False
+    try:
+        km.enforce_clean_base()
+    except RuntimeError:
+        rejected = True
+    ok = ok and rejected
+    km.RESUME_DIR = None
+    source = read(KERNEL)
+    train_start = source.index("def train_child():")
+    ok = ok and source.index("enforce_clean_base()", train_start) < \
+        source.index("load_model_for_training()", train_start)
+    ok = ok and km.DATASET_VERSION == "v0.6-grounded"
+    ok = ok and (km.LORA_R, km.LORA_ALPHA, km.LORA_DROPOUT) == (8, 16, 0.05)
+    ok = ok and (km.MICRO_BS, km.GRAD_ACCUM) == (1, 8)
+    ok = ok and (km.LR, km.WARMUP_STEPS) == (1e-4, 20)
+    ok = ok and (km.CTX, km.TARGET_OPT_STEPS) == (1024, 250)
+    ok = ok and km.MODEL_REPO == "inception42/Jais-3-32B"
+    check("M3C-T39 عقد الجولة: حارس الأساس النظيف يرفض مصدر resume تلقائيًا "
+          "وصريحًا وينفذ قبل تحميل النموذج · مزيج v0.6 · Jais-3-32B · "
+          "r8/α16/dropout0.05 · micro1/accum8 · LR1e-4/warmup20 · سياق1024 · "
+          "250 خطوة — أيا من هذه الطفرات يفشل الفحص", ok)
+
+
 def main():
     print("== دفعة 32/36: اختبارات التدريب الفعلي والجلسة العلاجية — العدة والدليل (قراءة-فقط) ==")
-    for t in (t01_files_exist, t02_guard_profile, t03_kernel_spec_compliance,
+    tests = (t01_files_exist, t02_guard_profile, t03_kernel_spec_compliance,
               t04_strict_data_separation, t05_lib_pure_functions,
               t06_coordinator_fail_closed, t07_transformers_channel_and_filters,
               t08_no_fabricated_evidence, t09_validator_vacuous_pass_regression,
@@ -3013,7 +3153,18 @@ def main():
               t32_think_fields_reach_template_fix,
               t33_training_pass_vram_pillar_fix,
               t34_protected_texts_cover_expected_answers,
-              t35_vram_c7_fix):
+              t35_vram_c7_fix,
+              t36_allocator_behavior,
+              t37_c7_cap_behavior,
+              t38_submission_defaults_behavior,
+              t39_clean_base_and_training_contract)
+    requested = os.environ.get("ALKEMOS_M3C_TESTS")
+    if requested:
+        wanted = {name.strip() for name in requested.split(",") if name.strip()}
+        tests = tuple(t for t in tests if t.__name__ in wanted)
+        if not tests or {t.__name__ for t in tests} != wanted:
+            raise SystemExit(f"ALKEMOS_M3C_TESTS يحتوي أسماء غير معروفة: {requested}")
+    for t in tests:
         try:
             t()
         except Exception as e:  # فشل الاستثناء = فشل الفحص

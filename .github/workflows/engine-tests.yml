@@ -42,6 +42,10 @@ on:
       - "scripts/test_m4_*.py"
       - "scripts/m4_*.py"
       - "memory/cards/**"
+      - "scripts/m3_*.py"
+      - "scripts/kaggle/m3_*.py"
+      - "scripts/audit_derivation_chains.py"
+      - "datasets/**"
       - ".github/workflows/engine-tests.yml"
   pull_request:
     paths:
@@ -50,6 +54,10 @@ on:
       - "scripts/test_m4_*.py"
       - "scripts/m4_*.py"
       - "memory/cards/**"
+      - "scripts/m3_*.py"
+      - "scripts/kaggle/m3_*.py"
+      - "scripts/audit_derivation_chains.py"
+      - "datasets/**"
       - ".github/workflows/engine-tests.yml"
   workflow_dispatch: {}
 
@@ -101,3 +109,23 @@ jobs:
             echo "════ $t ════"
             python "$t"
           done
+
+  training-readiness-cpu:
+    name: "M3 — جاهزية الجولة 6 وحساب الاشتقاق والطفرات (CPU فقط)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: استنساخ المستودع
+        uses: actions/checkout@v4
+      - name: إعداد Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: تدقيق سلاسل اشتقاق v0.6
+        run: python3 scripts/audit_derivation_chains.py --dataset v0.6-grounded
+      - name: اختبارات بيانات v0.6 والطفرات الحسابية
+        run: python3 scripts/test_m3_v06_grounded.py
+      - name: اختبارات Canary السلوكية
+        run: python3 scripts/test_m3_canary.py
+      - name: إثبات اكتشاف طفرات الإعدادات في نسخ ظل
+        run: python3 scripts/test_m3_round6_mutations.py

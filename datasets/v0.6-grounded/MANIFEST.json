@@ -1,0 +1,57 @@
+{
+ "category_shares": {
+  "bmi-ar": 0.0338,
+  "derivation-ar": 0.2534,
+  "derivation-en": 0.1689,
+  "exercises-ar": 0.212,
+  "foods-ar": 0.2534,
+  "medical-ar": 0.0422,
+  "plans-ar": 0.0363
+ },
+ "dataset": "v0.6-grounded",
+ "date": "2027-01-01",
+ "derivation_contract": {
+  "arabic": 300,
+  "english": 200,
+  "frozen_v05_inconsistent_rounding_n": 198,
+  "frozen_v05_wrong_tdee_expression_n": 340,
+  "records": 500,
+  "rounding": "JS Math.round",
+  "tdee_base": "unrounded_bmr"
+ },
+ "files": {
+  "sft-bmi-ar.jsonl": {
+   "n": 40,
+   "sha256": "fa65a3b8c6a44cee1fbaed58b50c586d6ab8387a269733a0f7f77653ffdf598d"
+  },
+  "sft-derivation-ar.jsonl": {
+   "n": 300,
+   "sha256": "116da96a9e5a4e93fefb06e019d2edc2abfb75a8136e11f8e84b4c51cec82daf"
+  },
+  "sft-derivation-en.jsonl": {
+   "n": 200,
+   "sha256": "5492dd681093ad0f2754fba4e6d9a7b645989af263bcf4b8ac6a7e1170a6122d"
+  },
+  "sft-exercises-ar.jsonl": {
+   "n": 251,
+   "sha256": "c9324cb8aa2db2573fd2de609ca19029c1258ec08437d84964269ca97e77e0b3"
+  },
+  "sft-foods-ar.jsonl": {
+   "n": 300,
+   "sha256": "8258865028ecf6b89b322b093a929cc0ae7074e2c0a6e5e81a51ec2cbec87a71"
+  },
+  "sft-medical-ar.jsonl": {
+   "n": 50,
+   "sha256": "390d843572fcefd6a37e80a5d5dbe36a9a5157335053d16190b28946d1a400d3"
+  },
+  "sft-plans-ar.jsonl": {
+   "n": 43,
+   "sha256": "2bb89c6bad55b1613e1e5ac1c7c59218f154db52997a67d07de6a8997f61ac45"
+  }
+ },
+ "law": "تصحيح تدقيق الجولة السادسة: TDEE يُحسب في سلسلة التفكير من BMR الخام ثم يُدوّر بتقريب JS، لا من BMR المدوّر. صحيح 198/500 عدم اتساق بين تعبير TDEE وتقريبه و340/500 تعبير محسوب من المدوّر. بقية المحتوى منقول من v0.5 بلا تغيير في الرسائل مع بادئة معرفات V06. حتمي بايت-ببايت · الفصل الصارم وسقف الفئة 40% محفوظان · لا تدريب إلا بأمر المالك",
+ "revision": 1,
+ "source": "alkemos-aws@64e991cbb09c635077ca363e14ed361196da4cb2 → references/alkemos + CARD-0005 + v0.2 medical sample",
+ "supersedes": "v0.5-grounded (frozen; not modified)",
+ "total": 1184
+}

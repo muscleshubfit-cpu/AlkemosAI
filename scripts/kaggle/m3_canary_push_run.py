@@ -120,7 +120,8 @@ def _quota_hrs(qobj):
     }
 
 
-def main():
+def build_arg_parser():
+    """معاملات المنسّق في دالة مستقلة لفحص الافتراضيات سلوكيًا دون شبكة."""
     ap = argparse.ArgumentParser(description="دفع/مراقبة/جمع نواة Canary لJais-3-32B")
     ap.add_argument("--kaggle-user", required=True, help="اسم مستخدم Kaggle (مالك النواة)")
     ap.add_argument("--download-dir", required=True, help="مجلد تنزيل مخرجات النواة")
@@ -157,7 +158,31 @@ def main():
     ap.add_argument("--gate-only", action="store_true",
                     help="(دفعة 42) قراءة الحصة الحية وكتابة الإيصال فقط — بلا "
                          "دفع (فحص الاستطاعة قبل الإطلاق الفعلي)")
-    args = ap.parse_args()
+    return ap
+
+
+def build_kernel_metadata(args, kernel_ref):
+    """ميتاداتا الدفع في دالة صرفة: T4×2 حصرًا وبلا resume افتراضي."""
+    return {
+        "id": kernel_ref,
+        "title": KERNEL_SLUG,
+        "code_file": "kernel.py",
+        "language": "python",
+        "kernel_type": "script",
+        "is_private": True,
+        "enable_gpu": True,           # GPU T4×2 (سحبت P100 — 2026-09-15)
+        "enable_tpu": False,
+        "enable_internet": True,      # استنساخ المستودع + تنزيل الأوزان (عام)
+        "machine_shape": "NvidiaTeslaT4",
+        # استئناف اختياري صريح فقط؛ النواة تكتشف نقطة التحقق في /kaggle/input.
+        "kernel_sources": [args.resume_kernel] if args.resume_kernel else [],
+        "dataset_sources": [], "competition_sources": [],
+        "model_sources": [],
+    }
+
+
+def main():
+    args = build_arg_parser().parse_args()
 
     kernel_ref = f"{args.kaggle_user}/{KERNEL_SLUG}"
     print(f"النواة: {kernel_ref} · الأساس: {MODEL_REPO}")
@@ -256,23 +281,7 @@ def main():
             source = f.read()
         with open(os.path.join(kdir, "kernel.py"), "w", encoding="utf-8") as f:
             f.write(source)
-        meta = {
-            "id": kernel_ref,
-            "title": KERNEL_SLUG,
-            "code_file": "kernel.py",
-            "language": "python",
-            "kernel_type": "script",
-            "is_private": True,
-            "enable_gpu": True,           # GPU T4×2 (سحبت P100 — 2026-09-15)
-            "enable_tpu": False,
-            "enable_internet": True,      # استنساخ المستودع + تنزيل الأوزان (عام)
-            "machine_shape": "NvidiaTeslaT4",
-            # (دفعة 32 — استئناف عبر الجلسات: ربط مخرجات نواة سابقة كمدخل اختياري؛
-            # النواة تكتشف نقطة التحقق في /kaggle/input تلقائيًا (find_resume_ckpt))
-            "kernel_sources": [args.resume_kernel] if args.resume_kernel else [],
-            "dataset_sources": [], "competition_sources": [],
-            "model_sources": [],
-        }
+        meta = build_kernel_metadata(args, kernel_ref)
         with open(os.path.join(kdir, "kernel-metadata.json"), "w", encoding="utf-8") as f:
             json.dump(meta, f, ensure_ascii=False, indent=1)
         print("ميتاداتا النواة:", json.dumps(meta, ensure_ascii=False))
